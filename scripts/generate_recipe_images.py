@@ -105,6 +105,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--varianten", type=int, default=2)
+    ap.add_argument("--salt", type=int, default=0, help="verschiebt die Seeds (fuer Neuversuche)")
     args = ap.parse_args()
 
     OUT.mkdir(parents=True, exist_ok=True)
@@ -128,7 +129,7 @@ def main() -> int:
                 if dest.exists():
                     files.append(str(dest))
                     continue
-                pid = submit(prompt, 4000 + v * 137 + n, f"rec_{rid[:8]}_{v}")
+                pid = submit(prompt, 4000 + v * 137 + n + args.salt * 7919, f"rec_{rid[:8]}_{v}")
                 if wait_and_fetch(pid, dest):
                     files.append(str(dest))
             if files:
