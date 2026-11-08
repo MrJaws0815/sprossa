@@ -17,7 +17,9 @@ import urllib.request
 import uuid
 from pathlib import Path
 
-COMFY = "http://127.0.0.1:8188"
+# ComfyUI laeuft auf dem Desktop-PC (Port 8189, nur lokal dort); der Pi
+# erreicht es ueber einen SSH-Tunnel auf denselben lokalen Port.
+COMFY = "http://127.0.0.1:8189"
 CKPT = "RealVisXL_V5.0_fp16.safetensors"
 OUT = Path("/home/mrjaws/monatsmenue/tmp/comfy_batch")
 RESULTS = OUT / "results.json"
