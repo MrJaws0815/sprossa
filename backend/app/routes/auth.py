@@ -1,10 +1,13 @@
 """Auth-API-Routen: Registrierung, Login, aktueller User, Passwort-Reset (Postgres-persistent)."""
+import hashlib
 import logging
+import time
+from collections import defaultdict
 from datetime import datetime, timedelta, UTC
 from typing import Optional
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -90,8 +93,34 @@ async def register(body: RegisterRequest, response: Response, db: AsyncSession =
 
 # ─── POST /auth/login ─────────────────────────────────────────────────────
 
+# Brute-Force-Schutz: 10 Fehlversuche pro 15 Minuten und IP-Hash. Ohne
+# Limitierung liessen sich Passwoerter beliebig oft durchprobieren.
+_LOGIN_VERSUCHE: dict[str, list[float]] = defaultdict(list)
+_LOGIN_LIMIT = 10
+_LOGIN_FENSTER = 15 * 60
+
+
+def _login_ip_hash(request: Request) -> str:
+    ip = (request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+          or (request.client.host if request.client else ""))
+    return hashlib.sha256(f"sprossa-login:{ip}".encode()).hexdigest()[:32]
+
+
+def _pruefe_login_limit(request: Request) -> str:
+    key = _login_ip_hash(request)
+    jetzt = time.time()
+    _LOGIN_VERSUCHE[key] = [t for t in _LOGIN_VERSUCHE[key] if jetzt - t < _LOGIN_FENSTER]
+    if len(_LOGIN_VERSUCHE[key]) >= _LOGIN_LIMIT:
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
+                            "Zu viele Login-Versuche. Bitte in 15 Minuten erneut versuchen.")
+    _LOGIN_VERSUCHE[key].append(jetzt)
+    return key
+
+
 @router.post("/login")
-async def login(body: LoginRequest, response: Response, db: AsyncSession = Depends(get_db)):
+async def login(body: LoginRequest, response: Response, request: Request,
+                db: AsyncSession = Depends(get_db)):
+    limite_key = _pruefe_login_limit(request)
     repo = UserRepository(db)
     user = await repo.get_by_email(body.email)
     if user is None or not verify_password(body.password, user.password_hash):

@@ -100,6 +100,39 @@ Widerruf: {unsubscribe_url}
 
 # ─── Versand ─────────────────────────────────────────────────────────────
 
+async def send_mail(to_email: str, subject: str, body: str,
+                    reply_to: Optional[str] = None) -> bool:
+    """Verschickt eine einfache Text-Mail (z.B. Feedback-Benachrichtigung).
+
+    Gibt False zurueck, wenn SMTP nicht konfiguriert ist oder der Versand
+    scheitert - der Aufrufer entscheidet, ob das fatal ist.
+    """
+    if not is_smtp_configured():
+        logger.info("[mail-dev] An %s | %s\n%s", to_email, subject, body)
+        return False
+
+    msg = MIMEMultipart()
+    msg["From"] = f"{SMTP_FROM_NAME} <{SMTP_FROM}>"
+    msg["To"] = to_email
+    msg["Subject"] = subject
+    if reply_to:
+        msg["Reply-To"] = reply_to
+    msg.attach(MIMEText(body, "plain", "utf-8"))
+
+    try:
+        context = ssl.create_default_context()
+        with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=20) as server:
+            if SMTP_USE_TLS:
+                server.starttls(context=context)
+            server.login(SMTP_USER, SMTP_PASSWORD)
+            server.send_message(msg)
+        logger.info("Mail an %s gesendet: %s", to_email, subject)
+        return True
+    except Exception as e:  # noqa: BLE001
+        logger.error("Mailversand fehlgeschlagen (%s): %s", to_email, e)
+        return False
+
+
 async def send_confirmation_email(to_email: str, token: str, base_url: str) -> bool:
     """Sendet die DOI-Bestätigungsmail oder loggt sie im Dev-Modus.
 

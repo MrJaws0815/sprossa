@@ -22,6 +22,23 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+@app.middleware("http")
+async def security_headers(request, call_next):
+    """Setzt Basis-Sicherheitsheader.
+
+    Vorher fehlten sie komplett: Die Seite liess sich in einem fremden Frame
+    einbetten (Clickjacking) und der Browser konnte MIME-Typen raten.
+    """
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "SAMEORIGIN"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=()"
+    if request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https":
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    return response
+
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
@@ -52,6 +69,7 @@ from app.routes.family import router as family_router
 from app.routes.waitlist import router as waitlist_router
 from app.routes.swap import router as swap_router
 from app.routes.track import router as track_router
+from app.routes.feedback import router as feedback_router
 
 app.include_router(auth_router, prefix="/api/v1")
 app.include_router(household_router, prefix="/api/v1")
@@ -59,3 +77,4 @@ app.include_router(family_router, prefix="/api/v1")
 app.include_router(waitlist_router, prefix="/api/v1")
 app.include_router(swap_router, prefix="/api/v1")
 app.include_router(track_router, prefix="/api/v1")
+app.include_router(feedback_router, prefix="/api/v1")

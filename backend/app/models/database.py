@@ -303,3 +303,24 @@ class PageviewModel(Base):
     utm_content: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     session_hash: Mapped[Optional[str]] = mapped_column(String(64), nullable=True, index=True)
     device: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+
+
+class FeedbackMessage(Base):
+    """Nachricht aus dem Kontaktformular.
+
+    Die IP wird nur als Hash gespeichert: fuer Rate-Limiting und
+    Missbrauchserkennung reicht das, die Klartext-IP braucht niemand (DSGVO).
+    """
+    __tablename__ = "feedback_messages"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, index=True
+    )
+    name: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    email: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    category: Mapped[str] = mapped_column(String(40), default="allgemein")
+    message: Mapped[str] = mapped_column(Text)
+    context: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    ip_hash: Mapped[Optional[str]] = mapped_column(String(64), nullable=True, index=True)
+    status: Mapped[str] = mapped_column(String(20), default="neu")
