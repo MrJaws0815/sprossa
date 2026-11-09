@@ -23,7 +23,7 @@ import yaml
 
 IG_USER_ID = "28764096343282095"
 CONFIG = os.path.expanduser("~/.hermes/profiles/sprossa-pm/config.yaml")
-MEDIA_BASE = "https://sprossa.de/media/reels"
+MEDIA_BASE = "https://sprossa.de/media/ig/reels"
 
 REELS = {
     "cookonce": {
