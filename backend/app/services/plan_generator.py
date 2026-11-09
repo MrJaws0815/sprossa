@@ -709,14 +709,22 @@ def generate_weekly_plan_skeleton(
         if dinner_id in cook_once:
             cook_once_days.append((day, dinner_id))
 
-    # CookOnce-EatTwice: an Tag+2 werden die Reste gegessen - der regulaere
-    # Slot dort entfaellt. Frueher wurde der Repeat-Slot zusaetzlich
-    # angehaengt, wodurch ein Tag zwei Abendessen hatte.
+    # CookOnce-EatTwice: am Folgetag werden die Reste gegessen - der regulaere
+    # Slot dort entfaellt. Reste sind am naechsten Tag noch gut; zwei Tage
+    # spaeter ist die Mahlzeit fuer eine Familie nicht mehr attraktiv. Frueher
+    # wurde der Repeat-Slot zusaetzlich angehaengt, wodurch ein Tag zwei
+    # Abendessen hatte.
     by_day = {s["day_of_week"]: s for s in slots}
     cook_once_day_numbers = {d for d, _ in cook_once_days}
+    belegt = set(cook_once_day_numbers)
     for day, dinner_id in cook_once_days:
-        repeat_day = day + 2
-        if repeat_day <= 7 and repeat_day not in cook_once_day_numbers:
+        repeat_day = day + 1
+        # Ist der Folgetag selbst ein Kochtag (oder schon ein Reste-Tag), auf
+        # den naechsten freien Tag ausweichen - zwei Kochtage hintereinander
+        # sind ohnehin unsinnig.
+        while repeat_day <= 7 and repeat_day in belegt:
+            repeat_day += 1
+        if repeat_day <= 7:
             by_day[repeat_day] = {
                 "day_of_week": repeat_day,
                 "meal_type": "dinner",
@@ -724,6 +732,7 @@ def generate_weekly_plan_skeleton(
                 "servings_multiplier": 1.0,
                 "is_repeat": True,
             }
+            belegt.add(repeat_day)
     slots = [by_day[d] for d in sorted(by_day)]
 
     return {
@@ -885,14 +894,22 @@ def generate_balanced_weekly_slots(
         if cook_once_enabled and pick.id in cook_once_ids:
             cook_once_days.append((day, pick.id, multiplier))
 
-    # CookOnce-EatTwice: an Tag+2 werden die Reste gegessen - der regulaere
-    # Slot dort entfaellt. Frueher wurde der Repeat-Slot zusaetzlich
-    # angehaengt, wodurch ein Tag zwei Abendessen hatte.
+    # CookOnce-EatTwice: am Folgetag werden die Reste gegessen - der regulaere
+    # Slot dort entfaellt. Reste sind am naechsten Tag noch gut; zwei Tage
+    # spaeter ist die Mahlzeit fuer eine Familie nicht mehr attraktiv. Frueher
+    # wurde der Repeat-Slot zusaetzlich angehaengt, wodurch ein Tag zwei
+    # Abendessen hatte.
     by_day = {s["day_of_week"]: s for s in slots}
     cook_once_day_numbers = {d for d, _, _ in cook_once_days}
+    belegt = set(cook_once_day_numbers)
     for day, rid, mult in cook_once_days:
-        repeat_day = day + 2
-        if repeat_day <= 7 and repeat_day not in cook_once_day_numbers:
+        repeat_day = day + 1
+        # Ist der Folgetag selbst ein Kochtag (oder schon ein Reste-Tag), auf
+        # den naechsten freien Tag ausweichen - zwei Kochtage hintereinander
+        # sind ohnehin unsinnig.
+        while repeat_day <= 7 and repeat_day in belegt:
+            repeat_day += 1
+        if repeat_day <= 7:
             by_day[repeat_day] = {
                 "day_of_week": repeat_day,
                 "meal_type": "dinner",

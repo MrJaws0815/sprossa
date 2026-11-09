@@ -145,14 +145,16 @@ def test_cook_once_enabled_erzwingt_repeat_slots():
     )
     repeats = [s for s in slots if s["is_repeat"]]
     assert len(repeats) >= 1, "CookOnce muss mindestens einen Repeat-Slot erzeugen"
-    # Repeat liegt an Tag+2 des Original-Slots
+    # Repeat liegt am Folgetag des Original-Slots (Tag+1). Nur wenn der
+    # Folgetag selbst ein Kochtag ist, weicht er auf Tag+2 aus.
     for rep in repeats:
         originals = [
             s for s in slots
             if not s["is_repeat"] and s["recipe_id"] == rep["recipe_id"]
         ]
         assert originals, "Repeat-Slot muss ein Original haben"
-        assert rep["day_of_week"] == originals[0]["day_of_week"] + 2
+        versatz = rep["day_of_week"] - originals[0]["day_of_week"]
+        assert versatz in (1, 2), f"Reste am Folgetag erwartet, war Tag+{versatz}"
 
 
 def test_cook_once_disabled_erzeugt_keine_repeat_slots():
