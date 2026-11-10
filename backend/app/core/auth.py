@@ -99,7 +99,7 @@ def decode_jwt(token: str, secret: str = _SECRET_KEY) -> dict:
     return payload
 
 
-def create_access_token(subject: str, expires_in_seconds: int = 86400) -> str:
+def create_access_token(subject: str, expires_in_seconds: int = 43200) -> str:
     """Erzeugt ein JWT mit sub und exp.
     
     Args:

@@ -8,7 +8,7 @@ from typing import Optional
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, model_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import (
@@ -30,8 +30,14 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 class RegisterRequest(BaseModel):
     email: EmailStr
-    password: str = Field(min_length=8, description="Mindestens 8 Zeichen")
+    password: str = Field(min_length=8, description="Mindestens 10 Zeichen, keine verbreiteten Passwörter")
     display_name: str = Field(min_length=1, max_length=100)
+
+    @model_validator(mode="after")
+    def _passwort_regeln(self):
+        from app.core.password_policy import pruefe_passwort
+        pruefe_passwort(self.password, str(self.email))
+        return self
     # Pflicht: Zustimmung zu AGB und Datenschutzerklaerung. Ohne diese
     # Checkbox waeren die AGB bei der Registrierung nicht einbezogen.
     accepted_terms: bool = False

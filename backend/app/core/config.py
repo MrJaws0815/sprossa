@@ -14,7 +14,8 @@ class Settings(BaseSettings):
     # Auth
     secret_key: str = "change-me-in-production"
     algorithm: str = "HS256"
-    access_token_expire_minutes: int = 60 * 24  # 24h
+    # 12h statt 24h: ein gestohlener Token bleibt halb so lange gueltig.
+    access_token_expire_minutes: int = 60 * 12
     # Cookies nur ueber HTTPS senden. In der Test-Instanz laeuft HTTP,
     # dort wird MM_COOKIE_SECURE=false gesetzt.
     cookie_secure: bool = True

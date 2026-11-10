@@ -24,7 +24,7 @@ services:
       POSTGRES_PASSWORD: sprossa
       POSTGRES_DB: sprossa_test
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     volumes:
       - sprossa_test_pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -58,7 +58,7 @@ services:
       # MM_SMTP_USERNAME + MM_SMTP_PASSWORD kommen via env_file (.env.test):
       # NICHT hier interpolieren, sonst überschreibt die leere Interpolation den Wert.
     ports:
-      - "8100:8000"
+      - "127.0.0.1:8100:8000"
     depends_on:
       db:
         condition: service_healthy
@@ -79,7 +79,7 @@ services:
     environment:
       NODE_ENV: development
     ports:
-      - "3001:3000"
+      - "127.0.0.1:3001:3000"
     depends_on:
       - backend
     restart: unless-stopped
