@@ -66,9 +66,17 @@ done
 
 echo ""
 echo "── (iii) /fonts/*.woff2 und /_next/* erreichbar ───────────────"
+# Echten Chunk-Namen aus dem Landing-Build ermitteln (vorher stand hier der
+# Platzhalter "landing123.js", der naturgemäß 404 lieferte).
+_SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+_LANDING_CHUNK=$(ls "$_SCRIPT_DIR/../dist/landing/_next/static/chunks/" 2>/dev/null | head -1 || true)
+_CHUNK_PATH=""
+[ -n "$_LANDING_CHUNK" ] && _CHUNK_PATH="/_next/static/chunks/${_LANDING_CHUNK}"
+[ -n "$_CHUNK_PATH" ] || echo "  ! Kein Landing-Build gefunden – Chunk-Prüfung übersprungen"
+
 for p in /fonts/fraunces-400-normal-latin.woff2 \
          /fonts/nunito-400-normal-latin.woff2 \
-         /_next/static/chunks/landing123.js; do
+         ${_CHUNK_PATH:+"$_CHUNK_PATH"}; do
   req "$p"
   # Akzeptiere 200 oder 304 (Cache); 404 ist ein Fehler
   case "$CODE" in 200|304) echo "  ✓ $p -> $CODE" ;; *) echo "  ✗ $p -> $CODE"; fail=1 ;; esac

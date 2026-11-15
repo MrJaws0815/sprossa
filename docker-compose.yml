@@ -25,6 +25,7 @@ services:
       MM_SECRET_KEY: "${MM_SECRET_KEY:-change-me-in-production}"
       MM_DEBUG: "false"
       MM_APP_NAME: "Sprossa API"
+      MM_REGISTRATION_OPEN: "${MM_REGISTRATION_OPEN:-true}"
       MM_SMTP_HOST: "${MM_SMTP_HOST:-smtp.strato.de}"
       MM_SMTP_PORT: "${MM_SMTP_PORT:-587}"
       MM_SMTP_USE_TLS: "${MM_SMTP_USE_TLS:-true}"
