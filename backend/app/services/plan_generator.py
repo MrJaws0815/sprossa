@@ -102,6 +102,18 @@ def _is_placeholder_title(title: str | None) -> bool:
     return False
 
 
+def _is_main_dish(recipe: object) -> bool:
+    """True, wenn das Rezept als vollstaendiges Hauptgericht taugt (recipe_role='main').
+
+    Beilagen (side: Dip, Salat, Rotkohl, Desserts) duerfen nicht als
+    Abendessen im Plan landen. Hartes Kriterium, keine weiche Gewichtung –
+    analog zur Platzhalter-Blacklist. Fehlt das Attribut (Alt-Objekte,
+    Test-Doubles), gilt 'main' als Default.
+    """
+    role = getattr(recipe, "recipe_role", None) or "main"
+    return str(role).strip().lower() == "main"
+
+
 # ─── Markertyp für Plan-Konfiguration ────────────────────────────────────
 
 class GeneratorConfig:
@@ -980,7 +992,7 @@ async def generate_and_persist_monthly_plan(
 
     # Beilagen (Dip, Salat, Rotkohl) sind keine vollstaendigen Mahlzeiten und
     # haben im Abendplan nichts verloren. Nur 'main' kommt in die Auswahl.
-    all_recipes = [r for r in all_recipes if (getattr(r, "recipe_role", "main") or "main") == "main"]
+    all_recipes = [r for r in all_recipes if _is_main_dish(r)]
 
     # Filter auf die im Config angegebenen Rezept-IDs (falls vorhanden).
     # Damit werden in Tests/Teilplänen nur die gewünschten Rezepte verwendet.
