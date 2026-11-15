@@ -1,0 +1,80 @@
+# Sprossa – B1 Ziel-Caddyfile (ENTWURF, NICHT AKTIV)
+#
+# Grundlage: B1-Ablaufplan §4 + Korrekturen aus §8.1 (C1/C2).
+# Vor Aktivierung: `caddy validate --config <diese Datei>` und Prüfplan Phase 5/6.
+#
+# Abweichungen zum §4-Entwurf (bewusst, siehe Rückmeldung):
+#   K1  §4 hatte /forgot-password NICHT im @app-Matcher -> hier ergänzt.
+#   K2  §4 hatte /feedback* im @app-Matcher -> entfernt (keine Seite; Feedback ist Modal).
+#   K3  §4 hatte /reset* (zu breit) -> hier /reset-password*.
+#   K4  §4 hatte den @legal-Block nicht -> hier beibehalten (Byte-Gleichheit Rechtsseiten).
+#   K5  §4-Catch-all änderte try_files -> hier bleibt aktive Variante {path} /index.html.
+#   C1  §4 hatte den 403-Block für /api/v1/track/dashboard* NICHT -> hier wieder eingebaut (Block 0).
+#   C2  §4 hatte die /waitlist-302-Weiterleitung NICHT -> hier wieder eingebaut.
+#
+# WICHTIG – Reihenfolge: In Caddy sind `handle`-Blöcke eines Site-Blocks
+# MUTUALLY EXCLUSIVE; die erste passende Regel gewinnt. Deshalb steht der
+# 403-Block VOR dem allgemeinen /api*-Proxy.
+
+sprossa.de {
+	encode gzip
+
+	# ── 0) Internes Traffic-Dashboard: öffentlich komplett gesperrt ──
+	# Muss VOR dem /api*-Proxy stehen, sonst wird es öffentlich erreichbar.
+	@dashboard path /api/v1/track/dashboard*
+	handle @dashboard {
+		respond 403
+	}
+
+	# ── 1) API -> Backend (unverändert) ──
+	handle /api/* {
+		reverse_proxy 127.0.0.1:8000
+	}
+
+	# ── 2) App-Seiten -> Next.js-Container ──
+	# Nur echte App-Routen. / und /features bleiben Landingpage.
+	@app path /login* /register* /forgot-password* /reset-password* /onboarding* /dashboard*
+	handle @app {
+		reverse_proxy 127.0.0.1:3000
+	}
+
+	# ── 3) Gemeinsame Asset-Pfade: zuerst Landing-Export, sonst App ──
+	# Verhindert, dass die Landingpage ihre eigenen _next/*-Chunks an die App verliert.
+	@shared path /_next/* /fonts/* /media/*
+	handle @shared {
+		@inLanding file {
+			root /opt/sprossa/landing
+		}
+		handle @inLanding {
+			root * /opt/sprossa/landing
+			file_server
+		}
+		handle {
+			reverse_proxy 127.0.0.1:3000
+		}
+	}
+
+	# ── 4) Waitlist-CTA: 302 auf das Formular (bestehende Links!) ──
+	@waitlist path /waitlist /waitlist/
+	handle @waitlist {
+		redir https://sprossa.de/#early-access 302
+	}
+
+	# ── 5) Rechtsseiten: eigene Verzeichnisse mit index.html ──
+	@legal path /impressum* /datenschutz* /agb* /bildnachweis*
+	handle @legal {
+		root * /opt/sprossa/landing
+		file_server
+	}
+
+	# ── 6) Alles andere: statische Landingpage (byte-gleich zum Ist-Zustand) ──
+	handle {
+		root * /opt/sprossa/landing
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+www.sprossa.de {
+	redir https://sprossa.de{uri} permanent
+}
