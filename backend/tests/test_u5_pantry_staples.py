@@ -53,6 +53,13 @@ def test_loessel_einheit_macht_nicht_vorrat_aus_allem():
     assert is_pantry_staple("Tahini", "EL") is True
 
 
+def test_getrocknete_ware_ist_vorrat_auch_bei_frischen_kraeutern():
+    """Korianderpulver ist ein Gewuerz, frischer Koriander nicht."""
+    assert is_pantry_staple("Korianderpulver", "TL") is True
+    assert is_pantry_staple("Thymian (getrocknet)", "TL") is True
+    assert is_pantry_staple("Koriander", "EL") is False
+
+
 def test_leerer_name_ist_kein_vorrat():
     assert is_pantry_staple(None) is False
     assert is_pantry_staple("", "g") is False

@@ -595,6 +595,11 @@ def is_pantry_staple(name: str | None, unit: str | None = None) -> bool:
         return True
     u = _normalize_for_pantry(unit)
     if u in _PANTRY_UNITS:
+        # Getrocknete/gemahlene Ware ist immer Vorrat – auch bei Kraeutern,
+        # die frisch eine echte Zutat waeren ("Korianderpulver" vs. "Koriander").
+        dry_markers = ("pulver", "getrocknet", "gemahlen", "gerebelt", "flocken")
+        if any(m in normalized for m in dry_markers):
+            return True
         # Frische Zutaten bleiben draussen, auch wenn sie in EL angegeben sind.
         fresh_markers = ("zwiebel", "knoblauch", "ingwer", "zitrone", "limette",
                          "petersilie", "koriander", "basilikum", "dill", "minze")
