@@ -24,11 +24,14 @@ case "$ENV" in
     CONTAINER="sprossa-test-db"
     DB_USER="sprossa"
     DB_NAME="sprossa_test"
+    DOCKER=(docker)
     ;;
   prod)
-    CONTAINER="sprossa-db"
+    # Prod laeuft auf dem Hetzner-Server; Container heisst sprossa-db-1.
+    CONTAINER="sprossa-db-1"
     DB_USER="sprossa"
     DB_NAME="sprossa"
+    DOCKER=(ssh root@2.31.17.36 docker)
     ;;
   *)
     echo "Unbekanntes Environment: $ENV (erlaubt: test|prod)" >&2
@@ -43,14 +46,14 @@ mkdir -p "$BACKUP_DIR"
 echo "[$(date -Iseconds)] START backup $ENV ($DB_NAME) -> $FILE" | tee -a "$LOG"
 
 # 1. Dump im Custom-Format
-if ! docker exec "$CONTAINER" pg_dump -U "$DB_USER" -d "$DB_NAME" -Fc > "$FILE"; then
+if ! "${DOCKER[@]}" exec "$CONTAINER" pg_dump -U "$DB_USER" -d "$DB_NAME" -Fc > "$FILE"; then
   echo "[$(date -Iseconds)] FEHLER: pg_dump fehlgeschlagen" | tee -a "$LOG" >&2
   rm -f "$FILE"
   exit 1
 fi
 
 # 2. Integritätsprüfung
-if ! docker exec -i "$CONTAINER" pg_restore --list < "$FILE" > /dev/null 2>&1; then
+if ! "${DOCKER[@]}" exec -i "$CONTAINER" pg_restore --list < "$FILE" > /dev/null 2>&1; then
   echo "[$(date -Iseconds)] FEHLER: Backup korrupt (pg_restore --list)" | tee -a "$LOG" >&2
   exit 1
 fi

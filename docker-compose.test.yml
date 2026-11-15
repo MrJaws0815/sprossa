@@ -47,6 +47,8 @@ services:
       MM_DATABASE_URL_SYNC: "postgresql://sprossa:***@db:5432/sprossa_test"
       MM_SECRET_KEY: "sprossa-TEST-secret-key-281014"
       MM_COOKIE_SECURE: "false"
+      # Login-Rate-Limit fuer Testlaeufe deaktivieren (Produktion bleibt bei 10/15min)
+      MM_LOGIN_LIMIT: "0"
       MM_SMTP_HOST: "smtp.strato.de"
       MM_SMTP_PORT: "${MM_SMTP_PORT:-587}"
       MM_SMTP_USE_TLS: "${MM_SMTP_USE_TLS:-true}"

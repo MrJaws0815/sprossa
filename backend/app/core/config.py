@@ -19,6 +19,10 @@ class Settings(BaseSettings):
     # Cookies nur ueber HTTPS senden. In der Test-Instanz laeuft HTTP,
     # dort wird MM_COOKIE_SECURE=false gesetzt.
     cookie_secure: bool = True
+    # Registrierung offen? Vor Abschluss der juristischen Pruefung (B2) wird
+    # die oeffentliche Registrierung in Produktion per MM_REGISTRATION_OPEN=false
+    # gesperrt. Betroffene erhalten einen klaren Hinweis statt eines Fehlers.
+    registration_open: bool = True
     # Aufbewahrung der Pageview-Daten. Die Datenschutzerklaerung nennt 90 Tage;
     # app/jobs/purge_pageviews.py setzt das technisch durch.
     pageview_retention_days: int = 90

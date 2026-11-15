@@ -54,7 +54,7 @@ class TestAuthFlow(unittest.TestCase):
         email = self._unique_email()
         payload = {
             "email": email,
-            "password": "Test1234!",
+            "password": "Test12345!",
             "display_name": "Auth Test User", "accepted_terms": True,
         }
         r = httpx.post(f"{API_BASE}/auth/register", json=payload, timeout=10)
@@ -74,7 +74,7 @@ class TestAuthFlow(unittest.TestCase):
         email = self._unique_email()
         payload = {
             "email": email,
-            "password": "Test1234!",
+            "password": "Test12345!",
             "display_name": "Dupe Test", "accepted_terms": True,
         }
         # Erste Registrierung

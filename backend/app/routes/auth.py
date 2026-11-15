@@ -66,6 +66,12 @@ class ResetPasswordRequest(BaseModel):
 
 @router.post("/register", status_code=status.HTTP_201_CREATED)
 async def register(body: RegisterRequest, response: Response, db: AsyncSession = Depends(get_db)):
+    if not settings.registration_open:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Die Registrierung ist vorübergehend geschlossen. "
+                   "Trag dich in die Warteliste ein – wir melden uns, sobald es losgeht.",
+        )
     repo = UserRepository(db)
     existing = await repo.get_by_email(body.email)
     if existing:
@@ -101,8 +107,12 @@ async def register(body: RegisterRequest, response: Response, db: AsyncSession =
 
 # Brute-Force-Schutz: 10 Fehlversuche pro 15 Minuten und IP-Hash. Ohne
 # Limitierung liessen sich Passwoerter beliebig oft durchprobieren.
+# MM_LOGIN_LIMIT macht die Grenze konfigurierbar (0 = deaktiviert) — noetig,
+# damit automatisierte Testlaeufe nicht am Limit scheitern.
+import os
+
 _LOGIN_VERSUCHE: dict[str, list[float]] = defaultdict(list)
-_LOGIN_LIMIT = 10
+_LOGIN_LIMIT = int(os.environ.get("MM_LOGIN_LIMIT", "10"))
 _LOGIN_FENSTER = 15 * 60
 
 
@@ -114,6 +124,8 @@ def _login_ip_hash(request: Request) -> str:
 
 def _pruefe_login_limit(request: Request) -> str:
     key = _login_ip_hash(request)
+    if _LOGIN_LIMIT <= 0:
+        return key
     jetzt = time.time()
     _LOGIN_VERSUCHE[key] = [t for t in _LOGIN_VERSUCHE[key] if jetzt - t < _LOGIN_FENSTER]
     if len(_LOGIN_VERSUCHE[key]) >= _LOGIN_LIMIT:
