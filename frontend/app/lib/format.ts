@@ -8,10 +8,13 @@
  *
  * Regeln (de-DE, Komma als Dezimaltrenner):
  *  - Zählbare Einheiten (Stück, Bund, Dose, Packung, Scheibe, Zehe, Prise):
- *    auf 0,5 runden, ganze Zahlen ohne Nachkommastelle. Unter 0,5 → "0,5"
- *    (halbe Packung ist kaufbar, ein Viertel Ei nicht).
+ *    IMMER aufrunden, mindestens 1. Halbe Zitronen oder 2,5 Granatäpfel kann
+ *    man im Supermarkt nicht kaufen (Befund U4 aus dem UX-Review).
  *  - Gramm / Milliliter: bis 100 → 5er-Schritte, darüber 10er-Schritte.
+ *    Ab 1000 wird in kg/l umgerechnet (2590 g → 2,6 kg).
  *  - Kilogramm / Liter: eine Nachkommastelle, ganze Werte ohne Komma.
+ *  - Esslöffel/Teelöffel: auf 0,5 runden. In der Einkaufsliste werden sie
+ *    nicht angezeigt (siehe U5/Vorratssektion), in Rezepten bleiben sie.
  *  - Alles andere: eine Nachkommastelle.
  */
 
@@ -59,9 +62,21 @@ export function formatQuantity(
   let decimals: number;
 
   if (COUNT_UNITS.has(u)) {
+    // Ganze Stücke: im Supermarkt gibt es keine halbe Zitrone.
+    value = Math.max(1, Math.ceil(raw - 1e-9));
+    decimals = 0;
+  } else if (u === "el" || u === "tl" || u === "esslöffel" || u === "teelöffel") {
+    // Löffel: auf halbe Schritte, aber nie 3,7 EL.
     value = Math.max(0.5, roundTo(raw, 0.5));
     decimals = 1;
   } else if (GRAM_UNITS.has(u)) {
+    if (raw >= 1000) {
+      // 2590 g → 2,6 kg (sauberer lesbar im Laden)
+      value = roundTo(raw / 1000, 0.1);
+      decimals = 1;
+      const numberKg = deNumber(value, decimals);
+      return `${numberKg} ${u === "ml" || u === "milliliter" ? "l" : "kg"}`;
+    }
     value = raw < 100 ? Math.max(5, roundTo(raw, 5)) : Math.max(10, roundTo(raw, 10));
     decimals = 0;
   } else if (KILO_UNITS.has(u)) {
