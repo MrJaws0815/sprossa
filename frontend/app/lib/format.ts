@@ -70,14 +70,18 @@ export function formatQuantity(
     value = Math.max(0.5, roundTo(raw, 0.5));
     decimals = 1;
   } else if (GRAM_UNITS.has(u)) {
-    if (raw >= 1000) {
-      // 2590 g → 2,6 kg (sauberer lesbar im Laden)
-      value = roundTo(raw / 1000, 0.1);
-      decimals = 1;
-      const numberKg = deNumber(value, decimals);
+    // Nach dem Runden kann 999 g zu 1000 g werden – dann in kg wechseln.
+    const roundedGram = raw < 100 ? Math.max(5, roundTo(raw, 5)) : Math.max(10, roundTo(raw, 10));
+    if (roundedGram >= 1000) {
+      const numberKg = deNumber(roundTo(roundedGram / 1000, 0.1), 1);
       return `${numberKg} ${u === "ml" || u === "milliliter" ? "l" : "kg"}`;
     }
-    value = raw < 100 ? Math.max(5, roundTo(raw, 5)) : Math.max(10, roundTo(raw, 10));
+    if (raw >= 1000) {
+      // 2590 g → 2,6 kg (sauberer lesbar im Laden)
+      const numberKg = deNumber(roundTo(raw / 1000, 0.1), 1);
+      return `${numberKg} ${u === "ml" || u === "milliliter" ? "l" : "kg"}`;
+    }
+    value = roundedGram;
     decimals = 0;
   } else if (KILO_UNITS.has(u)) {
     value = Math.max(0.1, roundTo(raw, 0.1));
