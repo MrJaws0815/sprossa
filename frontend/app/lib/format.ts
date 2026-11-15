@@ -50,9 +50,13 @@ function deNumber(value: number, maxDecimals: number): string {
   return rounded.toFixed(maxDecimals).replace(/0+$/, "").replace(/\.$/, "").replace(".", ",");
 }
 
+/** Anzeige-Modus: Einkaufsliste rundet kaufmännisch, Rezept bleibt exakt. */
+export type QuantityMode = "einkauf" | "rezept";
+
 export function formatQuantity(
   quantity: number | string | null | undefined,
   unit: string | null | undefined,
+  mode: QuantityMode = "einkauf",
 ): string {
   const raw = typeof quantity === "string" ? Number.parseFloat(quantity) : quantity;
   if (raw == null || Number.isNaN(raw)) return "—";
@@ -62,9 +66,16 @@ export function formatQuantity(
   let decimals: number;
 
   if (COUNT_UNITS.has(u)) {
-    // Ganze Stücke: im Supermarkt gibt es keine halbe Zitrone.
-    value = Math.max(1, Math.ceil(raw - 1e-9));
-    decimals = 0;
+    if (mode === "rezept") {
+      // Im Rezept bleibt die skalierte Menge stehen (0,3 Zwiebel ist dort
+      // korrekt), auf eine Nachkommastelle.
+      value = Math.max(0.1, roundTo(raw, 0.1));
+      decimals = 1;
+    } else {
+      // Einkauf: ganze Stücke, im Supermarkt gibt es keine halbe Zitrone.
+      value = Math.max(1, Math.ceil(raw - 1e-9));
+      decimals = 0;
+    }
   } else if (u === "el" || u === "tl" || u === "esslöffel" || u === "teelöffel") {
     // Löffel: auf halbe Schritte, aber nie 3,7 EL.
     value = Math.max(0.5, roundTo(raw, 0.5));
@@ -100,8 +111,9 @@ export function formatQuantity(
 export function formatQuantityValue(
   quantity: number | string | null | undefined,
   unit: string | null | undefined,
+  mode: QuantityMode = "einkauf",
 ): string {
-  const full = formatQuantity(quantity, unit);
+  const full = formatQuantity(quantity, unit, mode);
   const unitLabel = (unit ?? "").trim();
   return unitLabel && full.endsWith(unitLabel)
     ? full.slice(0, full.length - unitLabel.length).trim()

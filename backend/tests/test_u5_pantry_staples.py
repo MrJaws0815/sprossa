@@ -21,7 +21,7 @@ from app.services.grocery_engine import is_pantry_staple
     ("Essig", "EL"),
     ("Backpulver", "TL"),
     ("Sojasauce", "EL"),
-    ("Mehl", "g"),
+    ("Gem\u00fcsebr\u00fche", "TL"),
 ])
 def test_bekannte_vorratsartikel(name, unit):
     assert is_pantry_staple(name, unit) is True
@@ -35,9 +35,27 @@ def test_bekannte_vorratsartikel(name, unit):
     ("Brokkoli", "St\u00fcck"),
     ("Reis", "g"),
     ("Zwiebel", "St\u00fcck"),
+    # Review B7: Backwaren/Nuesse/Samen sind echte Einkaufsposten
+    ("Mehl", "g"),
+    ("Weizenmehl", "g"),
+    ("Haferflocken", "g"),
+    ("Mandeln", "g"),
+    ("Waln\u00fcsse", "g"),
+    ("Sesam", "g"),
+    ("Leinsamen", "g"),
+    ("K\u00fcrbiskerne", "g"),
 ])
 def test_echte_zutaten_sind_kein_vorrat(name, unit):
     assert is_pantry_staple(name, unit) is False
+
+
+@pytest.mark.parametrize("name", [
+    "Sahne", "Schlagsahne", "Joghurt", "Quark", "Frischk\u00e4se",
+    "Cr\u00e8me fra\u00eeche", "Milch", "Buttermilch", "Ei", "Eier",
+])
+def test_molkerei_und_frischware_sind_kein_vorrat(name):
+    """Review B7: 'Sahne 2 EL' ist ein echter Einkaufsposten."""
+    assert is_pantry_staple(name, "EL") is False
 
 
 def test_frische_zutat_in_loeffel_bleibt_echte_zutat():
@@ -48,9 +66,11 @@ def test_frische_zutat_in_loeffel_bleibt_echte_zutat():
 
 
 def test_loessel_einheit_macht_nicht_vorrat_aus_allem():
-    """Tahini ist kein Grundvorrat im engeren Sinn, wird aber als
-    Krumelmenge behandelt, weil es nur in EL anfaellt."""
-    assert is_pantry_staple("Tahini", "EL") is True
+    """Review B7: TL/EL allein ist KEIN Vorrats-Kriterium (frueher Fallback).
+
+    Tahini ist ein echter Einkaufsposten, auch wenn es in EL anfaellt.
+    """
+    assert is_pantry_staple("Tahini", "EL") is False
 
 
 def test_getrocknete_ware_ist_vorrat_auch_bei_frischen_kraeutern():

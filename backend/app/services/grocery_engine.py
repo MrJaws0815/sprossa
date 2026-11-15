@@ -565,14 +565,16 @@ PANTRY_STAPLES: frozenset[str] = frozenset({
     "senf", "senfkoerner", "senfk\u00f6rner", "mayonnaise", "ketchup",
     "bruehe", "br\u00fche", "gemuesebruehe", "gem\u00fcsebr\u00fche", "huehnerbruehe", "h\u00fchnerbr\u00fche",
     "soßenbinder", "sossenbinder", "dunkler balsamico",
-    # Backzutaten / Nuesse in kleinen Mengen
-    "mehl", "weizenmehl", "dinkelmehl", "haferflocken",
-    "mandeln", "walnuesse", "waln\u00fcsse", "haselnuesse", "haseln\u00fcsse", "sesam",
-    "leinsamen", "chiasamen", "sonnenblumenkerne", "kuerbiskerne", "k\u00fcrbiskerne",
 })
 
-# Einheiten, die nur im Vorrat Sinn ergeben (TL/EL). Eine Zutat mit
-# diesen Einheiten ist praktisch immer ein Grundgewuerz.
+# Hinweis (Review B7): Mehl, Haferflocken, Nuss- und Samenware sind bewusst
+# NICHT Vorrat. In einem 4-Personen-Monatsplan sind 500 g Mehl oder 200 g
+# Mandeln echte Einkaufsposten – eingeklappt und ohne Menge fehlen sie
+# nachher in der Kueche.
+
+# Einheiten, die typisch fuer Vorrat sind. Sie ersetzen die Klassifikation
+# NICHT (kein Fallback), sondern werden nur fuer die Trocken-Marker unten
+# ausgewertet – sonst wuerden "Sahne 2 EL" oder "Joghurt 3 EL" zu Vorrat.
 _PANTRY_UNITS: frozenset[str] = frozenset({"tl", "el", "teeloeffel", "teel\u00f6ffel", "essloeffel", "essl\u00f6ffel", "prise", "prisen", "spritzer"})
 
 
@@ -583,27 +585,27 @@ def _normalize_for_pantry(name: str | None) -> str:
 def is_pantry_staple(name: str | None, unit: str | None = None) -> bool:
     """True, wenn die Zutat ein Grundvorrat ist (Salz, Pfeffer, Oel …).
 
-    Ein Treffer auf PANTRY_STAPLES genuegt. Zusaetzlich gilt jede Zutat mit
-    Loessel-Einheit (TL/EL/Prise) als Vorrat, wenn sie nicht offensichtlich
-    eine frische Zutat ist – so verschwinden "Tahini 3,7 EL" und aehnliche
-    Krumelmengen aus der Haupteinkaufsliste, ohne echte Zutaten zu verstecken.
+    Reine Positivliste (`PANTRY_STAPLES`). Einheit und Namenszusatz werden
+    nur zur Praezisierung genutzt, nie als Fallback – sonst wuerden
+    "Sahne 2 EL" oder "Joghurt 3 EL" zu Vorrat (Review B7).
+
+    Ausnahme: ein Trocken-Marker (pulver/getrocknet/gemahlen/gerebelt/
+    flocken) macht auch dann Vorrat, wenn der Basisname ein frisches Kraut
+    ist – "Korianderpulver" ja, "Koriander" nein.
     """
     normalized = _normalize_for_pantry(name)
     if not normalized:
         return False
     if normalized in PANTRY_STAPLES:
         return True
+
     u = _normalize_for_pantry(unit)
-    if u in _PANTRY_UNITS:
-        # Getrocknete/gemahlene Ware ist immer Vorrat – auch bei Kraeutern,
-        # die frisch eine echte Zutat waeren ("Korianderpulver" vs. "Koriander").
-        dry_markers = ("pulver", "getrocknet", "gemahlen", "gerebelt", "flocken")
-        if any(m in normalized for m in dry_markers):
-            return True
-        # Frische Zutaten bleiben draussen, auch wenn sie in EL angegeben sind.
-        fresh_markers = ("zwiebel", "knoblauch", "ingwer", "zitrone", "limette",
-                         "petersilie", "koriander", "basilikum", "dill", "minze")
-        return not any(m in normalized for m in fresh_markers)
+    if u not in _PANTRY_UNITS:
+        return False
+
+    dry_markers = ("pulver", "getrocknet", "gemahlen", "gerebelt", "flocken")
+    if any(m in normalized for m in dry_markers):
+        return True
     return False
 
 

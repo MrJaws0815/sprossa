@@ -165,7 +165,7 @@ export default function RecipeDetailPage() {
                           setChecked(s);
                         }} className="h-4 w-4 rounded border-sprossa-muted/30 text-sprossa-green focus:ring-sprossa-green cursor-pointer hover:border-sprossa-green" />
                         <span className={`text-sm ${checked.has(key) ? "line-through text-sprossa-muted/50" : "text-sprossa-ink"}`}>
-                          {formatQuantity(ing.quantity, ing.unit)} <strong>{label}</strong>
+                          {formatQuantity(ing.quantity, ing.unit, "rezept")} <strong>{label}</strong>
                         </span>
                       </li>
                     );
