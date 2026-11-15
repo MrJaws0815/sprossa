@@ -43,3 +43,6 @@ dist/
 # Lokale Sicherungen und Scratch
 *.bak
 tmp_*.*
+
+# Scratch/Bildbatches (nie versionieren – hat 1,2 GB History gekostet)
+tmp/
