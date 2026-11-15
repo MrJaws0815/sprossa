@@ -42,6 +42,45 @@ function currentISOWeek(): number {
   return isoWeek(new Date());
 }
 
+/**
+ * U3: Pro (ISO-Jahr, KW, Einkaufstag-Segment) genau ein Eintrag.
+ *
+ * Vorher standen 13 Chips unsortiert im UI (Dubletten aus mehrfachem
+ * Neugenerieren). Einkaufstag-Segmente ("Einkauf 1/2") bleiben erhalten –
+ * sie sind keine Dubletten, sondern verschiedene Einkaeufe derselben Woche.
+ */
+function dedupeGroceryLists(lists: any[]): any[] {
+  const byKey = new Map<string, any>();
+  for (const l of lists) {
+    const week = listWeek(l);
+    const year = l?.iso_year ?? l?.year ?? "";
+    const segment = l?.segment_label ?? (l?.is_master_list ? "master" : "");
+    const key = `${year}|${week ?? "null"}|${segment}`;
+    const prev = byKey.get(key);
+    const newer =
+      !prev ||
+      new Date(l?.generated_at ?? 0).getTime() > new Date(prev?.generated_at ?? 0).getTime();
+    if (newer) byKey.set(key, l);
+  }
+  return Array.from(byKey.values()).sort((a, b) => {
+    // Neueste Woche zuerst; Monatslisten (ohne KW) ganz nach oben.
+    const wa = listWeek(a);
+    const wb = listWeek(b);
+    if (wa == null && wb == null) return 0;
+    if (wa == null) return -1;
+    if (wb == null) return 1;
+    return wb - wa;
+  });
+}
+
+/** Chip-Beschriftung: "KW 46" bzw. "KW 46 · Einkauf 1/2". */
+function groceryListLabel(l: any): string {
+  if (l?.is_master_list && listWeek(l) == null) return "Monatseinkauf";
+  const week = listWeek(l);
+  const base = week != null ? `KW ${week}` : "Liste";
+  return l?.segment_label ? `${base} · ${l.segment_label}` : base;
+}
+
 export default function GroceryPage() {
   const router = useRouter();
   const [lists, setLists] = useState<any[]>([]);
@@ -83,17 +122,24 @@ export default function GroceryPage() {
       const r = await fetch(`${getApiBase()}/grocery-lists`, { headers: authHeaders() });
       if (!r.ok) { setLoading(false); return; }
       const data = await r.json();
-      setLists(data);
-      if (data.length > 0) {
-        await selectList(data[0].id);
+      const deduped = dedupeGroceryLists(data);
+      setLists(deduped);
+      if (deduped.length > 0) {
+        // U3: aktuelle KW vorauswaehlen, sonst die neueste Liste.
+        const preferred =
+          deduped.find((l: any) => listWeek(l) === cw) ?? deduped[0];
+        await selectList(preferred.id);
       } else {
         // Automatisch generieren wenn leer
         await fetch(`${getApiBase()}/grocery-lists/generate`, { method: "POST", headers: authHeaders() });
         const r2 = await fetch(`${getApiBase()}/grocery-lists`, { headers: authHeaders() });
         if (r2.ok) {
-          const d2 = await r2.json();
+          const d2 = dedupeGroceryLists(await r2.json());
           setLists(d2);
-          if (d2.length > 0) await selectList(d2[0].id);
+          if (d2.length > 0) {
+            const preferred2 = d2.find((l: any) => listWeek(l) === cw) ?? d2[0];
+            await selectList(preferred2.id);
+          }
         }
       }
     } catch (e: any) {
@@ -244,19 +290,48 @@ export default function GroceryPage() {
         </div>
       )}
 
-      {/* Listen-Auswahl mit KW */}
+      {/* U3: Listen-Auswahl – aktuelle KW oben, aeltere im Archiv */}
       {lists.length > 0 && (
-        <div className="mb-4 flex flex-wrap gap-2 no-print">
-          {lists.map((l) => {
-            const isCurrent = currentListId != null && l.id === currentListId;
-            const label = l.is_master_list ? "Monatseinkauf" : `KW ${l.cw ?? l.week_number ?? "–"}`;
-            return (
-              <button key={l.id} onClick={() => selectList(l.id)}
-                className={`rounded-lg px-3 py-1 text-sm font-bold ${selectedList?.id===l.id ? "bg-sprossa-green text-white" : isCurrent ? "bg-sprossa-dark text-white ring-2 ring-sprossa-amber" : "border border-sprossa-muted/30 text-sprossa-ink"}`}>
-                {label}{isCurrent ? " ◀ aktuell" : ""}
-              </button>
-            );
-          })}
+        <div className="mb-4 no-print">
+          <div className="flex flex-wrap gap-2">
+            {lists
+              .filter((l) => {
+                const w = listWeek(l);
+                return w == null || w >= cw;
+              })
+              .map((l) => {
+                const isCurrent = currentListId != null && l.id === currentListId;
+                return (
+                  <button key={l.id} onClick={() => selectList(l.id)}
+                    className={`rounded-lg px-3 py-1 text-sm font-bold ${selectedList?.id === l.id ? "bg-sprossa-green text-white" : isCurrent ? "bg-sprossa-dark text-white ring-2 ring-sprossa-amber" : "border border-sprossa-muted/30 text-sprossa-ink"}`}>
+                    {groceryListLabel(l)}{isCurrent ? " ◀ aktuell" : ""}
+                  </button>
+                );
+              })}
+          </div>
+          {lists.some((l) => {
+            const w = listWeek(l);
+            return w != null && w < cw;
+          }) && (
+            <details className="mt-2">
+              <summary className="cursor-pointer text-xs font-semibold text-sprossa-muted">
+                Archiv ({lists.filter((l) => { const w = listWeek(l); return w != null && w < cw; }).length} ältere Wochen)
+              </summary>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {lists
+                  .filter((l) => {
+                    const w = listWeek(l);
+                    return w != null && w < cw;
+                  })
+                  .map((l) => (
+                    <button key={l.id} onClick={() => selectList(l.id)}
+                      className={`rounded-lg px-3 py-1 text-sm font-bold ${selectedList?.id === l.id ? "bg-sprossa-green text-white" : "border border-sprossa-muted/30 text-sprossa-muted"}`}>
+                      {groceryListLabel(l)}
+                    </button>
+                  ))}
+              </div>
+            </details>
+          )}
         </div>
       )}
 
