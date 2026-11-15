@@ -30,6 +30,7 @@ from app.services.grocery_engine import (
     build_export_txt,
     generate_and_persist_grocery_list,
     grocery_item_display_name,
+    is_pantry_staple,
     iso_year_by_week,
     sort_by_gang,
 )
@@ -757,6 +758,10 @@ async def list_grocery_lists(
                     unit=item.unit,
                     is_checked=item.is_checked,
                     notes=_clean_item_notes(item.notes),
+                    is_pantry=is_pantry_staple(
+                        item.ingredient.name if item.ingredient else None,
+                        item.unit,
+                    ),
                 )
                 for item in raw_items
             ],
@@ -836,6 +841,10 @@ async def get_grocery_list(
                     unit=item.unit,
                     is_checked=item.is_checked,
                     notes=_clean_item_notes(item.notes),
+                    is_pantry=is_pantry_staple(
+                        item.ingredient.name if item.ingredient else None,
+                        item.unit,
+                    ),
                 )
                 for item in raw_items
             ],

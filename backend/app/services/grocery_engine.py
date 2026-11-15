@@ -531,6 +531,77 @@ def build_grocery_list(
     }
 
 
+# ─── Vorratsartikel (U5) ─────────────────────────────────────────────────
+#
+# Grundgewuerze und Basis-Vorrat erscheinen in jedem zweiten Rezept mit
+# TL/EL-Angaben und verstopfen die Einkaufsliste ("Zucker 0,9 TL").
+# Sie wandern in eine eigene, standardmaessig eingeklappte Sektion
+# "Hast du wahrscheinlich da" – ohne Mengenangabe.
+#
+# Klassifikation bewusst HIER in der Engine (nicht per Regex im Frontend),
+# damit API und UI dieselbe Wahrheit nutzen.
+
+PANTRY_STAPLES: frozenset[str] = frozenset({
+    # Gewuerze
+    "salz", "pfeffer", "pfeffer schwarz", "pfeffer weiss", "pfeffer wei\u00df",
+    "paprikapulver", "paprika edelsuess", "paprika edels\u00fc\u00df", "paprika rosenscharf",
+    "kreuzkuemmel", "kreuzk\u00fcmmel", "kuemmel", "k\u00fcmmel", "muskat", "muskatnuss",
+    "zimt", "currypulver", "curry", "oregano", "thymian", "rosmarin",
+    "majoran", "lorbeer", "lorbeerblatt", "lorbeerblaetter", "lorbeerbl\u00e4tter",
+    "chilipulver", "chiliflocken", "kurkuma", "ingwerpulver", "nelken",
+    "knoblauchpulver", "zwiebelpulver",
+    # Hinweis: frische Kraeuter (Petersilie, Basilikum, Dill, Schnittlauch,
+    # Minze, Koriander) sind bewusst NICHT hier – die kauft man frisch.
+    # Backen / Suesses
+    "zucker", "brauner zucker", "puderzucker", "vanillezucker", "vanillezucker packet",
+    "honig", "ahornsirup", "backpulver", "natron", "hefe", "trockenhefe",
+    "speisestaerke", "speisest\u00e4rke", "st\u00e4rke", "kakaopulver",
+    # Fette / Oele / Saeuren
+    "olivenoel", "oliven\u00f6l", "pflanzenoel", "pflanzen\u00f6l", "rapsol", "raps\u00f6l",
+    "sonnenblumenoel", "sonnenblumen\u00f6l", "butter", "margarine",
+    "essig", "weinessig", "balsamico", "balsamicoessig", "apfelessig",
+    "sojasauce", "sojaso\u00dfe", "worcestersauce", "fischsauce",
+    # Wuerzmittel
+    "senf", "senfkoerner", "senfk\u00f6rner", "mayonnaise", "ketchup",
+    "bruehe", "br\u00fche", "gemuesebruehe", "gem\u00fcsebr\u00fche", "huehnerbruehe", "h\u00fchnerbr\u00fche",
+    "soßenbinder", "sossenbinder", "dunkler balsamico",
+    # Backzutaten / Nuesse in kleinen Mengen
+    "mehl", "weizenmehl", "dinkelmehl", "haferflocken",
+    "mandeln", "walnuesse", "waln\u00fcsse", "haselnuesse", "haseln\u00fcsse", "sesam",
+    "leinsamen", "chiasamen", "sonnenblumenkerne", "kuerbiskerne", "k\u00fcrbiskerne",
+})
+
+# Einheiten, die nur im Vorrat Sinn ergeben (TL/EL). Eine Zutat mit
+# diesen Einheiten ist praktisch immer ein Grundgewuerz.
+_PANTRY_UNITS: frozenset[str] = frozenset({"tl", "el", "teeloeffel", "teel\u00f6ffel", "essloeffel", "essl\u00f6ffel", "prise", "prisen", "spritzer"})
+
+
+def _normalize_for_pantry(name: str | None) -> str:
+    return " ".join(str(name or "").strip().lower().split())
+
+
+def is_pantry_staple(name: str | None, unit: str | None = None) -> bool:
+    """True, wenn die Zutat ein Grundvorrat ist (Salz, Pfeffer, Oel …).
+
+    Ein Treffer auf PANTRY_STAPLES genuegt. Zusaetzlich gilt jede Zutat mit
+    Loessel-Einheit (TL/EL/Prise) als Vorrat, wenn sie nicht offensichtlich
+    eine frische Zutat ist – so verschwinden "Tahini 3,7 EL" und aehnliche
+    Krumelmengen aus der Haupteinkaufsliste, ohne echte Zutaten zu verstecken.
+    """
+    normalized = _normalize_for_pantry(name)
+    if not normalized:
+        return False
+    if normalized in PANTRY_STAPLES:
+        return True
+    u = _normalize_for_pantry(unit)
+    if u in _PANTRY_UNITS:
+        # Frische Zutaten bleiben draussen, auch wenn sie in EL angegeben sind.
+        fresh_markers = ("zwiebel", "knoblauch", "ingwer", "zitrone", "limette",
+                         "petersilie", "koriander", "basilikum", "dill", "minze")
+        return not any(m in normalized for m in fresh_markers)
+    return False
+
+
 def grocery_item_display_name(
     ingredient_name: str,
     notes: Optional[str] = None,

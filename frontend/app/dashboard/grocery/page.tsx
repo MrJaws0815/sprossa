@@ -47,6 +47,8 @@ export default function GroceryPage() {
   const [lists, setLists] = useState<any[]>([]);
   const [selectedList, setSelectedList] = useState<any>(null);
   const [grouped, setGrouped] = useState<Record<string, any[]>>({});
+  // U5: Grundvorrat (Salz, Pfeffer, Oel …) – eigene, eingeklappte Sektion.
+  const [pantryItems, setPantryItems] = useState<any[]>([]);
   const [checked, setChecked] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -111,12 +113,20 @@ export default function GroceryPage() {
       // Detail-Antwort enthält cw/week_number – für Kopfzeile/Share übernehmen
       setSelectedList((prev: any) => ({ ...prev, ...full, id: full.id ?? id }));
       const g: Record<string, any[]> = {};
+      const pantry: any[] = [];
       for (const item of full.items || []) {
+        // U5: Vorratsartikel wandern in eine eigene Sektion, nicht in die
+        // Einkaufs-Gaenge (sonst "Zucker 0,9 TL" zwischen dem Gemuese).
+        if (item.is_pantry) {
+          pantry.push(item);
+          continue;
+        }
         const cat = item.category || "other";
         if (!g[cat]) g[cat] = [];
         g[cat].push(item);
       }
       setGrouped(g);
+      setPantryItems(pantry);
       // Checkbox-Status aus localStorage laden
       const ck: Record<string, boolean> = {};
       for (const it of full.items || []) {
@@ -274,6 +284,25 @@ export default function GroceryPage() {
           <p className="mb-4 text-sprossa-muted">Keine Einkaufsliste vorhanden.</p>
           <button onClick={generateGrocery} className="rounded-xl bg-sprossa-green px-6 py-2 font-bold text-white">🛒 Erste Liste generieren</button>
         </div>
+      )}
+
+      {/* U5: Grundvorrat – eingeklappt, ohne Mengen */}
+      {pantryItems.length > 0 && (
+        <details className="mt-6 rounded-xl border border-sprossa-ink/10 bg-sprossa-sage/40 p-4 no-print">
+          <summary className="cursor-pointer font-semibold text-sprossa-dark">
+            🧂 Hast du wahrscheinlich da ({pantryItems.length})
+          </summary>
+          <p className="mt-2 text-xs text-sprossa-muted">
+            Grundgewürze und Vorrat – nur nachkaufen, wenn leer.
+          </p>
+          <ul className="mt-2 flex flex-wrap gap-2">
+            {pantryItems.map((item: any) => (
+              <li key={item.id} className="rounded-full bg-white px-3 py-1 text-xs text-sprossa-ink border border-sprossa-ink/10">
+                {item.ingredient_name || "Zutat"}
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
     </section>
   );

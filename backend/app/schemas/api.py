@@ -316,6 +316,9 @@ class GroceryItemOut(BaseModel):
     # Task 81: Varianten-Info (z. B. "festkochend, mehligkochend") –
     # ingredient_name enthält bereits den zusammengesetzten Anzeigenamen.
     variants: Optional[list[str]] = None
+    # U5: Grundvorrat (Salz, Pfeffer, Oel …) → eigene, eingeklappte Sektion
+    # "Hast du wahrscheinlich da", ohne Mengenangabe.
+    is_pantry: bool = False
 
 
 class GroceryListOut(BaseModel):
