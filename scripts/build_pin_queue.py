@@ -13,7 +13,9 @@ from datetime import date, timedelta
 from pathlib import Path
 
 DIST = Path("/home/mrjaws/monatsmenue/dist/pins")
-OUT = Path("/home/mrjaws/monatsmenue/tmp/pin_queue.json")
+# Nicht in tmp/: der Ordner wird gepruned (Dateien nach 24h weg). Die Queue
+# muss ueber Wochen halten, der Cron-Job liest sie zweimal pro Woche.
+OUT = Path("/home/mrjaws/monatsmenue/data/pin_queue.json")
 BASE = "https://sprossa.de/media/pins/vorlagen"
 UTM = ("https://www.sprossa.de/?utm_source=pinterest&utm_medium=pin"
        "&utm_campaign=early_access&utm_content={slug}")
