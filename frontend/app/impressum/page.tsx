@@ -8,7 +8,9 @@ export default function ImpressumPage() {
       <h2 className="text-xl font-bold mt-6 mb-3">Angaben gemäß § 5 DDG</h2>
 
       <p><strong>The Oaktree</strong></p>
-      <p className="text-sprossa-muted-strong">Inhaber: Sebastian Westhoff</p>
+      <p className="text-sprossa-muted-strong">
+        Einzelunternehmen, Inhaber: Sebastian Westhoff
+      </p>
       <address className="not-italic mt-1">
         Ickerner Heide 4a<br />
         45731 Waltrop<br />

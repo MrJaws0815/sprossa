@@ -21,7 +21,7 @@ export default function RegisterPage() {
     setMsg("");
 
     if (confirm !== password) { setMsg("❌ Passwörter stimmen nicht überein"); return; }
-    if (password.length < 8) { setMsg("❌ Mindestens 8 Zeichen"); return; }
+    if (password.length < 10) { setMsg("❌ Mindestens 10 Zeichen"); return; }
     if (!accepted) { setMsg("❌ Bitte AGB und Datenschutz akzeptieren"); return; }
 
     setLoading(true);
@@ -103,7 +103,7 @@ export default function RegisterPage() {
             required
           />
           <span>
-            Ich akzeptiere die{" "}
+            Ich bin mindestens 16 Jahre alt und akzeptiere die{" "}
             <a href="/agb" target="_blank" rel="noreferrer" className="font-semibold text-sprossa-green underline">AGB</a>{" "}
             und die{" "}
             <a href="/datenschutz" target="_blank" rel="noreferrer" className="font-semibold text-sprossa-green underline">Datenschutzerklärung</a>.

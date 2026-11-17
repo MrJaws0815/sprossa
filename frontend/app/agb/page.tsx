@@ -100,7 +100,12 @@ export default function AgbPage() {
       <h2 className="text-xl font-bold mt-6 mb-3">§ 5 Registrierung, Konto und Pflichten</h2>
       <p>
         (1) Die Nutzung der Anwendung setzt ein Konto voraus. Sie müssen
-        mindestens 18 Jahre alt und unbeschränkt geschäftsfähig sein.
+        mindestens 16 Jahre alt sein. Für die Einwilligung in die Verarbeitung
+        von Daten nach Art. 8 DSGVO ist damit die eigene Einwilligungsfähigkeit
+        gegeben. Sind Sie noch nicht volljährig, dürfen Sie die Anwendung nur
+        mit Zustimmung Ihrer gesetzlichen Vertreter nutzen. Kostenpflichtige
+        Leistungen setzen Volljährigkeit oder die Zustimmung der gesetzlichen
+        Vertreter voraus.
       </p>
       <p className="mt-2">
         (2) Ihre Angaben müssen wahrheitsgemäß und vollständig sein. Sie sind
