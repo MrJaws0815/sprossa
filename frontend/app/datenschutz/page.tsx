@@ -114,6 +114,33 @@ export default function DatenschutzPage() {
         Abs. 1 lit. f DSGVO).
       </p>
 
+      <h2 className="text-xl font-bold mt-6 mb-3">5a. Kontaktformular und Feedback</h2>
+      <p>
+        In der App gibt es ein Kontaktformular („Feedback“). Es ist über jede Seite
+        erreichbar und ersetzt die frühere Kontaktaufnahme per E-Mail-Programm.
+        Übermittelt werden die von Ihnen eingegebene Nachricht, die gewählte
+        Kategorie (z.&nbsp;B. „Fehler“ oder „Idee“), optional Ihr Name und Ihre
+        E-Mail-Adresse sowie der Kontext, aus dem das Formular geöffnet wurde
+        (Bereich und Seitenpfad). Die IP-Adresse speichern wir ausschließlich in
+        gehashter Form, um Missbrauch zu erkennen; sie lässt sich nicht
+        zurückrechnen.
+      </p>
+      <p className="mt-2">
+        <strong>Zweck:</strong> Bearbeitung Ihrer Anfrage und Verbesserung des
+        Angebots. <strong>Rechtsgrundlage:</strong> Art.&nbsp;6 Abs.&nbsp;1
+        lit.&nbsp;b DSGVO, soweit es um die Bearbeitung einer Anfrage zu einem
+        Vertragsverhältnis geht, sonst Art.&nbsp;6 Abs.&nbsp;1 lit.&nbsp;f DSGVO
+        (berechtigtes Interesse an der Bearbeitung von Rückmeldungen).
+      </p>
+      <p className="mt-2">
+        <strong>Speicherdauer:</strong> Wir löschen die Nachricht spätestens zwölf
+        Monate nach abschließender Bearbeitung. <strong>Empfänger:</strong> Für den
+        zusätzlichen Versand per E-Mail nutzen wir den Mailserver unseres Hosters
+        Strato; die Nachricht bleibt unabhängig davon in unserer Datenbank, damit
+        sie bei einem Zustellfehler nicht verloren geht. Eine Weitergabe an
+        Dritte findet nicht statt.
+      </p>
+
       <h2 className="text-xl font-bold mt-6 mb-3">6. Haushalts-, Rezept- und Einkaufsdaten</h2>
       <p>
         Innerhalb der Anwendung speichern wir die von Ihnen eingegebenen Inhalte,

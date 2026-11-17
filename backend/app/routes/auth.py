@@ -21,6 +21,8 @@ from app.core.dependencies import get_current_user_id
 from app.core.config import settings
 from app.repositories.user import UserRepository
 from app.schemas.api import UserOut
+
+logger = logging.getLogger("sprossa.auth")
 from app.services.email import send_password_reset_email
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -133,6 +135,56 @@ def _pruefe_login_limit(request: Request) -> str:
                             "Zu viele Login-Versuche. Bitte in 15 Minuten erneut versuchen.")
     _LOGIN_VERSUCHE[key].append(jetzt)
     return key
+
+
+@router.delete("/me", status_code=204)
+async def delete_account(
+    response: Response,
+    user_id: UUID = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """Loescht das eigene Konto samt aller zugehoerigen Daten (Art. 17 DSGVO).
+
+    Gelöscht werden Haushalt, Mitglieder, Monats-/Wochenplaene, Meal-Slots,
+    Einkaufslisten und der Nutzer selbst. Der Rezeptkatalog bleibt bestehen -
+    er gehoert keinem Nutzer. Backups laufen nach der regulaeren
+    Aufbewahrungsfrist aus.
+    """
+    from sqlalchemy import delete, select
+    from app.models.database import (
+        GroceryItem, GroceryList, Household, MealSlot, Member,
+        MonthlyPlan, User, WeeklyPlan,
+    )
+
+    haushalte = (await db.execute(
+        select(Household.id).where(Household.user_id == user_id)
+    )).scalars().all()
+
+    if haushalte:
+        plaene = (await db.execute(
+            select(MonthlyPlan.id).where(MonthlyPlan.household_id.in_(haushalte))
+        )).scalars().all()
+        if plaene:
+            await db.execute(delete(GroceryItem).where(
+                GroceryItem.grocery_list_id.in_(
+                    select(GroceryList.id).where(GroceryList.monthly_plan_id.in_(plaene))
+                )))
+            await db.execute(delete(GroceryList).where(GroceryList.monthly_plan_id.in_(plaene)))
+            await db.execute(delete(MealSlot).where(
+                MealSlot.weekly_plan_id.in_(
+                    select(WeeklyPlan.id).where(WeeklyPlan.monthly_plan_id.in_(plaene))
+                )))
+            await db.execute(delete(WeeklyPlan).where(WeeklyPlan.monthly_plan_id.in_(plaene)))
+            await db.execute(delete(MonthlyPlan).where(MonthlyPlan.id.in_(plaene)))
+        await db.execute(delete(Member).where(Member.household_id.in_(haushalte)))
+        await db.execute(delete(Household).where(Household.id.in_(haushalte)))
+
+    await db.execute(delete(User).where(User.id == user_id))
+    await db.commit()
+
+    response.delete_cookie("sprossa_token")
+    logger.info("Konto geloescht (Art. 17): %s Haushalte", len(haushalte))
+    return None
 
 
 @router.post("/login")

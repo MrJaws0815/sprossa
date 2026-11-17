@@ -21,6 +21,7 @@ export default function ImpressumPage() {
         <a href="mailto:hallo@sprossa.de" className="font-semibold text-sprossa-green underline">
           hallo@sprossa.de
         </a>
+        {" "}– zusätzlich über das Feedback-Formular in der App erreichbar.
       </p>
       <p className="mt-2 text-sprossa-muted-strong">
         Sprossa ist ein reines Online-Angebot. Für eine schnelle elektronische
