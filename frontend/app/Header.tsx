@@ -20,7 +20,7 @@ export default function SprossaHeader() {
 
   return (
     <header className="border-b border-sprossa-ink/10 bg-sprossa-cream">
-      <div className="mx-auto max-w-[1080px] px-6">
+      <div className="mx-auto max-w-[1080px] px-4 sm:px-6">
         <nav className="flex items-center justify-between py-[18px]">
           {/* Marke → zurück zur Startseite */}
           <Link
@@ -31,7 +31,7 @@ export default function SprossaHeader() {
               <SprossMark size={20} />
             </span>
             Sprossa
-            <span className="ml-[6px] text-sm font-normal text-sprossa-muted">
+            <span className="ml-[6px] hidden text-sm font-normal text-sprossa-muted sm:inline">
               · einmal geplant, ein Monat versorgt
             </span>
           </Link>

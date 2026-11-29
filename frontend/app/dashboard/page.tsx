@@ -12,10 +12,36 @@ export default function DashboardPage() {
   const [weeklyMeals, setWeeklyMeals] = useState<{ day: string; meal: string; servings?: number | null; recipe_id?: string | null }[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  // F-02: Das Dashboard beantwortet zuerst "Was kochen wir heute?".
+  const [todayRecipe, setTodayRecipe] = useState<any>(null);
 
   useEffect(() => {
     loadDashboard();
   }, []);
+
+  // F-02: Rezeptdaten (Bild, Zeit) fuer das Tagesgericht nachladen.
+  useEffect(() => {
+    const heute = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"][
+      new Date().getDay()
+    ];
+    const m = weeklyMeals.find((x) => x.day === heute);
+    if (!m?.recipe_id) {
+      setTodayRecipe(null);
+      return;
+    }
+    let abbruch = false;
+    (async () => {
+      try {
+        const res = await fetch(`${getApiBase()}/recipes/${m.recipe_id}`, { headers: authHeaders() });
+        if (res.ok && !abbruch) setTodayRecipe(await res.json());
+      } catch {
+        /* Bild/Zeit sind Beiwerk - das Gericht selbst steht schon da */
+      }
+    })();
+    return () => {
+      abbruch = true;
+    };
+  }, [weeklyMeals]);
 
   async function loadDashboard() {
     try {
@@ -84,7 +110,10 @@ export default function DashboardPage() {
       const groceryRes = await fetch(`${getApiBase()}/grocery-lists`, { headers });
       if (groceryRes.ok) {
         const lists = await groceryRes.json();
-        const total = lists.reduce((acc: number, l: any) => acc + (l.items?.length || 0), 0);
+        // F-02: Die Zahl gilt fuer die aktuelle Liste, nicht fuer alle Plaene
+        // zusammen (vorher standen dort 506 Artikel aus allen Monaten).
+        const aktuell = Array.isArray(lists) && lists.length > 0 ? lists[0] : null;
+        const total = aktuell?.items?.length ?? 0;
         setStats((s) => ({ ...s, groceryItems: total }));
       }
     } catch (e) {
@@ -138,22 +167,72 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      <div className="mb-8 grid gap-4 md:grid-cols-3">
-        <a href="/dashboard/recipes" className="group rounded-xl border border-sprossa-ink/10 bg-white p-5 text-center transition-all hover:shadow-md hover:border-sprossa-green/40 cursor-pointer">
-          <div className="mb-1 text-3xl">📖</div>
-          <div className="mb-1 font-display text-2xl font-bold text-sprossa-ink group-hover:text-sprossa-green transition-colors">{stats.plannedRecipes}</div>
-          <div className="text-sm text-sprossa-muted">Rezepte im Plan</div>
-        </a>
-        <a href="/dashboard/plan" className="group rounded-xl border border-sprossa-ink/10 bg-white p-5 text-center transition-all hover:shadow-md hover:border-sprossa-green/40 cursor-pointer">
-          <div className="mb-1 text-3xl">📅</div>
-          <div className="mb-1 font-display text-2xl font-bold text-sprossa-ink group-hover:text-sprossa-green transition-colors">{planCount}</div>
-          <div className="text-sm text-sprossa-muted">Monatspläne</div>
-        </a>
-        <a href="/dashboard/grocery" className="group rounded-xl border border-sprossa-ink/10 bg-white p-5 text-center transition-all hover:shadow-md hover:border-sprossa-green/40 cursor-pointer">
-          <div className="mb-1 text-3xl">🛒</div>
-          <div className="mb-1 font-display text-2xl font-bold text-sprossa-ink group-hover:text-sprossa-green transition-colors">{stats.groceryItems}</div>
-          <div className="text-sm text-sprossa-muted">Einkaufs-Items</div>
-        </a>
+      {/* F-02: 3-Sekunden-Regel - oben steht, was heute gekocht wird.
+          Die alten Kennzahlen-Kacheln (Rezepte im Plan / Monatspläne /
+          Einkaufs-Items) hatten keinen Nutzwert und sind ersetzt. */}
+      {(() => {
+        const heuteName = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"][
+          new Date().getDay()
+        ];
+        const m = weeklyMeals.find((x) => x.day === heuteName);
+        if (!m) return null;
+        const minuten =
+          (todayRecipe?.prep_time_minutes ?? 0) + (todayRecipe?.cook_time_minutes ?? 0);
+        return (
+          <div className="mb-6 overflow-hidden rounded-2xl border border-sprossa-ink/10 bg-white">
+            <div className="flex flex-col sm:flex-row">
+              {todayRecipe?.image_url && (
+                <img
+                  src={todayRecipe.image_url}
+                  alt=""
+                  className="h-40 w-full object-cover sm:h-auto sm:w-44"
+                />
+              )}
+              <div className="flex flex-1 flex-col justify-center gap-2 p-5">
+                <p className="text-xs font-bold uppercase tracking-wide text-sprossa-green">
+                  Heute · {heuteName}
+                </p>
+                <h2 className="font-display text-2xl font-bold text-sprossa-ink">{m.meal}</h2>
+                <p className="text-sm text-sprossa-muted-strong">
+                  {minuten > 0 ? `${minuten} Minuten` : "Zeit wird geladen …"}
+                  {m.servings ? ` · ${m.servings} Portionen` : ""}
+                </p>
+                {m.recipe_id && (
+                  <Link
+                    href={`/dashboard/recipes/${m.recipe_id}`}
+                    className="mt-1 w-fit rounded-xl bg-sprossa-green px-5 py-2.5 font-bold text-white hover:bg-sprossa-dark"
+                  >
+                    Rezept öffnen
+                  </Link>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      <div className="mb-8 flex flex-wrap gap-3 text-sm">
+        <Link
+          href="/dashboard/grocery"
+          className="rounded-xl border border-sprossa-ink/10 bg-white px-4 py-3 font-medium text-sprossa-ink hover:border-sprossa-green/40"
+        >
+          🛒 Einkaufsliste{" "}
+          <span className="text-sprossa-muted">
+            · {stats.groceryItems > 0 ? `${stats.groceryItems} Artikel` : "ansehen"}
+          </span>
+        </Link>
+        <Link
+          href="/dashboard/plan"
+          className="rounded-xl border border-sprossa-ink/10 bg-white px-4 py-3 font-medium text-sprossa-ink hover:border-sprossa-green/40"
+        >
+          📅 Wochenplan
+        </Link>
+        <Link
+          href="/dashboard/recipes"
+          className="rounded-xl border border-sprossa-ink/10 bg-white px-4 py-3 font-medium text-sprossa-ink hover:border-sprossa-green/40"
+        >
+          📖 Rezepte
+        </Link>
       </div>
 
       {/* Empty-State: noch kein Monatsplan */}
