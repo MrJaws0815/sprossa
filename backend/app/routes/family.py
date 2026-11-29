@@ -4,12 +4,13 @@ from uuid import UUID
 from typing import Optional
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Response
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import delete as sa_delete, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.database import PantryItem, RecipeRating
+from app.models.database import GroceryItem, GroceryList, PantryItem, RecipeRating
 
 from app.core.database import get_db
 from app.core.dependencies import get_current_user_id
@@ -833,6 +834,74 @@ async def generate_grocery(
         "segment_label": getattr(grocery, "segment_label", None),
         "items": sort_by_gang(rows, supermarket=supermarket),
     }
+
+
+@router.patch("/grocery-items/{item_id}", status_code=204)
+async def check_grocery_item(
+    item_id: UUID,
+    body: dict,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """L-02: Artikel abhaken - serverseitig, damit alle Haushaltsmitglieder
+    denselben Stand sehen (vorher lag der Haken nur im localStorage des Geraets)."""
+    from app.services.grocery_sync import melden
+
+    households = await get_user_households(db, user_id)
+    if not households:
+        raise HTTPException(status_code=404, detail="Kein Haushalt gefunden.")
+    hid = households[0].id
+
+    item = (
+        await db.execute(
+            select(GroceryItem)
+            .join(GroceryList, GroceryList.id == GroceryItem.grocery_list_id)
+            .where(GroceryItem.id == item_id, GroceryList.household_id == hid)
+        )
+    ).scalar_one_or_none()
+    if item is None:
+        raise HTTPException(status_code=404, detail="Artikel nicht gefunden.")
+
+    item.is_checked = bool(body.get("is_checked"))
+    await db.commit()
+    melden(item.grocery_list_id, {
+        "art": "artikel",
+        "id": str(item.id),
+        "is_checked": item.is_checked,
+    })
+    return None
+
+
+@router.get("/grocery-lists/{gl_id}/stream")
+async def stream_grocery_list(
+    gl_id: UUID,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """L-02: Server-Sent-Events-Kanal fuer eine Einkaufsliste."""
+    from sqlalchemy import select as _select
+
+    from app.services.grocery_sync import ereignisse
+
+    households = await get_user_households(db, user_id)
+    if not households:
+        raise HTTPException(status_code=404, detail="Kein Haushalt gefunden.")
+    vorhanden = (
+        await db.execute(
+            _select(GroceryList.id).where(
+                GroceryList.id == gl_id,
+                GroceryList.household_id == households[0].id,
+            )
+        )
+    ).scalar_one_or_none()
+    if vorhanden is None:
+        raise HTTPException(status_code=404, detail="Einkaufsliste nicht gefunden.")
+
+    return StreamingResponse(
+        ereignisse(gl_id),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @router.get("/grocery-lists/{gl_id}/export")

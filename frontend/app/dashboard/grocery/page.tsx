@@ -103,6 +103,38 @@ export default function GroceryPage() {
     loadGrocery();
   }, []);
 
+  // L-02: Live-Sync der gemeinsamen Liste. EventSource ueberträgt das
+  // httpOnly-Session-Cookie automatisch - kein Token im Query-String.
+  useEffect(() => {
+    const listId = selectedList?.id;
+    if (!listId) return;
+    let quelle: EventSource | null = null;
+    try {
+      quelle = new EventSource(`${getApiBase()}/grocery-lists/${listId}/stream`);
+      quelle.onmessage = (ev) => {
+        try {
+          const d = JSON.parse(ev.data);
+          if (d?.art === "artikel" && d.id) {
+            setChecked((prev) => {
+              const s = { ...prev };
+              if (d.is_checked) s[d.id] = true;
+              else delete s[d.id];
+              return s;
+            });
+          }
+        } catch {
+          /* unvollstaendige Nachricht ignorieren */
+        }
+      };
+      // Nach einem Abbruch verbindet EventSource selbst neu; ein Fehler beim
+      // ersten Aufbau soll die Liste aber nicht stoeren.
+      quelle.onerror = () => {};
+    } catch {
+      /* kein EventSource (alte Browser) - Liste funktioniert weiter */
+    }
+    return () => quelle?.close();
+  }, [selectedList?.id]);
+
   // L-03: Vorrat laden, um Zutaten zu markieren, die schon im Schrank stehen
   useEffect(() => {
     fetch(`${getApiBase()}/pantry`, { headers: authHeaders() })
@@ -189,9 +221,12 @@ export default function GroceryPage() {
       // Checkbox-Status aus localStorage laden
       const ck: Record<string, boolean> = {};
       for (const it of full.items || []) {
-        // Nur "1" zaehlt - der String "0" ist truthy und liess jeden
-        // abgehakten Artikel nach dem Neuladen wieder als erledigt erscheinen.
-        if (localStorage.getItem("grocery_checked_" + it.id) === "1") ck[it.id] = true;
+        // L-02: Der Serverwert gilt (gemeinsame Liste). localStorage bleibt
+        // als Offline-Fallback: ohne Netz ist der letzte lokale Stand besser
+        // als ein leerer Haken. Nur "1" zaehlt - "0" ist truthy.
+        if (it.is_checked || localStorage.getItem("grocery_checked_" + it.id) === "1") {
+          ck[it.id] = true;
+        }
       }
       setChecked(ck);
     } catch (e: any) {
@@ -371,10 +406,19 @@ export default function GroceryPage() {
                     const erledigt = !!checked[item.id];
                     const toggle = () => {
                       const s = { ...checked };
-                      if (s[item.id]) delete s[item.id];
-                      else s[item.id] = true;
+                      const neu = !s[item.id];
+                      if (neu) s[item.id] = true;
+                      else delete s[item.id];
                       setChecked(s);
-                      localStorage.setItem("grocery_checked_" + item.id, s[item.id] ? "1" : "0");
+                      localStorage.setItem("grocery_checked_" + item.id, neu ? "1" : "0");
+                      // L-02: auch serverseitig, damit die zweite Person im
+                      // Laden denselben Stand sieht. Fehler bleiben still -
+                      // der lokale Haken stimmt in jedem Fall.
+                      fetch(`${getApiBase()}/grocery-items/${item.id}`, {
+                        method: "PATCH",
+                        headers: { "Content-Type": "application/json", ...authHeaders() },
+                        body: JSON.stringify({ is_checked: neu }),
+                      }).catch(() => {});
                     };
                     return (
                       // Ganze Zeile als Tap-Flaeche (min. 44px hoch): mit dem
