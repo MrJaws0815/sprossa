@@ -13,7 +13,14 @@ interface MemberInput {
 
 // ─── Steps ───────────────────────────────────────────────────────────────────
 
-const TOTAL_STEPS = 6; // 0-indexed: 0-5
+// F-08: Progressive Profiling. Erst das, was der Plan BRAUCHT
+// (Mitglieder, Ernaehrung, Zeit) - dann entsteht der Plan -, und erst DANACH
+// die Feinarbeit (Markt, Budget, Einkaufsrhythmus). Vorher musste man
+// Haushaltsname, Budget und Einkaufstage angeben, bevor man irgendetwas
+// Sinnvolles zu sehen bekam.
+// Reihenfolge der Ansichten: Mitglieder -> Ernaehrung -> Zeit -> Einkauf -> Fertig
+const ORDER = [1, 2, 4, 3, 5] as const;
+const TOTAL_STEPS = ORDER.length;
 
 type DietType = "fleisch" | "fisch" | "vegetarisch" | "vegan";
 type Allergy = "gluten" | "laktose" | "nüsse" | "ei" | "soja";
@@ -99,7 +106,9 @@ export default function OnboardingPage() {
   const [loading, setLoading] = useState(false);
 
   // Step 0 – Household name
-  const [householdName, setHouseholdName] = useState("");
+  // F-08: Der Haushaltsname wird nicht mehr abgefragt - er ist fuer den Plan
+  // ohne Bedeutung. Wer ihn aendern will, tut das spaeter im Profil.
+  const [householdName, setHouseholdName] = useState("Unser Haushalt");
   const [householdId, setHouseholdId] = useState<string | null>(null);
 
   // Step 1 – Members
@@ -137,14 +146,16 @@ export default function OnboardingPage() {
 
   // ─── Helpers ────────────────────────────────────────────────────────────
 
+  // Die Ansicht, die der aktuelle Schritt zeigt (siehe ORDER oben).
+  const view = ORDER[step] ?? 5;
+
   function stepTitle(): string {
-    switch (step) {
-      case 0: return "🏠 Haushalt";
-      case 1: return "👨‍👩‍👧‍👦 Familienmitglieder";
-      case 2: return "🥗 Ess-Typ & Allergien";
+    switch (view) {
+      case 1: return "👨‍👩‍👧‍👦 Wer isst mit?";
+      case 2: return "🥗 Was esst ihr?";
+      case 4: return "⏰ Wie viel Zeit habt ihr?";
       case 3: return "🛒 Einkaufsgewohnheiten";
-      case 4: return "⏰ Zeitbudget";
-      case 5: return "🎉 Fertig!";
+      case 5: return "🎉 Euer Plan steht!";
       default: return "";
     }
   }
@@ -168,12 +179,17 @@ export default function OnboardingPage() {
   }
 
   async function addMembers(hid: string): Promise<void> {
-    for (const m of members) {
-      if (!m.name.trim()) continue;
+    // F-08: Der Name ist optional - fuer die Portionen zaehlt das Alter.
+    // Ohne Default-Namen wuerde ein namenloser Eintrag stillschweigend
+    // uebersprungen und der Plan mit falschen Portionen gerechnet.
+    for (const [idx, m] of members.entries()) {
+      const kind = m.age !== null && m.age < 14;
+      const fallback = `${kind ? "Kind" : "Erwachsener"} ${idx + 1}`;
+      const name = m.name.trim() || fallback;
       const res = await fetch(`${getApiBase()}/households/${hid}/members`, {
         method: "POST",
         headers: { "Content-Type": "application/json", ...authHeaders() },
-        body: JSON.stringify({ name: m.name.trim(), age: m.age }),
+        body: JSON.stringify({ name, age: m.age }),
       });
       if (!res.ok) {
         const msg = await res.json().catch(() => ({}));
@@ -233,17 +249,17 @@ export default function OnboardingPage() {
   // ─── Step navigation ────────────────────────────────────────────────────
 
   function canProceed(): boolean {
-    switch (step) {
-      case 0: return householdName.trim().length >= 2;
-      case 1: {
-        const valid = members.filter((m) => m.name.trim().length > 0);
-        return valid.length >= 1 && valid.length <= 8;
-      }
-      // Ess-Typ ist Pflicht. Allergien sind optional – aber sobald welche
-      // ausgewaehlt sind, ist die Art.-9-Einwilligung zwingend.
+    switch (view) {
+      // View 1 = Mitglieder. Namen sind optional (Stepper reicht), es muss
+      // mindestens eine Person mitessen.
+      case 1: return members.length >= 1 && members.length <= 8;
+      // View 2 = Ernaehrung. Ess-Typ ist Pflicht; Allergien optional, aber
+      // sobald welche gewaehlt sind, ist die Art.-9-Einwilligung zwingend.
       case 2: return dietTypes.length > 0 && (allergies.length === 0 || healthDataConsent);
-      case 3: return supermarket !== null && budgetRange !== null && shoppingFrequency !== null;
+      // View 4 = Zeitbudget (der Plan braucht es).
       case 4: return timeBudget !== null;
+      // View 3 = Einkaufsgewohnheiten: kommt NACH dem Plan und ist optional.
+      case 3: return true;
       case 5: return true;
       default: return false;
     }
@@ -264,6 +280,7 @@ export default function OnboardingPage() {
         const hid = await createHousehold();
         if (hid) {
           setHouseholdId(hid);
+          await addMembers(hid);
           setStep(1);
         }
       } catch (err: any) {
@@ -275,10 +292,10 @@ export default function OnboardingPage() {
     }
 
     if (step === 1 && householdId) {
-      // Save members
+      // Ernaehrungsform, Kuechen, Allergien
       setLoading(true);
       try {
-        await addMembers(householdId);
+        await saveDietaryProfile(householdId);
         setStep(2);
       } catch (err: any) {
         setError(err.message);
@@ -289,10 +306,15 @@ export default function OnboardingPage() {
     }
 
     if (step === 2 && householdId) {
-      // Save diet types, allergies, cuisines, dislikes
+      // Zeitbudget speichern und DEN PLAN ERZEUGEN. An dieser Stelle hat die
+      // Engine alles Noetige (Mitglieder, Ernaehrung, Zeit) - ab hier sieht
+      // der Nutzer zum ersten Mal ein Ergebnis.
       setLoading(true);
+      setPlanResult("⏳ Wir planen euren Monat – das dauert ein paar Sekunden …");
       try {
         await saveDietaryProfile(householdId);
+        await generatePlan();
+        setPlanGenerated(true);
         setStep(3);
       } catch (err: any) {
         setError(err.message);
@@ -316,26 +338,10 @@ export default function OnboardingPage() {
       return;
     }
 
-    if (step === 4 && householdId) {
-      // Save time budget
+    if (step === 4) {
+      // B-07: Das Onboarding endet mit einem fertigen Plan - der entstand
+      // bereits nach dem Zeit-Schritt.
       setLoading(true);
-      try {
-        await saveDietaryProfile(householdId);
-        setStep(5);
-      } catch (err: any) {
-        setError(err.message);
-      } finally {
-        setLoading(false);
-      }
-      return;
-    }
-
-    if (step === 5) {
-      // B-07: Das Onboarding endet mit einem fertigen Plan, nicht mit einem
-      // leeren Dashboard. Der Fortschritt ist sichtbar, danach geht es direkt
-      // in die Wochenansicht.
-      setLoading(true);
-      setPlanResult("⏳ Wir planen euren Monat – das dauert ein paar Sekunden …");
       try {
         if (!planGenerated && householdId) {
           await generatePlan();
@@ -442,25 +448,8 @@ export default function OnboardingPage() {
 
       <h1 className="mb-6 font-display text-[28px] text-sprossa-ink">{stepTitle()}</h1>
 
-      {/* ═══ Step 0: Household ═══ */}
-      {step === 0 && (
-        <div className="space-y-4">
-          <p className="mb-4 text-sprossa-muted">
-            Wie heißt euer Haushalt? Das kann der Familienname sein oder ein Spitzname – ganz euch überlassen.
-          </p>
-          <input
-            type="text"
-            value={householdName}
-            onChange={(e) => setHouseholdName(e.target.value)}
-            className="w-full rounded-xl border border-sprossa-muted/20 px-4 py-3 text-sprossa-ink text-lg"
-            placeholder="z.B. Familie Mustermann"
-            required
-          />
-        </div>
-      )}
-
-      {/* ═══ Step 1: Members ═══ */}
-      {step === 1 && (
+      {/* ═══ Ansicht 1: Wer isst mit? ═══ */}
+      {view === 1 && (
         <div className="space-y-4">
           <p className="mb-4 text-sprossa-muted">
             Wer lebt in eurem Haushalt? Trag alle ein, die mitessen (min. 1, max. 8).
@@ -514,8 +503,8 @@ export default function OnboardingPage() {
         </div>
       )}
 
-      {/* ═══ Step 2: Diet + Allergies + Cuisines + Dislikes ═══ */}
-      {step === 2 && (
+      {/* ═══ Ansicht 2: Diet + Allergies + Cuisines + Dislikes ═══ */}
+      {view === 2 && (
         <div className="space-y-6">
           <div>
             <h2 className="mb-2 font-display text-lg font-semibold text-sprossa-ink">Esst ihr…</h2>
@@ -625,7 +614,7 @@ export default function OnboardingPage() {
       )}
 
       {/* ═══ Step 3: Shopping habits ═══ */}
-      {step === 3 && (
+      {view === 3 && (
         <div className="space-y-6">
           <div>
             <h2 className="mb-2 font-display text-lg font-semibold text-sprossa-ink">🏪 Wo kauft ihr ein?</h2>
@@ -751,7 +740,7 @@ export default function OnboardingPage() {
       )}
 
       {/* ═══ Step 4: Time budget ═══ */}
-      {step === 4 && (
+      {view === 4 && (
         <div>
           <p className="mb-6 text-sprossa-muted">
             Wie viel Zeit habt ihr abends zum Kochen? Das hilft uns, passende Rezepte auszuwählen.
@@ -785,7 +774,7 @@ export default function OnboardingPage() {
       )}
 
       {/* ═══ Step 5: Done! ═══ */}
-      {step === 5 && (
+      {view === 5 && (
         <div className="text-center">
           <div className="mb-6 text-6xl">🎉</div>
           <h2 className="mb-4 font-display text-2xl font-bold text-sprossa-green">
