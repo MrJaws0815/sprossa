@@ -931,10 +931,22 @@ def generate_balanced_weekly_slots(
 
         if day in forced_days:
             rid = forced_days[day]
-            # Cook-Once ist ein Meal-Prep: der Kochtag darf laenger dauern,
-            # weil der Folgetag nur 5-10 Minuten kostet. Deshalb hier gegen
-            # die volle Liste pruefen, nicht gegen das Werktags-Budget.
             pick = next((r for r in available_recipes if r.id == rid), None)
+            # G3: Ein erzwungener Kochtag darf das Werktags-Budget nicht
+            # sprengen, solange es budgetkonforme Cook-Once-Alternativen gibt.
+            # Vorher prueften die Kochtage gegen die volle Liste, deshalb
+            # standen 45-Minuten-Currys an einem Dienstag.
+            if (
+                pick is not None
+                and weekday_max_minutes
+                and day <= 5
+                and _recipe_minutes(pick) > weekday_max_minutes
+            ):
+                alternative = next(
+                    (r for r in pool if r.id in cook_once_ids), None
+                )
+                if alternative is not None:
+                    pick = alternative
             if pick is None:
                 # Rezept nicht (mehr) verfuegbar → normal weiter waehlen
                 pick = _pick_balanced_recipe(
@@ -1192,15 +1204,25 @@ async def generate_and_persist_monthly_plan(
         cook_once_count = int(cook_once_count)
     except (TypeError, ValueError):
         cook_once_count = 2
-    # Cook-Once ist nur sinnvoll, wenn der Kochtag nicht aus dem Rahmen faellt
-    # (Budget + 15 Minuten Puffer, weil der Folgetag entlastet). Sonst landen
-    # 320-Minuten-Gerichte wie Pulled Pork im Werktagsplan.
+    # Cook-Once-Kochtage sollen das Werktags-Budget einhalten (G3). Der Puffer
+    # von 15 Minuten war ein Notbehelf, solange zu wenige budgetkonforme
+    # Rezepte existierten - inzwischen gibt es 15. Der Puffer greift nur noch,
+    # wenn das Budget sonst keine Auswahl liesse.
     _limit = _weekday_time_limit(config.dietary_profile)
-    cook_once_ids = [
-        r.id for r in filtered
-        if r.cook_once_eat_twice
-        and (_limit is None or _recipe_minutes(r) <= _limit + 15)
-    ]
+    if _limit is None:
+        cook_once_ids = [r.id for r in filtered if r.cook_once_eat_twice]
+    else:
+        im_budget = [
+            r for r in filtered
+            if r.cook_once_eat_twice and _recipe_minutes(r) <= _limit
+        ]
+        if len(im_budget) >= 8:
+            cook_once_ids = [r.id for r in im_budget]
+        else:
+            cook_once_ids = [
+                r.id for r in filtered
+                if r.cook_once_eat_twice and _recipe_minutes(r) <= _limit + 15
+            ]
 
     # ── Upsert: existierenden Plan für (household, month, year) wiederverwenden ──
     # Keine Duplikate: zugehörige WeeklyPlans/MealSlots/GroceryLists werden
