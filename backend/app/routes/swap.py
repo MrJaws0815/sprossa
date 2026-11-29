@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.dependencies import get_current_user_id
-from app.services.swap_service import swap_slot_recipe
+from app.services.swap_service import suggest_slot_alternatives, swap_slot_recipe
 
 router = APIRouter(tags=["swap"])
 
@@ -16,6 +16,18 @@ router = APIRouter(tags=["swap"])
 class SwapRequest(BaseModel):
     """Optionaler Body: ohne recipe_id wählt der Server automatisch."""
     recipe_id: Optional[UUID] = None
+
+
+@router.get("/plans/{plan_id}/slots/{slot_id}/alternatives")
+async def slot_alternatives(
+    plan_id: UUID,
+    slot_id: UUID,
+    limit: int = 3,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """F-04: Alternativen zum Tauschen (statt sofort zufaellig zu ersetzen)."""
+    return await suggest_slot_alternatives(db, user_id, plan_id, slot_id, limit)
 
 
 @router.post("/plans/{plan_id}/slots/{slot_id}/swap")

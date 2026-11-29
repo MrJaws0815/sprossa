@@ -151,15 +151,48 @@ export default function PlanPage() {
     setLoading(false);
   }
 
-  async function handleSwap(slotId: string) {
+  // F-04: Erst auswaehlen, dann tauschen - und rueckgaengig machen koennen.
+  const [swapSheet, setSwapSheet] = useState<{
+    slotId: string; loading: boolean; options: any[]; error: string;
+  } | null>(null);
+  const [undoInfo, setUndoInfo] = useState<
+    { slotId: string; recipeId: string; title: string } | null
+  >(null);
+
+  async function openSwapSheet(slotId: string) {
     if (!activePlanId) return;
+    setSwapSheet({ slotId, loading: true, options: [], error: "" });
+    try {
+      const r = await fetch(
+        `${getApiBase()}/plans/${activePlanId}/slots/${slotId}/alternatives?limit=3`,
+        { headers: authHeaders() },
+      );
+      if (!r.ok) throw new Error("load");
+      const options = await r.json();
+      setSwapSheet({
+        slotId,
+        loading: false,
+        options: Array.isArray(options) ? options : [],
+        error: !options || options.length === 0 ? "Für diesen Tag gibt es gerade keine passende Alternative." : "",
+      });
+    } catch {
+      setSwapSheet({
+        slotId, loading: false, options: [],
+        error: "Alternativen konnten nicht geladen werden.",
+      });
+    }
+  }
+
+  async function handleSwap(slotId: string, recipeId?: string) {
+    if (!activePlanId) return;
+    const alteSlot = weeks.flatMap((w: any) => w.meal_slots || []).find((s: any) => s.id === slotId);
     setSwappingSlotId(slotId);
     setSwapError("");
     try {
       const r = await fetch(`${getApiBase()}/plans/${activePlanId}/slots/${slotId}/swap`, {
         method: "POST",
         headers: { "Content-Type": "application/json", ...authHeaders() },
-        body: JSON.stringify({}),
+        body: JSON.stringify(recipeId ? { recipe_id: recipeId } : {}),
       });
       if (!r.ok) {
         const err = await r.json().catch(() => ({}));
@@ -181,11 +214,22 @@ export default function PlanPage() {
             : s
         ),
       })));
+      if (alteSlot) {
+        setUndoInfo({ slotId, recipeId: alteSlot.recipe_id, title: alteSlot.recipe_title });
+      }
+      setSwapSheet(null);
     } catch (e) {
       setSwapError("Netzwerkfehler beim Tauschen.");
     } finally {
       setSwappingSlotId(null);
     }
+  }
+
+  async function undoSwap() {
+    if (!undoInfo) return;
+    const info = undoInfo;
+    setUndoInfo(null);
+    await handleSwap(info.slotId, info.recipeId);
   }
 
   function currentCW() { const d=new Date(); const s=d.getTime(); const y=d.getFullYear(); const jan1=new Date(y,0,1); const days=Math.floor((s-jan1.getTime())/86400000); return Math.ceil((days+jan1.getDay()+1)/7); }
@@ -310,7 +354,7 @@ export default function PlanPage() {
                     </span>
                   )}
                   <button
-                    onClick={() => handleSwap(s.id)}
+                    onClick={() => openSwapSheet(s.id)}
                     disabled={swappingSlotId === s.id}
                     className="rounded-lg border border-sprossa-green px-2 py-1 text-xs font-bold text-sprossa-green hover:bg-sprossa-green hover:text-white disabled:opacity-50 transition-colors"
                   >
@@ -322,6 +366,71 @@ export default function PlanPage() {
           })}
         </div>
       )}
+      {/* F-04: Auswahl-Sheet statt sofortigem Zufallstausch */}
+      {swapSheet && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-sprossa-ink/40 sm:items-center"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setSwapSheet(null)}
+        >
+          <div
+            className="w-full max-w-lg rounded-t-2xl bg-white p-5 shadow-xl sm:rounded-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 className="font-display text-xl font-bold text-sprossa-ink">
+              Anderes Gericht wählen
+            </h2>
+            {swapSheet.loading && (
+              <p className="mt-3 text-sm text-sprossa-muted">Alternativen werden geladen …</p>
+            )}
+            {swapSheet.error && (
+              <p className="mt-3 text-sm text-sprossa-error">{swapSheet.error}</p>
+            )}
+            <div className="mt-3 space-y-2">
+              {swapSheet.options.map((o: any) => (
+                <button
+                  key={o.recipe_id}
+                  onClick={() => handleSwap(swapSheet.slotId, o.recipe_id)}
+                  disabled={swappingSlotId === swapSheet.slotId}
+                  className="flex w-full items-center gap-3 rounded-xl border border-sprossa-ink/10 p-3 text-left hover:border-sprossa-green disabled:opacity-50"
+                >
+                  {o.image_url && (
+                    <img src={o.image_url} alt="" className="size-14 shrink-0 rounded-lg object-cover" />
+                  )}
+                  <span className="flex-1">
+                    <span className="block font-medium text-sprossa-ink">{o.title}</span>
+                    <span className="text-xs text-sprossa-muted">
+                      {o.minutes > 0 ? `${o.minutes} Minuten` : "Zeit unbekannt"}
+                      {o.cook_once ? " · Cook-Once" : ""}
+                    </span>
+                  </span>
+                </button>
+              ))}
+            </div>
+            <button
+              onClick={() => setSwapSheet(null)}
+              className="mt-4 w-full rounded-xl border-2 border-sprossa-muted/30 px-4 py-3 font-semibold text-sprossa-ink"
+            >
+              Abbrechen
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* F-04: Rueckgaengig nach dem Tausch */}
+      {undoInfo && (
+        <div className="fixed inset-x-4 bottom-4 z-40 mx-auto flex max-w-md items-center justify-between gap-3 rounded-xl bg-sprossa-ink px-4 py-3 text-white shadow-lg">
+          <span className="text-sm">„{undoInfo.title}" ersetzt</span>
+          <button
+            onClick={undoSwap}
+            className="shrink-0 rounded-lg bg-white/15 px-3 py-1.5 text-sm font-bold hover:bg-white/25"
+          >
+            Rückgängig
+          </button>
+        </div>
+      )}
+
       {confirmReq && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-sprossa-ink/40 px-4"

@@ -88,6 +88,85 @@ async def _load_all_recipes_with_ingredients(db: AsyncSession) -> list[Recipe]:
     return list(result.scalars().all())
 
 
+def _minutes(recipe: object) -> int:
+    return int(getattr(recipe, "prep_time_minutes", 0) or 0) + int(
+        getattr(recipe, "cook_time_minutes", 0) or 0
+    )
+
+
+async def suggest_slot_alternatives(
+    db: AsyncSession,
+    user_id: str,
+    plan_id: UUID,
+    slot_id: UUID,
+    limit: int = 3,
+) -> list[dict]:
+    """F-04: Bis zu `limit` Alternativen fuer einen Slot.
+
+    Gleiche Constraints wie beim Tausch (Diaet, Allergien, nicht im Plan),
+    zusaetzlich eine aehnliche Zeitklasse: Wenn jemand ein 45-Minuten-Gericht
+    gegen eines mit 90 Minuten tauscht, ist die Auswahl keine Hilfe.
+    """
+    plan_repo = MonthlyPlanRepository(db)
+    plan = await plan_repo.get(plan_id)
+    await require_plan_owner(db, user_id, plan)
+    assert plan is not None
+
+    slot_repo = MealSlotRepository(db)
+    slot = await slot_repo.get(slot_id)
+    if not slot:
+        raise HTTPException(status_code=404, detail="Slot nicht gefunden.")
+
+    household_repo = HouseholdRepository(db)
+    household = await household_repo.get(plan.household_id)
+    dietary_profile = (household.dietary_profile or {}) if household else {}
+
+    member_repo = MemberRepository(db)
+    members = await member_repo.get_active_by_household(plan.household_id)
+    member_allergies: list[str] = []
+    for m in members:
+        member_allergies.extend(m.allergies or [])
+    member_allergies = sorted({a.strip().lower() for a in member_allergies if a})
+
+    all_recipes = await _load_all_recipes_with_ingredients(db)
+    filtered = _filter_by_diet(all_recipes, dietary_profile)
+    if member_allergies and filtered:
+        ing_id_to_name, recipe_ing_ids, ing_id_to_cat = _build_ingredient_index(filtered)
+        filtered = _filter_by_allergens(
+            filtered, member_allergies, ing_id_to_name, ing_id_to_cat, recipe_ing_ids
+        )
+
+    plan_full = await plan_repo.get_with_weekly(plan_id)
+    im_plan: set[UUID] = set()
+    for wp in (plan_full.weekly_plans or []) if plan_full else []:
+        for s in (wp.meal_slots or []):
+            im_plan.add(s.recipe_id)
+
+    aktuell = next((r for r in all_recipes if r.id == slot.recipe_id), None)
+    ziel_minuten = _minutes(aktuell) if aktuell else None
+
+    kandidaten = [
+        r for r in filtered
+        if r.id != slot.recipe_id and r.id not in im_plan
+    ]
+
+    def zeitnaehe(r):
+        return abs(_minutes(r) - ziel_minuten) if ziel_minuten is not None else 0
+
+    kandidaten.sort(key=zeitnaehe)
+
+    return [
+        {
+            "recipe_id": str(r.id),
+            "title": r.title,
+            "minutes": _minutes(r),
+            "image_url": getattr(r, "image_url", None),
+            "cook_once": bool(getattr(r, "cook_once_eat_twice", False)),
+        }
+        for r in kandidaten[:limit]
+    ]
+
+
 async def swap_slot_recipe(
     db: AsyncSession,
     user_id: str,
