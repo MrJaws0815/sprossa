@@ -97,7 +97,17 @@ export default function DashboardPage() {
                   slots.map((s: any) => ({
                     day: dayNames[s.day_of_week - 1] || `Tag ${s.day_of_week}`,
                     meal: s.recipe_title || "Rezept",
-                    servings: s.recipe_servings ?? null,
+                    // B-05: Auch hier skalieren. Vorher stand hier die
+                    // Rezeptbasis ohne Multiplier - der Plan zeigte 3.0
+                    // Portionen, das Dashboard 4.
+                    servings:
+                      s.recipe_servings != null
+                        ? Math.round(
+                            Number(s.recipe_servings) *
+                              Number(s.servings_multiplier ?? 1) *
+                              10,
+                          ) / 10
+                        : null,
                     recipe_id: s.recipe_id ?? null,
                   }))
                 );
