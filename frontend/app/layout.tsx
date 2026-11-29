@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 import SprossaHeader from "./Header";
 import Tracker from "./Tracker";
+import ServiceWorker from "./ServiceWorker";
+import EinkaufErinnerung from "./EinkaufErinnerung";
 
 const SITE_URL = "https://sprossa.de";
 const DESCRIPTION =
@@ -75,6 +77,8 @@ export default function RootLayout({
         />
       </head>
       <body className="antialiased bg-sprossa-cream text-sprossa-ink">
+        <ServiceWorker />
+        <EinkaufErinnerung />
         <Tracker />
         <SprossaHeader />
         {children}

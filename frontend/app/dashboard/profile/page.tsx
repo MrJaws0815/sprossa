@@ -74,6 +74,8 @@ export default function ProfilePage() {
   const [allergies, setAllergies] = useState<string[]>([]);
   // B-13: Allergien sind Gesundheitsdaten - ohne Einwilligung nicht speicherbar.
   const [healthConsent, setHealthConsent] = useState(false);
+  // L-01: Berechtigung fuer die Einkaufstag-Erinnerung
+  const [erinnerung, setErinnerung] = useState<string>("unbekannt");
   const [healthConsentAt, setHealthConsentAt] = useState<string | null>(null);
   // B-14: Konto-Verwaltung (Art. 15-20)
   const [pwCurrent, setPwCurrent] = useState("");
@@ -387,6 +389,38 @@ export default function ProfilePage() {
                 : "Noch keine Einwilligung erteilt."}
             </p>
           </div>
+        </div>
+
+        {/* L-01: Erinnerung an den Einkaufstag */}
+        <div className="mb-4">
+          <h3 className="mb-2 font-display text-lg font-semibold text-sprossa-ink">
+            Erinnerung an den Einkaufstag
+          </h3>
+          <button
+            type="button"
+            disabled={erinnerung === "granted"}
+            onClick={async () => {
+              if (!("Notification" in window)) {
+                setErinnerung("nicht-unterstuetzt");
+                return;
+              }
+              const ergebnis = await Notification.requestPermission();
+              setErinnerung(ergebnis);
+            }}
+            className="inline-flex min-h-11 items-center rounded-xl border-2 border-sprossa-green px-4 font-bold text-sprossa-green disabled:border-sprossa-muted/30 disabled:text-sprossa-muted"
+          >
+            {erinnerung === "granted"
+              ? "Erinnerung aktiv"
+              : erinnerung === "denied"
+                ? "Im Browser blockiert"
+                : erinnerung === "nicht-unterstuetzt"
+                  ? "Nicht unterstützt"
+                  : "Erinnerung aktivieren"}
+          </button>
+          <p className="mt-1 text-[13px] text-sprossa-muted">
+            Wir melden uns am Abend vor eurem Einkaufstag – nur dann, nie
+            zwischendurch.
+          </p>
         </div>
 
         {/* Küchen-Präferenzen */}
