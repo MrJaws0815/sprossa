@@ -383,28 +383,20 @@ export default function OnboardingPage() {
 
   // ─── Dietary helpers ────────────────────────────────────────────────────
 
+  // Alle Umschalter arbeiten FUNKTIONAL (prev => ...). Mit dem Wert aus dem
+  // Render-Zyklus gingen bei schnellen Klicks Auswahlen verloren: React
+  // rendert nicht zwischen zwei Klicks, also ueberschrieb jeder Klick den
+  // vorherigen. Ergebnis im Test: von fuenf gewaehlten Optionen blieb eine.
   function toggleDietType(t: DietType) {
-    if (dietTypes.includes(t)) {
-      setDietTypes(dietTypes.filter((d) => d !== t));
-    } else {
-      setDietTypes([...dietTypes, t]);
-    }
+    setDietTypes((prev) => (prev.includes(t) ? prev.filter((d) => d !== t) : [...prev, t]));
   }
 
   function toggleAllergy(a: Allergy) {
-    if (allergies.includes(a)) {
-      setAllergies(allergies.filter((x) => x !== a));
-    } else {
-      setAllergies([...allergies, a]);
-    }
+    setAllergies((prev) => (prev.includes(a) ? prev.filter((x) => x !== a) : [...prev, a]));
   }
 
   function toggleCuisine(c: Cuisine) {
-    if (cuisines.includes(c)) {
-      setCuisines(cuisines.filter((x) => x !== c));
-    } else {
-      setCuisines([...cuisines, c]);
-    }
+    setCuisines((prev) => (prev.includes(c) ? prev.filter((x) => x !== c) : [...prev, c]));
   }
 
   function selectedDietSummary(): string {

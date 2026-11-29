@@ -260,9 +260,14 @@ export default function ProfilePage() {
 
   // ─── Toggle helpers ──────────────────────────────────────────────────────
 
-  function toggleArray(arr: string[], val: string, setter: (v: string[]) => void) {
-    if (arr.includes(val)) setter(arr.filter((x) => x !== val));
-    else setter([...arr, val]);
+  // Funktional updaten (siehe Onboarding): mit dem Render-Wert gingen
+  // schnelle Klicks verloren.
+  function toggleArray(
+    _arr: string[],
+    val: string,
+    setter: React.Dispatch<React.SetStateAction<string[]>>,
+  ) {
+    setter((prev) => (prev.includes(val) ? prev.filter((x) => x !== val) : [...prev, val]));
   }
 
   function handleFrequencyChange(f: string) {
