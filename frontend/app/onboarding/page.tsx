@@ -530,7 +530,9 @@ export default function OnboardingPage() {
                   onClick={() => toggleAllergy(a)}
                   className={`rounded-xl border-2 px-4 py-3 font-bold text-sm transition-all ${
                     allergies.includes(a)
-                      ? "border-sprossa-terracotta bg-sprossa-terracotta/10 text-sprossa-terracotta"
+                      // D-04: Auswahl = Sprossa-Gruen. Terracotta (orange/rot)
+                      // liest sich als Fehler, nicht als Auswahl.
+                      ? "border-sprossa-green bg-sprossa-green/10 text-sprossa-dark"
                       : "border-sprossa-muted/20 bg-white text-sprossa-muted"
                   }`}
                 >
@@ -645,7 +647,7 @@ export default function OnboardingPage() {
                   key={opt.value}
                   className={`flex items-center gap-4 rounded-xl border-2 p-4 cursor-pointer transition-all ${
                     budgetRange === opt.value
-                      ? "border-sprossa-terracotta bg-sprossa-terracotta/5"
+                      ? "border-sprossa-green bg-sprossa-green/5"
                       : "border-sprossa-muted/20 bg-white"
                   }`}
                 >
