@@ -951,6 +951,7 @@ def generate_balanced_weekly_slots(
     weekday_max_minutes: Optional[int] = None,
     cuisines: Optional[list[str]] = None,
     preferred_ids: Optional[set[UUID]] = None,
+    cuisine_counter_start: Optional[dict[str, int]] = None,
 ) -> list[dict]:
     """Task 20/83: Erzeugt 7 Dinner-MealSlots mit Balanceregel + CookOnce.
 
@@ -963,8 +964,12 @@ def generate_balanced_weekly_slots(
     """
     used_ids: set[UUID] = set()
     category_counter: dict[str, int] = {}
-    # B-04: Wie oft jede gewaehlte Kueche in dieser Woche schon dran war.
-    cuisine_counter: dict[str, int] = {c: 0 for c in (cuisines or [])}
+    # B-04: Wie oft jede gewaehlte Kueche schon dran war. Ueber den ganzen
+    # Monat gezaehlt - startete der Zaehler jede Woche bei null, gewann immer
+    # dieselbe Kueche (in der Praxis Deutsch mit 0x Italienisch).
+    cuisine_counter: dict[str, int] = {
+        c: (cuisine_counter_start or {}).get(c, 0) for c in (cuisines or [])
+    }
     slots: list[dict] = []
     cook_once_days: list[tuple[int, UUID, float]] = []
 
@@ -1104,6 +1109,7 @@ def generate_balanced_weekly_slots(
             "meal_type": "dinner",
             "recipe_id": pick.id,
             "servings_multiplier": multiplier,
+        "cuisine_counter": dict(cuisine_counter),
             "is_repeat": False,
         }
         slots.append(slot)
@@ -1480,6 +1486,8 @@ async def generate_and_persist_monthly_plan(
     # Woche. Ohne Deckel landete ein einziges "mag ich" fuenfmal im Monat.
     _pref_zaehler: dict = {}
     MAX_PREFERRED_PRO_MONAT = 2
+    # B-04: Kuechen-Verteilung ueber den Monat, nicht pro Woche
+    _kuechen_zaehler: dict = {}
 
     for week_idx in range(num_weeks):
         # Pro Woche neu. Eine Liste ausserhalb der Schleife fuehrt dazu, dass
@@ -1500,6 +1508,7 @@ async def generate_and_persist_monthly_plan(
         # Task 20/83: Balancede Slots mit Kategorie-Regeln, Abwechslungs-Shuffle
         # und erzwungener CookOnce-Einplanung.
         slot_dicts = generate_balanced_weekly_slots(
+            cuisine_counter_start=_kuechen_zaehler,
             week_number=week_num,
             start_date=week_start,
             available_recipes=filtered,
@@ -1566,6 +1575,9 @@ async def generate_and_persist_monthly_plan(
                         supermarket=supermarket,
                         segment_label=segment_label,
                     )
+
+        if slot_dicts:
+            _kuechen_zaehler = slot_dicts[-1].get("cuisine_counter", _kuechen_zaehler)
 
         for sd in slot_dicts:
             if sd["recipe_id"] in config.preferred_recipe_ids:
