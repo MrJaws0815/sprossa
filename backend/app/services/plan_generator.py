@@ -928,6 +928,7 @@ def generate_balanced_weekly_slots(
     cook_once_count: Optional[int] = None,
     weekday_max_minutes: Optional[int] = None,
     cuisines: Optional[list[str]] = None,
+    preferred_ids: Optional[set[UUID]] = None,
 ) -> list[dict]:
     """Task 20/83: Erzeugt 7 Dinner-MealSlots mit Balanceregel + CookOnce.
 
@@ -979,6 +980,7 @@ def generate_balanced_weekly_slots(
             in_budget = [r for r in shuffled if _recipe_minutes(r) <= weekday_max_minutes]
             if in_budget:
                 pool = in_budget
+        zeit_pool = pool  # Stand nach Zeitbudget, vor Kuechenrotation
 
         # B-04: Die gewaehlten Kuechen rotieren ueber die Woche. Ohne das
         # dominierte die Kueche mit den meisten Rezepten (asiatisch, deutsch)
@@ -997,6 +999,15 @@ def generate_balanced_weekly_slots(
                     # brechen, solange sie noch gar nicht vorkam.
                     limit_lockern = cuisine_counter.get(wunsch, 0) == 0
                     break
+
+        # L-05: Ein Rezept, das der Haushalt ausdruecklich mit "mag ich"
+        # bewertet hat, darf die Kuechenrotation brechen. Ohne das blieb die
+        # Bewertung wirkungslos: Katsu/Curry/Risotto fielen durch den
+        # Kuechenfilter, obwohl der Haushalt sie ausgewaehlt hatte.
+        if preferred_ids and not forced_days.get(day):
+            vorne = [r for r in zeit_pool if r.id in preferred_ids and r.id not in used_ids]
+            if vorne:
+                pool = vorne + [r for r in pool if r.id not in {v.id for v in vorne}]
 
         if day in forced_days:
             rid = forced_days[day]
@@ -1446,6 +1457,7 @@ async def generate_and_persist_monthly_plan(
             previous_week_ids=previous_week_ids,
             cook_once_enabled=cook_once_enabled,
             cook_once_count=cook_once_count,
+            preferred_ids=config.preferred_recipe_ids,
         )
 
         for sd in slot_dicts:
