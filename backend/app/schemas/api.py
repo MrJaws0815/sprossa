@@ -332,7 +332,10 @@ class GroceryListOut(BaseModel):
     iso_year: Optional[int] = None
     is_master_list: bool
     generated_at: datetime
-    supermarket: str = "Rewe"
+    # F-08: Der Plan entsteht jetzt VOR der Marktwahl (Schritt 3 statt 4),
+    # also ist supermarket beim ersten Generieren None. Ohne Optional warf
+    # jede Liste einen 500 - die Einkaufsliste war komplett unbenutzbar.
+    supermarket: Optional[str] = None
     # Task 85: Segment-Label (z. B. "Einkauf Mo bis Mi"). Kein DB-Feld;
     # wird aus shopping_days abgeleitet bzw. vom Generator mitgegeben.
     segment_label: Optional[str] = None
