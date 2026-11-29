@@ -261,6 +261,29 @@ def _collect_diet_profiles(dietary_profile: dict) -> list[str]:
     return [str(p).lower().strip() for p in raw if p]
 
 
+TIME_BUDGET_MINUTES: dict[str, int] = {
+    "under_15": 15,
+    "15_30": 30,
+    "30_45": 45,
+    "over_45": 90,
+}
+
+
+def _recipe_minutes(recipe: object) -> int:
+    """Gesamtzeit eines Rezepts in Minuten (prep + cook)."""
+    prep = getattr(recipe, "prep_time_minutes", None) or 0
+    cook = getattr(recipe, "cook_time_minutes", None) or 0
+    return int(prep) + int(cook)
+
+
+def _weekday_time_limit(dietary_profile: dict) -> int | None:
+    """Max. Minuten fuer Werktagsgerichte aus dem Profil (None = kein Limit)."""
+    budget = (dietary_profile or {}).get("time_budget")
+    if isinstance(budget, str) and budget in TIME_BUDGET_MINUTES:
+        return TIME_BUDGET_MINUTES[budget]
+    return None
+
+
 def _filter_by_diet(recipes: list[Recipe], dietary_profile: dict) -> list[Recipe]:
     """Task 16: Filtere Rezepte basierend auf der Ernährungsweise des Haushalts.
 
@@ -270,10 +293,21 @@ def _filter_by_diet(recipes: list[Recipe], dietary_profile: dict) -> list[Recipe
     Tags in recipes: fleisch, fisch, vegetarisch, vegan, veggie
     """
     profiles = set(_collect_diet_profiles(dietary_profile))
-    if "vegan" in profiles:
-        profile = "vegan"
+
+    # Die Auswahl im Onboarding ist eine ERLAUBNIS-Liste, keine Schnittmenge:
+    # {fleisch, fisch, vegetarisch} heisst "wir essen alles", nicht "nur das,
+    # was alle drei erfuellen" (das waere vegetarisch und wuerde Fleisch und
+    # Fisch faelschlich ausschliessen).
+    # Nur eine ausdruecklich eingeschraenkte Wahl schraenkt ein:
+    #   vegan allein            -> vegan
+    #   vegetarisch/veggie ohne fleisch+fisch -> vegetarisch
+    #   alles andere (inkl. fleisch/fisch dabei) -> vollkost
+    if profiles & {"fleisch", "fisch", "omnivor", "mischkost"}:
+        profile = "vollkost"
     elif profiles & {"vegetarisch", "veggie"}:
         profile = "vegetarisch"
+    elif "vegan" in profiles:
+        profile = "vegan"
     else:
         profile = "vollkost"
 
@@ -827,6 +861,7 @@ def generate_balanced_weekly_slots(
     previous_week_ids: Optional[set[UUID]] = None,
     cook_once_enabled: bool = True,
     cook_once_count: Optional[int] = None,
+    weekday_max_minutes: Optional[int] = None,
 ) -> list[dict]:
     """Task 20/83: Erzeugt 7 Dinner-MealSlots mit Balanceregel + CookOnce.
 
@@ -869,17 +904,28 @@ def generate_balanced_weekly_slots(
     forced_recipe_ids = set(forced_days.values())
 
     for day in range(1, 8):  # 1=Monday .. 7=Sunday
+        # B-02: Werktags (Mo-Fr) nur Gerichte innerhalb des Zeitbudgets.
+        # Am Wochenende ist die Obergrenze + 15 Minuten erlaubt.
+        pool = shuffled
+        if weekday_max_minutes and day <= 5:
+            in_budget = [r for r in shuffled if _recipe_minutes(r) <= weekday_max_minutes]
+            if in_budget:
+                pool = in_budget
+
         if day in forced_days:
             rid = forced_days[day]
+            # Cook-Once ist ein Meal-Prep: der Kochtag darf laenger dauern,
+            # weil der Folgetag nur 5-10 Minuten kostet. Deshalb hier gegen
+            # die volle Liste pruefen, nicht gegen das Werktags-Budget.
             pick = next((r for r in available_recipes if r.id == rid), None)
             if pick is None:
-                # Rezept nicht (mehr) verfügbar → normal weiter wählen
+                # Rezept nicht (mehr) verfuegbar → normal weiter waehlen
                 pick = _pick_balanced_recipe(
-                    shuffled, used_ids | forced_recipe_ids, category_counter
+                    pool, used_ids | forced_recipe_ids, category_counter
                 )
         else:
             pick = _pick_balanced_recipe(
-                shuffled, used_ids | forced_recipe_ids, category_counter
+                pool, used_ids | forced_recipe_ids, category_counter
             )
         if pick is None:
             # Fallback: alle benutzt → erste Rezept wiederholen (sollte nicht passieren)
@@ -1117,9 +1163,14 @@ async def generate_and_persist_monthly_plan(
         cook_once_count = int(cook_once_count)
     except (TypeError, ValueError):
         cook_once_count = 2
+    # Cook-Once ist nur sinnvoll, wenn der Kochtag nicht aus dem Rahmen faellt
+    # (Budget + 15 Minuten Puffer, weil der Folgetag entlastet). Sonst landen
+    # 320-Minuten-Gerichte wie Pulled Pork im Werktagsplan.
+    _limit = _weekday_time_limit(config.dietary_profile)
     cook_once_ids = [
         r.id for r in filtered
         if r.cook_once_eat_twice
+        and (_limit is None or _recipe_minutes(r) <= _limit + 15)
     ]
 
     # ── Upsert: existierenden Plan für (household, month, year) wiederverwenden ──
@@ -1224,6 +1275,7 @@ async def generate_and_persist_monthly_plan(
             cook_once_ids=cook_once_ids,
             recipe_map=recipe_map,
             total_portions=config.total_portions,
+            weekday_max_minutes=_weekday_time_limit(config.dietary_profile),
             previous_week_ids=previous_week_ids,
             cook_once_enabled=cook_once_enabled,
             cook_once_count=cook_once_count,
