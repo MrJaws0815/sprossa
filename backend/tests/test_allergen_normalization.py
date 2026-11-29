@@ -53,9 +53,17 @@ class TestIngredientMatches:
     def test_ohne_treffer(self):
         assert not _ingredient_matches("kartoffeln", {"mandeln", "walnues"})
 
-    def test_erdnussoel_trifft_stamm(self):
-        kw = _build_allergen_set(["nüsse"])
-        assert _ingredient_matches(_norm_allergen("Erdnussöl (zum Frittieren)"), kw)
+    def test_erdnussoel_trifft_erdnuss_allergen(self):
+        """F-06: Erdnuss ist ein eigenes Allergen, keine Schalenfrucht.
+
+        Der Test prueft die Getrenntheit bewusst in beide Richtungen: wer
+        'erdnuss' angibt, trifft Erdnussöl; wer 'schalenfruechte' angibt,
+        trifft es NICHT.
+        """
+        kw_erdnuss = _build_allergen_set(["erdnuss"])
+        assert _ingredient_matches(_norm_allergen("Erdnussöl (zum Frittieren)"), kw_erdnuss)
+        kw_schalen = _build_allergen_set(["schalenfruechte"])
+        assert not _ingredient_matches(_norm_allergen("Erdnussöl (zum Frittieren)"), kw_schalen)
 
     def test_genuss_kein_fehlalarm(self):
         kw = _build_allergen_set(["nüsse"])

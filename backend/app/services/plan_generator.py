@@ -531,13 +531,35 @@ def _resolve_allergen(allergy: str) -> str:
 
 
 def _build_allergen_set(member_allergies: list[str]) -> set[str]:
-    """Baut ein Set von Allergen-Keywords (normalisiert), die Zutaten triggern."""
+    """Baut ein Set von Allergen-Keywords (normalisiert), die Zutaten triggern.
+
+    F-06: Nutzt die 14 EU-Hauptallergene aus app/core/allergens.py. Vorher lief
+    hier die alte 7er-Tabelle - Schluessel wie 'erdnuss', 'sellerie', 'senf',
+    'sesam', 'sulfite', 'lupinen', 'weichtiere' und 'krebstiere' fielen still
+    durch und filterten gar nichts.
+    """
     if not member_allergies:
         return set()
-    index, _ = _allergen_index()
+
+    from app.core.allergens import ist_bekannt as _ist_bekannt
+    from app.core.allergens import schluesselwoerter as _woerter
+
     allergen_set: set[str] = set()
     for allergy in member_allergies:
-        for name in index.get(_resolve_allergen(allergy), []):
+        worte = _woerter(allergy)
+        if not worte:
+            # Altbestand und Unbekanntes zusaetzlich ueber die alte Tabelle
+            # aufloesen, damit bestehende Profile nicht ungefiltert bleiben.
+            if _ist_bekannt(allergy):
+                continue
+            index, _ = _allergen_index()
+            worte = tuple(index.get(_resolve_allergen(allergy), []))
+            if not worte:
+                import logging
+                logging.getLogger(__name__).warning(
+                    "Unbekanntes Allergen ohne Filterwirkung: %r", allergy
+                )
+        for name in worte:
             allergen_set.add(_norm_allergen(name))
     return allergen_set
 
@@ -971,13 +993,18 @@ def generate_balanced_weekly_slots(
         forced_days[day] = rid
 
     forced_recipe_ids = set(forced_days.values())
+    letzten_recipe_id = None
 
     for day in range(1, 8):  # 1=Monday .. 7=Sunday
         # B-02: Werktags (Mo-Fr) nur Gerichte innerhalb des Zeitbudgets.
         # Am Wochenende ist die Obergrenze + 15 Minuten erlaubt.
         pool = shuffled
-        if weekday_max_minutes and day <= 5:
-            in_budget = [r for r in shuffled if _recipe_minutes(r) <= weekday_max_minutes]
+        if weekday_max_minutes:
+            # Werktags das Budget, am Wochenende +15 Minuten - vorher galt am
+            # Wochenende gar keine Grenze, ein 120-Minuten-Gericht landete bei
+            # 30-Minuten-Budget im Sonntagsslot.
+            grenze = weekday_max_minutes if day <= 5 else weekday_max_minutes + 15
+            in_budget = [r for r in shuffled if _recipe_minutes(r) <= grenze]
             if in_budget:
                 pool = in_budget
         zeit_pool = pool  # Stand nach Zeitbudget, vor Kuechenrotation
@@ -1038,12 +1065,23 @@ def generate_balanced_weekly_slots(
                 ignore_category_limit=limit_lockern,
             )
         if pick is None:
-            # Fallback: alle benutzt → erste Rezept wiederholen (sollte nicht passieren)
-            pick = shuffled[0] if shuffled else None
+            # Kein Kandidat im verengten Pool (typisch: alle Rezepte der
+            # gewaehlten Kueche schon in dieser Woche benutzt). Erst unbenutzte
+            # Rezepte aus dem Gesamtpool versuchen - vorher kam hier blind
+            # shuffled[0] und damit dasselbe Gericht zweimal in die Woche.
+            pick = next(
+                (r for r in shuffled if r.id not in used_ids and r.id not in forced_recipe_ids),
+                None,
+            )
+        if pick is None:
+            # Wirklich alles benutzt: Dopplung ist das kleinere Uebel, aber
+            # nicht ohne Not dasselbe wie am Vortag.
+            pick = next((r for r in shuffled if r.id != letzten_recipe_id), None) or (shuffled[0] if shuffled else None)
             if pick is None:
                 break
 
         used_ids.add(pick.id)
+        letzten_recipe_id = pick.id
         for kueche in _recipe_cuisines(pick):
             if kueche in cuisine_counter:
                 cuisine_counter[kueche] += 1
@@ -1430,13 +1468,17 @@ async def generate_and_persist_monthly_plan(
     # Alle anderen Frequenzen (1x_woche, 2x_woche, mehrmals_woche): pro Woche eine Liste.
     is_master_list = shopping_frequency in (None, "", "nach_bedarf")
     all_slots_for_master: list = []
-    neue_slots: list = []
     # L-05: Bevorzugte Rezepte sollen haeufiger vorkommen, aber nicht jede
     # Woche. Ohne Deckel landete ein einziges "mag ich" fuenfmal im Monat.
     _pref_zaehler: dict = {}
     MAX_PREFERRED_PRO_MONAT = 2
 
     for week_idx in range(num_weeks):
+        # Pro Woche neu. Eine Liste ausserhalb der Schleife fuehrt dazu, dass
+        # _festtags_slots_setzen die Slots der Vorwochen mit dem Datum der
+        # aktuellen Woche bewertet - und dann Donnerstage im Dezember zu
+        # Feiertagen erklaert.
+        neue_slots: list = []
         week_start = first_day + timedelta(weeks=week_idx)
         week_num = week_idx + 1
 
@@ -1480,7 +1522,10 @@ async def generate_and_persist_monthly_plan(
             neue_slots.append(slot)
 
         # L-04: An Feiertagen steht kein Alltagsgericht im Plan.
-        _festtags_slots_setzen(weekly, neue_slots, all_recipes)
+        # Aus dem gefilterten Pool: Ernaehrungsform, Allergene, Saison und
+        # Zeitbudget gelten auch an Feiertagen. Aus dem Gesamtkatalog kamen
+        # vegetarische Haushalte zwangsweise an Fleischgerichte.
+        _festtags_slots_setzen(weekly, neue_slots, filtered)
 
         if not is_master_list:
             # Einkaufsliste je Woche mit echter ISO-Kalenderwoche erzeugen.

@@ -32,17 +32,40 @@ export default function CookMode({
     async function sperren() {
       try {
         const sentinel = await (navigator as any).wakeLock?.request("screen");
-        if (aktiv) wakeLock.current = sentinel;
+        if (aktiv) {
+          wakeLock.current = sentinel;
+        } else {
+          // Der Modus wurde waehrend des Requests geschlossen - sonst bliebe
+          // der Bildschirm fuer den Rest der Sitzung an.
+          sentinel?.release?.().catch?.(() => {});
+        }
       } catch {
         /* Geraet unterstuetzt es nicht - kein Grund, den Modus zu blockieren */
       }
     }
     sperren();
+    // Der Browser gibt die Sperre beim Tab-Wechsel selbst frei; ohne erneutes
+    // Anfordern schlaeft der Bildschirm mitten im Kochen ein.
+    const beiSichtbar = () => {
+      if (document.visibilityState === "visible" && aktiv) sperren();
+    };
+    document.addEventListener("visibilitychange", beiSichtbar);
     return () => {
       aktiv = false;
+      document.removeEventListener("visibilitychange", beiSichtbar);
       wakeLock.current?.release?.().catch?.(() => {});
+      wakeLock.current = null;
     };
   }, []);
+
+  // Escape schliesst den Kochmodus - wie bei jedem Dialog erwartet
+  useEffect(() => {
+    const beiTaste = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", beiTaste);
+    return () => window.removeEventListener("keydown", beiTaste);
+  }, [onClose]);
 
   // Timer
   useEffect(() => {
@@ -83,7 +106,12 @@ export default function CookMode({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-sprossa-cream">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Kochmodus"
+      className="fixed inset-0 z-50 flex flex-col bg-sprossa-cream"
+    >
       <header className="flex items-center justify-between border-b border-sprossa-ink/10 px-4 py-3">
         <span className="text-sm font-semibold text-sprossa-muted">
           Schritt {index + 1} von {schritte.length}

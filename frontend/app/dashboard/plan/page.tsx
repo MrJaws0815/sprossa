@@ -206,7 +206,7 @@ export default function PlanPage() {
     }
   }
 
-  async function handleSwap(slotId: string, recipeId?: string) {
+  async function handleSwap(slotId: string, recipeId?: string, still = false) {
     if (!activePlanId) return;
     const alteSlot = weeks.flatMap((w: any) => w.meal_slots || []).find((s: any) => s.id === slotId);
     setSwappingSlotId(slotId);
@@ -231,13 +231,18 @@ export default function PlanPage() {
                 ...s,
                 recipe_id: updated.recipe?.id ?? updated.recipe_id ?? s.recipe_id,
                 recipe_title: updated.recipe?.title ?? updated.recipe_title ?? s.recipe_title,
-                servings_multiplier: updated.servings_multiplier ?? s.servings_multiplier,
-                recipe_servings: updated.recipe_servings ?? s.recipe_servings,
+                // Die API liefert recipe.servings und portions - vorher wurden
+                // hier zwei nicht existierende Felder gelesen, wodurch nach
+                // dem Tausch die Portionsangabe des alten Gerichts stehenblieb.
+                servings_multiplier: updated.portions ?? s.servings_multiplier,
+                recipe_servings: updated.recipe?.servings ?? s.recipe_servings,
               }
             : s
         ),
       })));
-      if (alteSlot) {
+      if (alteSlot && !still) {
+        // Beim Rueckgaengigmachen keinen neuen Toast aufziehen - sonst
+        // liesse sich endlos hin- und herschalten.
         setUndoInfo({ slotId, recipeId: alteSlot.recipe_id, title: alteSlot.recipe_title });
         trackEvent("meal_swapped", { von: alteSlot.recipe_title });
       }
@@ -249,11 +254,19 @@ export default function PlanPage() {
     }
   }
 
+  // Der Toast verschwindet von selbst - vorher blieb er bis zur naechsten
+  // Aktion stehen und verdeckte auf dem Handy die Tab-Leiste.
+  useEffect(() => {
+    if (!undoInfo) return;
+    const timer = setTimeout(() => setUndoInfo(null), 6000);
+    return () => clearTimeout(timer);
+  }, [undoInfo]);
+
   async function undoSwap() {
     if (!undoInfo) return;
     const info = undoInfo;
     setUndoInfo(null);
-    await handleSwap(info.slotId, info.recipeId);
+    await handleSwap(info.slotId, info.recipeId, true);
   }
 
   function currentCW() { const d=new Date(); const s=d.getTime(); const y=d.getFullYear(); const jan1=new Date(y,0,1); const days=Math.floor((s-jan1.getTime())/86400000); return Math.ceil((days+jan1.getDay()+1)/7); }
@@ -489,7 +502,11 @@ export default function PlanPage() {
 
       {/* F-04: Rueckgaengig nach dem Tausch */}
       {undoInfo && (
-        <div className="fixed inset-x-4 bottom-4 z-40 mx-auto flex max-w-md items-center justify-between gap-3 rounded-xl bg-sprossa-ink px-4 py-3 text-white shadow-lg">
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed inset-x-4 bottom-24 z-40 mx-auto flex max-w-md items-center justify-between gap-3 rounded-xl bg-sprossa-ink px-4 py-3 text-white shadow-lg sm:bottom-6"
+        >
           <span className="text-sm">„{undoInfo.title}" ersetzt</span>
           <button
             onClick={undoSwap}

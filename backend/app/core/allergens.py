@@ -103,5 +103,37 @@ def erkenne_allergene(zutaten: list[str], tags: list[str] | None = None) -> list
     return sorted(treffer)
 
 
+# Alte Schluessel aus Bestandsdaten (vor F-06) auf die 14 EU-Allergene
+ALIASE: dict[str, str] = {
+    "laktose": "milch",
+    "nuesse": "schalenfruechte",
+    "nüsse": "schalenfruechte",
+    "eier": "ei",
+    "garnelen": "krebstiere",
+    "meeresfruechte": "weichtiere",
+    "meeresfrüchte": "weichtiere",
+    "thunfisch": "fisch",
+    "lachs": "fisch",
+    "erdnuesse": "erdnuss",
+    "erdnüsse": "erdnuss",
+}
+
+
+def kanonisch(key: str) -> str:
+    """Bildet alte oder abweichende Schluessel auf die 14 EU-Allergene ab."""
+    k = (key or "").strip().lower()
+    return ALIASE.get(k, k)
+
+
+def schluesselwoerter(key: str) -> tuple[str, ...]:
+    """Zutaten-Schluesselwoerter eines Allergens (leer bei unbekanntem Schluessel)."""
+    eintrag = ALLERGENE.get(kanonisch(key))
+    return eintrag[1] if eintrag else ()
+
+
+def ist_bekannt(key: str) -> bool:
+    return kanonisch(key) in ALLERGENE
+
+
 def anzeige(key: str) -> str:
-    return ALLERGENE.get(key, (key, ()))[0]
+    return ALLERGENE.get(kanonisch(key), (key, ()))[0]

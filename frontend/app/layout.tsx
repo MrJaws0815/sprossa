@@ -48,6 +48,8 @@ export const metadata: Metadata = {
   },
   icons: {
     icon: "/favicon.svg",
+    // iOS wertet Manifest-Icons nicht aus
+    apple: "/icon-192.png",
   },
 };
 

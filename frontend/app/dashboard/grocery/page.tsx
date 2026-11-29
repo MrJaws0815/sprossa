@@ -177,7 +177,9 @@ export default function GroceryPage() {
       // Checkbox-Status aus localStorage laden
       const ck: Record<string, boolean> = {};
       for (const it of full.items || []) {
-        if (localStorage.getItem("grocery_checked_"+it.id)) ck[it.id] = true;
+        // Nur "1" zaehlt - der String "0" ist truthy und liess jeden
+        // abgehakten Artikel nach dem Neuladen wieder als erledigt erscheinen.
+        if (localStorage.getItem("grocery_checked_" + it.id) === "1") ck[it.id] = true;
       }
       setChecked(ck);
     } catch (e: any) {
@@ -367,9 +369,10 @@ export default function GroceryPage() {
                       // Wagen in der einen Hand trifft niemand eine 16-px-Box.
                       <li key={item.id}>
                         <label
-                          className={`flex min-h-[44px] cursor-pointer items-center gap-3 rounded-lg px-1 py-1 ${
-                            erledigt ? "opacity-50" : ""
-                          }`}
+                          // Kein opacity-50: das drueckte den Kontrast auf
+                          // 2,94:1 (WCAG AA verlangt 4,5:1). Durchstreichen
+                          // unterscheidet den Zustand ausreichend.
+                          className="flex min-h-[44px] cursor-pointer items-center gap-3 rounded-lg px-1 py-1"
                         >
                           <input
                             type="checkbox"

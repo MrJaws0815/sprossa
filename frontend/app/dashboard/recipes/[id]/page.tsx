@@ -72,16 +72,20 @@ export default function RecipeDetailPage() {
   const [rating, setRating] = useState(0);
 
   async function setRatingApi(wert: number) {
+    const vorher = rating;
     const neu = rating === wert ? 0 : wert;
     setRating(neu);
     try {
-      await fetch(`${getApiBase()}/recipes/${params.id}/rating`, {
+      const r = await fetch(`${getApiBase()}/recipes/${params.id}/rating`, {
         method: "POST",
         headers: { "Content-Type": "application/json", ...authHeaders() },
         body: JSON.stringify({ rating: neu }),
       });
+      // Ohne diese Pruefung blieb der Daumen auch bei 401/404/422/500 gesetzt
+      // - die UI behauptete einen Erfolg, den es nicht gab.
+      if (!r.ok) setRating(vorher);
     } catch {
-      setRating(rating); // bei Netzfehler zuruecknehmen
+      setRating(vorher); // Netzfehler: zuruecknehmen
     }
   }
 
@@ -99,11 +103,17 @@ export default function RecipeDetailPage() {
       .then(d => { setRecipe(d); setLoading(false); })
       .catch(() => setLoading(false));
 
-    // L-05: bestehende Bewertung laden
+    // L-05: bestehende Bewertung laden. Nur setzen, solange der Nutzer nicht
+    // selbst schon getippt hat - sonst springt die Auswahl zurueck.
+    let abgebrochen = false;
     fetch(`${getApiBase()}/recipes/${params.id}/rating`, { headers: authHeaders() })
       .then((r) => (r.ok ? r.json() : null))
-      .then((d) => { if (d && typeof d.rating === "number") setRating(d.rating); })
+      .then((d) => {
+        if (abgebrochen || !d || typeof d.rating !== "number") return;
+        setRating((aktuell) => (aktuell === 0 ? d.rating : aktuell));
+      })
       .catch(() => {});
+    return () => { abgebrochen = true; };
   }, [params.id, multiplier]);
 
   if (loading) return <p className="p-8 text-center text-sprossa-muted">Lade Rezept…</p>;
@@ -207,15 +217,24 @@ export default function RecipeDetailPage() {
                     const key = `${cat}-${i}`;
                     const label = ing.name || ing.ingredient_name || "Zutat";
                     return (
-                      <li key={key} className="touch-target flex items-center gap-3">
-                        <input type="checkbox" checked={checked.has(key)} onChange={() => {
-                          const s = new Set(checked);
-                          s.has(key) ? s.delete(key) : s.add(key);
-                          setChecked(s);
-                        }} className="h-4 w-4 rounded border-sprossa-muted/30 text-sprossa-green focus:ring-sprossa-green cursor-pointer hover:border-sprossa-green" />
-                        <span className={`text-sm ${checked.has(key) ? "line-through text-sprossa-muted/50" : "text-sprossa-ink"}`}>
-                          {formatQuantity(ing.quantity, ing.unit, "rezept")} <strong>{label}</strong>
-                        </span>
+                      <li key={key}>
+                        {/* Ganze Zeile als Tap-Flaeche - beim Kochen mit einer
+                            Hand ist eine 16-px-Box nicht zu treffen. */}
+                        <label className="flex min-h-[44px] cursor-pointer items-center gap-3">
+                          <input
+                            type="checkbox"
+                            checked={checked.has(key)}
+                            onChange={() => {
+                              const s = new Set(checked);
+                              s.has(key) ? s.delete(key) : s.add(key);
+                              setChecked(s);
+                            }}
+                            className="h-5 w-5 shrink-0 rounded border-sprossa-muted/30 text-sprossa-green focus:ring-sprossa-green"
+                          />
+                          <span className={`text-sm ${checked.has(key) ? "line-through text-sprossa-muted" : "text-sprossa-ink"}`}>
+                            {formatQuantity(ing.quantity, ing.unit, "rezept")} <strong>{label}</strong>
+                          </span>
+                        </label>
                       </li>
                     );
                   })}

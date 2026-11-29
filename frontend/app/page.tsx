@@ -101,7 +101,18 @@ export default function HomePage() {
           utm_campaign: utmCampaign,
         }),
       });
-      const json = await res.json();
+      const json = await res.json().catch(() => ({}));
+      // Ohne diese Pruefung sah man auch bei 400/409/429 (schon eingetragen,
+      // Rate-Limit) eine Erfolgsmeldung und verlor die Eingabe.
+      if (!res.ok) {
+        setStatusMsg(
+          (json as any)?.detail
+            ? String((json as any).detail)
+            : "Das hat nicht geklappt – bitte später erneut versuchen.",
+        );
+        setStatusOk(false);
+        return;
+      }
       setStatusMsg(json.message || "✅ Danke – du bist auf der Liste!");
       setStatusOk(true);
       setEmail("");
