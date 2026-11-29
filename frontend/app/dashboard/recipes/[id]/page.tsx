@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { ThumbsDown, ThumbsUp } from "lucide-react";
 import CookMode from "./CookMode";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -67,6 +68,22 @@ export default function RecipeDetailPage() {
   const [checked, setChecked] = useState<Set<string>>(new Set());
   // D-08: Kochmodus
   const [cookOpen, setCookOpen] = useState(false);
+  // L-05: Bewertung (+1 / -1 / 0)
+  const [rating, setRating] = useState(0);
+
+  async function setRatingApi(wert: number) {
+    const neu = rating === wert ? 0 : wert;
+    setRating(neu);
+    try {
+      await fetch(`${getApiBase()}/recipes/${params.id}/rating`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...authHeaders() },
+        body: JSON.stringify({ rating: neu }),
+      });
+    } catch {
+      setRating(rating); // bei Netzfehler zuruecknehmen
+    }
+  }
 
   // Bug 76: Portions-Multiplier aus dem Plan-Link (?multiplier=0.925).
   // Direktaufruf aus der Rezeptliste hat keinen Parameter -> 1.0 (Basiswerte).
@@ -81,6 +98,12 @@ export default function RecipeDetailPage() {
       .then(r => r.ok ? r.json() : null)
       .then(d => { setRecipe(d); setLoading(false); })
       .catch(() => setLoading(false));
+
+    // L-05: bestehende Bewertung laden
+    fetch(`${getApiBase()}/recipes/${params.id}/rating`, { headers: authHeaders() })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (d && typeof d.rating === "number") setRating(d.rating); })
+      .catch(() => {});
   }, [params.id, multiplier]);
 
   if (loading) return <p className="p-8 text-center text-sprossa-muted">Lade Rezept…</p>;
@@ -228,6 +251,31 @@ export default function RecipeDetailPage() {
             )}
           </div>
         </div>
+      </div>
+
+      {/* L-05: Bewertung fliesst in kuenftige Plaene ein */}
+      <div className="mt-6 flex items-center gap-3 rounded-xl border border-sprossa-ink/10 bg-white p-4">
+        <span className="text-sm font-semibold text-sprossa-ink">Hat euch das geschmeckt?</span>
+        <button
+          onClick={() => setRatingApi(1)}
+          aria-pressed={rating === 1}
+          className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border-2 ${
+            rating === 1 ? "border-sprossa-green bg-sprossa-green/10 text-sprossa-green" : "border-sprossa-muted/30 text-sprossa-muted"
+          }`}
+          aria-label="Mag ich"
+        >
+          <ThumbsUp className="size-5" />
+        </button>
+        <button
+          onClick={() => setRatingApi(-1)}
+          aria-pressed={rating === -1}
+          className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border-2 ${
+            rating === -1 ? "border-sprossa-error bg-sprossa-error/5 text-sprossa-error" : "border-sprossa-muted/30 text-sprossa-muted"
+          }`}
+          aria-label="Mag ich nicht"
+        >
+          <ThumbsDown className="size-5" />
+        </button>
       </div>
 
       {cookOpen && (

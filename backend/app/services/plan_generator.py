@@ -135,6 +135,9 @@ class GeneratorConfig:
         dietary_profile: Optional[dict] = None,      # Task 16
         members: Optional[list[dict]] = None,         # Task 17 + 21 (allergies, age)
         total_portions: float = 0.0,                  # Task 21
+        # L-05: Bewertungen. "mag ich nicht" wird gemieden, "mag ich" bevorzugt.
+        avoid_recipe_ids: Optional[list] = None,
+        preferred_recipe_ids: Optional[list] = None,
     ):
         self.household_id = household_id
         self.month = month
@@ -154,6 +157,8 @@ class GeneratorConfig:
         self.dietary_profile = dietary_profile or {}
         self.members = members or []
         self.total_portions = total_portions
+        self.avoid_recipe_ids = set(avoid_recipe_ids or [])
+        self.preferred_recipe_ids = set(preferred_recipe_ids or [])
 
 
 def weeks_in_month(month: int, year: int) -> int:
@@ -1195,6 +1200,17 @@ async def generate_and_persist_monthly_plan(
         filtered = _filter_by_diet(all_recipes, config.dietary_profile)
     else:
         filtered = all_recipes
+
+    # L-05: Abgelehnte Rezepte meiden - aber nur, solange genug Auswahl bleibt.
+    if config.avoid_recipe_ids:
+        ohne_abgelehnte = [r for r in filtered if r.id not in config.avoid_recipe_ids]
+        if len(ohne_abgelehnte) >= config.meals_per_week * 2:
+            filtered = ohne_abgelehnte
+    if config.preferred_recipe_ids:
+        filtered = sorted(
+            filtered,
+            key=lambda r: 0 if r.id in config.preferred_recipe_ids else 1,
+        )
 
     # Sicherheitsfilter (Diet/Allergen/Focus): NIE auf all_recipes zurückfallen.
     # Lieber ein klarer 400er als ein unpassender Plan.

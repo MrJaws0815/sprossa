@@ -5,7 +5,7 @@ from typing import Optional
 
 from sqlalchemy import (
     Boolean, Date, DateTime, Enum, Float, ForeignKey, Integer, String, Text,
-    JSON,
+    JSON, UniqueConstraint,
 )
 from sqlalchemy.dialects.postgresql import UUID, ARRAY
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
@@ -80,6 +80,11 @@ class Household(Base):
     # Einwilligung; NULL = keine Einwilligung erteilt. Wird nie automatisch zurueckgesetzt,
     # damit der Nachweis erhalten bleibt (Widerruf = separater Vorgang).
     health_data_consent_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    # L-06: Abo-Stufe und Plan-Kontingent. In der Beta bleiben beide auf free /
+    # unbegrenzt; die Felder machen die Grenze konfigurierbar, statt sie spaeter
+    # hart in den Code zu schreiben.
+    subscription_tier: Mapped[str] = mapped_column(String(20), nullable=False, default="free")
+    plan_quota: Mapped[Optional[int]] = mapped_column(Integer, nullable=True, default=None)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
 
     owner: Mapped["User"] = relationship("User", back_populates="households")
@@ -285,6 +290,22 @@ class WaitlistEntryModel(Base):
 
 
 # ─── Pageview (Traffic-Tracking Landingpage) ────────────────────────────
+
+class RecipeRating(Base):
+    """L-05: Bewertung eines Rezepts durch einen Haushalt.
+
+    Haushaltsweit statt pro Person: In einer Familie kocht selten nur einer,
+    und eine 4-Personen-Bewertung pro Rezept waere mehr Pflege als Nutzen.
+    """
+    __tablename__ = "recipe_rating"
+    __table_args__ = (UniqueConstraint("household_id", "recipe_id", name="uq_rating_household_recipe"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    household_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("households.id"), nullable=False, index=True)
+    recipe_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("recipes.id"), nullable=False, index=True)
+    rating: Mapped[int] = mapped_column(Integer, nullable=False)  # +1 = mag ich, -1 = mag ich nicht
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
+
 
 class ProductEvent(Base):
     """T-04: Cookieloses Produkt-Event (signup, plan_generated, ...).

@@ -233,8 +233,9 @@ def test_e2e_complete_flow():
     plan_id = body["plan_id"]
     # Status wird im Generate-Response nicht zurückgegeben – separat via GET /plans/{id} prüfbar.
     # Monate können 4 oder 5 Wochen haben (Oktober 2026 z.B. 5).
-    assert body.get("weeks") in (4, 5), (
-        f"❌ Schritt 6: {body.get('weeks')} Wochen (4 oder 5 erwartet)"
+    # F-03: ISO-Wochen (Montag-Start) koennen 4 bis 6 Stueck sein.
+    assert body.get("weeks") in (4, 5, 6), (
+        f"❌ Schritt 6: {body.get('weeks')} Wochen (4 bis 6 erwartet)"
     )
     print(f"  ✅ Schritt 6 – Plan {plan_id[:8]}... für {body.get('month')}/{body.get('year')}")
     print(f"    → {body.get('weeks')} Wochen, Grocery-List: {body.get('grocery_list')}")
@@ -285,8 +286,8 @@ def test_e2e_complete_flow():
         f"❌ Schritt 8: Response ist kein Array: {type(weeks).__name__}"
     )
     # Monate können 4 oder 5 Wochen haben.
-    assert len(weeks) in (4, 5), (
-        f"❌ Schritt 8: {len(weeks)} Wochen (4 oder 5 erwartet)"
+    assert len(weeks) in (4, 5, 6), (
+        f"❌ Schritt 8: {len(weeks)} Wochen (4 bis 6 erwartet)"
     )
     cw_found = weeks[0].get("cw")
     assert cw_found is not None, (

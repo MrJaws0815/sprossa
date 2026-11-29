@@ -5,7 +5,11 @@ from typing import Optional
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, ConfigDict
+from sqlalchemy import delete as sa_delete, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.database import RecipeRating
 
 from app.core.database import get_db
 from app.core.dependencies import get_current_user_id
@@ -140,6 +144,59 @@ async def create_recipe(
         tags=recipe.tags or [],
         created_at=recipe.created_at,
     )
+
+
+@router.post("/recipes/{recipe_id}/rating", status_code=204)
+async def set_rating(
+    recipe_id: UUID,
+    body: dict,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """L-05: Bewertung setzen (+1 / -1 / 0 = zuruecknehmen)."""
+    wert = int(body.get("rating", 0))
+    if wert not in (-1, 0, 1):
+        raise HTTPException(status_code=422, detail="rating muss -1, 0 oder 1 sein.")
+    households = await get_user_households(db, user_id)
+    if not households:
+        raise HTTPException(status_code=404, detail="Kein Haushalt gefunden.")
+    hid = households[0].id
+    if wert == 0:
+        await db.execute(
+            sa_delete(RecipeRating).where(
+                RecipeRating.household_id == hid, RecipeRating.recipe_id == recipe_id
+            )
+        )
+    else:
+        await db.execute(
+            pg_insert(RecipeRating)
+            .values(household_id=hid, recipe_id=recipe_id, rating=wert)
+            .on_conflict_do_update(
+                constraint="uq_rating_household_recipe", set_={"rating": wert}
+            )
+        )
+    await db.commit()
+    return None
+
+
+@router.get("/recipes/{recipe_id}/rating")
+async def get_rating(
+    recipe_id: UUID,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    households = await get_user_households(db, user_id)
+    if not households:
+        return {"rating": 0}
+    row = (
+        await db.execute(
+            select(RecipeRating.rating).where(
+                RecipeRating.household_id == households[0].id,
+                RecipeRating.recipe_id == recipe_id,
+            )
+        )
+    ).scalar_one_or_none()
+    return {"rating": row or 0}
 
 
 @router.get("/meta/vocabulary")
@@ -315,6 +372,17 @@ async def generate_plan(
     if not recipe_ids:
         raise HTTPException(status_code=400, detail="No recipes found – create recipes first")
 
+    # L-05: Bewertungen des Haushalts einbeziehen
+    rating_rows = (
+        await db.execute(
+            select(RecipeRating.recipe_id, RecipeRating.rating).where(
+                RecipeRating.household_id == household_id
+            )
+        )
+    ).all()
+    avoid = [rid for rid, wert in rating_rows if wert < 0]
+    prefer = [rid for rid, wert in rating_rows if wert > 0]
+
     config = GeneratorConfig(
         household_id=household_id,
         month=body.month,
@@ -328,6 +396,8 @@ async def generate_plan(
         dietary_profile=household.dietary_profile if household else {},
         members=member_dicts,
         total_portions=total_portions,
+        avoid_recipe_ids=avoid,
+        preferred_recipe_ids=prefer,
     )
 
     monthly = await generate_and_persist_monthly_plan(config, db)
