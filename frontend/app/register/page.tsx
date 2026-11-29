@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { trackEvent } from "../lib/analytics";
 
 const API = process.env.NEXT_PUBLIC_API_URL || "/api/v1";
 
@@ -41,6 +42,7 @@ export default function RegisterPage() {
         return;
       }
       const d = await r.json();
+      trackEvent("signup");
       window.location.href = "/onboarding";
     } catch (e: any) {
       setMsg("❌ " + e.message);

@@ -282,6 +282,21 @@ class WaitlistEntryModel(Base):
 
 # ─── Pageview (Traffic-Tracking Landingpage) ────────────────────────────
 
+class ProductEvent(Base):
+    """T-04: Cookieloses Produkt-Event (signup, plan_generated, ...).
+
+    Kein Personenbezug: Ereignisname, optionale Zusatzwerte als JSON und ein
+    Session-Hash wie bei den Seitenaufrufen.
+    """
+    __tablename__ = "product_event"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    event: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    props: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    session_hash: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
+
+
 class PageviewModel(Base):
     """Einzelner Seitenaufruf der Landingpage – Grundlage für das interne Dashboard.
 

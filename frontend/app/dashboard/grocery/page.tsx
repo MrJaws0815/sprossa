@@ -344,12 +344,50 @@ export default function GroceryPage() {
             <div key={cat} className="mb-4 rounded-xl border border-sprossa-ink/10 bg-white p-4">
               <h2 className="mb-2 font-semibold text-sprossa-ink">{categoryLabels[cat] || cat}</h2>
               <ul className="space-y-1">
-                {items.map((item: any) => (
-                  <li key={item.id} className="touch-target flex items-center gap-3">
-                    <input type="checkbox" checked={checked[item.id] || false} onChange={() => { const s = {...checked}; if (s[item.id]) delete s[item.id]; else s[item.id] = true; setChecked(s); localStorage.setItem("grocery_checked_"+item.id, "1"); }} className="h-4 w-4 rounded border-sprossa-muted/30 text-sprossa-green cursor-pointer hover:border-sprossa-green" />
-                    <span className="text-sm text-sprossa-ink">{item.ingredient_name || "Zutat"} ({formatQuantity(item.quantity_total, item.unit)})</span>
-                  </li>
-                ))}
+                {items
+                  // F-12: Erledigte nach unten - im Laden soll oben stehen,
+                  // was noch fehlt. Die Reihenfolge bleibt innerhalb der
+                  // beiden Gruppen die Gang-Reihenfolge.
+                  .slice()
+                  .sort((a: any, b: any) =>
+                    Number(!!checked[a.id]) - Number(!!checked[b.id]),
+                  )
+                  .map((item: any) => {
+                    const erledigt = !!checked[item.id];
+                    const toggle = () => {
+                      const s = { ...checked };
+                      if (s[item.id]) delete s[item.id];
+                      else s[item.id] = true;
+                      setChecked(s);
+                      localStorage.setItem("grocery_checked_" + item.id, s[item.id] ? "1" : "0");
+                    };
+                    return (
+                      // Ganze Zeile als Tap-Flaeche (min. 44px hoch): mit dem
+                      // Wagen in der einen Hand trifft niemand eine 16-px-Box.
+                      <li key={item.id}>
+                        <label
+                          className={`flex min-h-[44px] cursor-pointer items-center gap-3 rounded-lg px-1 py-1 ${
+                            erledigt ? "opacity-50" : ""
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={erledigt}
+                            onChange={toggle}
+                            className="h-5 w-5 shrink-0 rounded border-sprossa-muted/30 text-sprossa-green"
+                          />
+                          <span
+                            className={`text-sm text-sprossa-ink ${
+                              erledigt ? "line-through" : ""
+                            }`}
+                          >
+                            {item.ingredient_name || "Zutat"} (
+                            {formatQuantity(item.quantity_total, item.unit)})
+                          </span>
+                        </label>
+                      </li>
+                    );
+                  })}
               </ul>
             </div>
           ))}

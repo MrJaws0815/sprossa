@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import SprossMark from "../../SprossMark";
 import { authHeaders, getApiBase } from "../../lib/auth";
+import { trackEvent } from "../../lib/analytics";
 import { germanMonthYear } from "../../lib/dates";
 const dayNames = ["Montag","Dienstag","Mittwoch","Donnerstag","Freitag","Samstag","Sonntag"];
 
@@ -43,6 +44,10 @@ export default function PlanPage() {
   const [error, setError] = useState("");
   const [swappingSlotId, setSwappingSlotId] = useState<string | null>(null);
   const [swapError, setSwapError] = useState("");
+  // F-11: Die Generierung dauert ~10 s. Ohne Rueckmeldung wirkt das wie ein
+  // Haenger - besonders auf dem Handy, wo kein Fortschrittsbalken des
+  // Browsers erscheint.
+  const [genPhase, setGenPhase] = useState<string | null>(null);
   // B-17: eigener Dialog statt window.confirm - der native Dialog blockiert
   // den Tab (auf dem Handy wirkt das wie ein Systemfehler).
   const [confirmReq, setConfirmReq] = useState<
@@ -125,6 +130,18 @@ export default function PlanPage() {
 
     setLoading(true);
     setError("");
+    const phasen = [
+      "Passende Gerichte auswählen …",
+      "Auf die Woche verteilen …",
+      "Einkaufsliste zusammenstellen …",
+      "Fast fertig …",
+    ];
+    let phaseIdx = 0;
+    setGenPhase(phasen[0]);
+    const phaseTimer = setInterval(() => {
+      phaseIdx = Math.min(phaseIdx + 1, phasen.length - 1);
+      setGenPhase(phasen[phaseIdx]);
+    }, 2600);
     try {
       const res = await fetch(`${getApiBase()}/plans/generate`, {
         method: "POST",
@@ -143,11 +160,16 @@ export default function PlanPage() {
             ? `Plan für ${label} konnte nicht ${action} werden: ${detail}`
             : `Plan für ${label} konnte nicht ${action} werden.`
         );
+        clearInterval(phaseTimer);
+        setGenPhase(null);
         setLoading(false);
         return;
       }
+      trackEvent("plan_generated", { month: genMonth, year: genYear, action });
       await loadData({ month: genMonth, year: genYear });
     } catch(e) { setError("Fehler beim Laden der Pläne"); }
+    clearInterval(phaseTimer);
+    setGenPhase(null);
     setLoading(false);
   }
 
@@ -216,6 +238,7 @@ export default function PlanPage() {
       })));
       if (alteSlot) {
         setUndoInfo({ slotId, recipeId: alteSlot.recipe_id, title: alteSlot.recipe_title });
+        trackEvent("meal_swapped", { von: alteSlot.recipe_title });
       }
       setSwapSheet(null);
     } catch (e) {
@@ -233,6 +256,25 @@ export default function PlanPage() {
   }
 
   function currentCW() { const d=new Date(); const s=d.getTime(); const y=d.getFullYear(); const jan1=new Date(y,0,1); const days=Math.floor((s-jan1.getTime())/86400000); return Math.ceil((days+jan1.getDay()+1)/7); }
+
+  // F-11: Waehrend der Generierung den Fortschritt zeigen statt eines
+  // leeren Skeletons - der Vorgang dauert rund zehn Sekunden.
+  if (loading && genPhase) return (
+    <section className="py-8">
+      <div className="mx-auto max-w-md rounded-2xl border border-sprossa-ink/10 bg-white p-8 text-center">
+        <div className="mx-auto mb-5 size-10 animate-spin rounded-full border-4 border-sprossa-green/20 border-t-sprossa-green" />
+        <p className="font-display text-lg font-semibold text-sprossa-ink">{genPhase}</p>
+        <p className="mt-2 text-sm text-sprossa-muted">
+          Das dauert ein paar Sekunden. Bitte nicht schließen.
+        </p>
+        <div className="mt-6 space-y-2">
+          {[1, 2, 3, 4].map((i) => (
+            <div key={i} className="h-8 animate-pulse rounded-lg bg-sprossa-muted/10" />
+          ))}
+        </div>
+      </div>
+    </section>
+  );
 
   if (loading) return (
     <section className="py-8">

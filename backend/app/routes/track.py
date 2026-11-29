@@ -14,6 +14,8 @@ from __future__ import annotations
 
 import base64
 import hashlib
+
+from app.core.config import settings
 import hmac
 import logging
 import os
@@ -123,6 +125,31 @@ async def track_pageview(body: PageviewIn, request: Request, db: AsyncSession = 
 
 
 # ─── Dashboard-Daten ─────────────────────────────────────────────────────
+
+ALLOWED_EVENTS = {
+    "signup", "onboarding_step", "onboarding_done", "plan_generated",
+    "meal_swapped", "recipe_opened", "grocery_item_checked", "week2_return",
+}
+
+
+@router.post("/track/event", status_code=204)
+async def track_event(payload: dict, request: Request, db: AsyncSession = Depends(get_db)):
+    """T-04: Cookieloses Produkt-Event."""
+    from app.models.database import ProductEvent
+
+    name = str(payload.get("event") or "").strip()
+    if name not in ALLOWED_EVENTS:
+        raise HTTPException(status_code=422, detail="Unbekanntes Event.")
+    props = payload.get("props")
+    if props is not None and not isinstance(props, dict):
+        props = {"value": str(props)[:200]}
+    # Session-Hash statt IP (wie bei pageview)
+    client = request.client.host if request.client else ""
+    session_hash = hashlib.sha256((client + settings.secret_key[:8]).encode()).hexdigest()[:32]
+    db.add(ProductEvent(event=name, props=props, session_hash=session_hash))
+    await db.commit()
+    return None
+
 
 @router.get("/track/dashboard", dependencies=[Depends(require_dashboard_auth)])
 async def dashboard_data(days: int = 14, db: AsyncSession = Depends(get_db)):

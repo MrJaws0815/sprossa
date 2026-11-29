@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { authHeaders, getApiBase } from "../lib/auth";
+import { trackEvent } from "../lib/analytics";
 
 
 // ─── Member interface ────────────────────────────────────────────────────────
@@ -315,6 +316,7 @@ export default function OnboardingPage() {
         await saveDietaryProfile(householdId);
         await generatePlan();
         setPlanGenerated(true);
+        trackEvent("onboarding_done", { schritte: 3 });
         setStep(3);
       } catch (err: any) {
         setError(err.message);
