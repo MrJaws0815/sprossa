@@ -302,7 +302,16 @@ def _filter_by_diet(recipes: list[Recipe], dietary_profile: dict) -> list[Recipe
     #   vegan allein            -> vegan
     #   vegetarisch/veggie ohne fleisch+fisch -> vegetarisch
     #   alles andere (inkl. fleisch/fisch dabei) -> vollkost
-    if profiles & {"fleisch", "fisch", "omnivor", "mischkost"}:
+    # "type" ist eine ausdrueckliche Einschraenkung (aelteres Format), keine
+    # Erlaubnis-Liste. Sie hat Vorrang: type=vegan heisst vegan, auch wenn
+    # "vegetarisch" in diet_types steht.
+    explicit = (dietary_profile or {}).get("type")
+    if isinstance(explicit, str) and explicit.strip().lower() in {
+        "vegan", "vegetarisch", "veggie"
+    }:
+        norm = explicit.strip().lower()
+        profile = "vegan" if norm == "vegan" else "vegetarisch"
+    elif profiles & {"fleisch", "fisch", "omnivor", "mischkost"}:
         profile = "vollkost"
     elif profiles & {"vegetarisch", "veggie"}:
         profile = "vegetarisch"

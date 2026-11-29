@@ -285,3 +285,41 @@ def test_portion_factor_fallback_alter():
     members = [{"age": 2}, {"age": 6}, {"age": 10}, {"age": 20}, {"age": None}]
     # 0.3 + 0.5 + 0.7 + 1.0 + 1.0
     assert calculate_total_portions(members) == pytest.approx(3.5)
+
+
+# ─── B-01: Erlaubnis-Semantik der Ernaehrungsform ────────────────────────────
+
+def test_erlaubnis_liste_ist_oder_nicht_schnittmenge():
+    """{fleisch, fisch, vegetarisch} heisst 'wir essen alles', nicht 'nur vegetarisch'."""
+    recipes = [
+        _recipe("Rindergulasch", ["fleisch"]),
+        _recipe("Lachsfilet", ["fisch"]),
+        _recipe("Kasespaetzle", ["vegetarisch", "milch"]),
+        _recipe("Kichererbsencurry", ["vegan"]),
+    ]
+    filtered = _filter_by_diet(
+        recipes, {"diet_types": ["fleisch", "fisch", "vegetarisch"]}
+    )
+    titles = {r.title for r in filtered}
+    assert titles == {"Rindergulasch", "Lachsfilet", "Kasespaetzle", "Kichererbsencurry"}
+
+
+def test_vegan_allein_schraenkt_ein():
+    recipes = [
+        _recipe("Rindergulasch", ["fleisch"]),
+        _recipe("Kasespaetzle", ["vegetarisch", "milch"]),
+        _recipe("Kichererbsencurry", ["vegan"]),
+    ]
+    filtered = _filter_by_diet(recipes, {"diet_types": ["vegan"]})
+    titles = {r.title for r in filtered}
+    assert titles == {"Kichererbsencurry"}
+
+
+def test_vegetarisch_ohne_fleisch_schraenkt_ein():
+    recipes = [
+        _recipe("Rindergulasch", ["fleisch"]),
+        _recipe("Kasespaetzle", ["vegetarisch", "milch"]),
+    ]
+    filtered = _filter_by_diet(recipes, {"diet_types": ["vegetarisch"]})
+    titles = {r.title for r in filtered}
+    assert titles == {"Kasespaetzle"}
