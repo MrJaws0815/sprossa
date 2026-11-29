@@ -139,6 +139,7 @@ INGREDIENT_GROUP_RULES: list[tuple[str, str, Optional[tuple[str, ...]]]] = [
     (r"^s[uü](?:ß|ss)?kartoffeln?$", "Süsskartoffeln", ("gemüse", "gemuese", "vegetables")),
     (r"^(?:junge\s+)?kartoffeln?$", "Kartoffeln", ("gemüse", "gemuese", "vegetables")),
     (r"(?:cherry)?tomaten?$", "Tomaten", ("gemüse", "gemuese", "vegetables")),
+    (r"^knoblauch(?:zehe|zehen)?(?:\s*\(.*\))?$", "Knoblauch", None),
     (r"^zwiebeln?$", "Zwiebeln", ("gemüse", "gemuese", "vegetables")),
     (r"^(?:äpfel|aepfel|apfel)$", "Aepfel", ("obst", "fruit", "fruits")),
     (r"^(?:karotten|m[oö]hren|mohrr(?:ü|ue)ben)$", "Karotten", ("gemüse", "gemuese", "vegetables")),
@@ -441,6 +442,57 @@ def _get_recipe_ingredients(recipe_id: UUID) -> list[dict]:
     return _RECIPE_CACHE.get(recipe_id, [])
 
 
+_WATER_RE = re.compile(
+    r"^(?:(?:kaltes|warmes|lauwarmes|heisses|hei(?:ss|ß)es|kochendes|eis|"
+    r"gefiltertes|mineral)\s+)?(?:(?:koch|nudel|reis|eier|spuel|spül|"
+    r"einweich|tauch|salz|zucker)?wasser)$",
+    re.IGNORECASE,
+)
+
+
+def _is_plain_water(name: str) -> bool:
+    """Leitungswasser gehoert nie auf die Einkaufsliste.
+
+    Nur generisches Wasser wird erkannt - Orangenbluetenwasser oder
+    Gurkenwasser sind echte Zutaten und bleiben.
+    """
+    cleaned = " ".join(str(name or "").split()).strip().lower()
+    return bool(cleaned) and bool(_WATER_RE.match(cleaned))
+
+
+def round_to_purchasable(quantity: float, unit: str) -> float:
+    """B-06: Mengen auf kaufbare/kochbare Werte runden.
+
+    - Stueck: ganze Zahlen, ab 0.5 auf halbe Stueck (0.8 Wuerfel -> 1)
+    - g/ml: auf 10/25/50 je nach Groesse
+    - TL/EL/Prise/Bund/Zehe: ganze Zahlen
+    """
+    try:
+        q = float(quantity)
+    except (TypeError, ValueError):
+        return quantity
+    if q <= 0:
+        return q
+
+    u = (unit or "").strip().lower()
+    if u in {"stück", "stueck", "stk", "st", "stk."}:
+        if q < 1:
+            return 0.5 if q >= 0.25 else 1.0
+        return float(round(q))
+    if u in {"tl", "el", "prise", "prüse", "bund", "zehe", "zehen", "dose", "dosen",
+             "päckchen", "paeckchen", "packung", "packungen"}:
+        return float(max(1, round(q)))
+    if u in {"g", "ml"}:
+        if q < 25:
+            return float(max(10, round(q / 10) * 10))
+        if q < 100:
+            return float(round(q / 25) * 25)
+        if q < 500:
+            return float(round(q / 50) * 50)
+        return float(round(q / 100) * 100)
+    return round(q, 2)
+
+
 def build_grocery_list(
     weekly_plan: dict,
     ingredients_lookup: dict[UUID, dict],
@@ -480,6 +532,8 @@ def build_grocery_list(
             info = ingredients_lookup.get(iid, {"name": "?", "category": "other"})
             name = info["name"]
             category = info["category"]
+            if _is_plain_water(name):
+                continue  # Leitungswasser kauft niemand ein (B-10)
             gkey = _group_key(name, category)
             unit = str(ri["unit"] or "")
             key = (gkey, unit)
@@ -501,6 +555,8 @@ def build_grocery_list(
                 "ingredient_id": str(builder.ingredient_id),
                 "name": builder.display_name(group_variants[builder.group_key]),
                 "category": builder.category,
+                # Rundung erst beim Persistieren (B-06): die In-Memory-Aggregation
+                # bleibt exakt, damit Summen nachvollziehbar sind.
                 "total_quantity": round(builder.total_quantity, 2),
                 "unit": builder.unit,
                 "notes": builder.notes,
@@ -780,6 +836,8 @@ async def generate_and_persist_grocery_list(
             info = ingredient_lookup.get(iid, {"name": "?", "category": "other"})
             name = info["name"]
             category = info["category"]
+            if _is_plain_water(name):
+                continue  # Leitungswasser kauft niemand ein (B-10)
             gkey = _group_key(name, category)
             unit = str(ri.unit or "")
             key = (gkey, unit)
@@ -849,7 +907,7 @@ async def generate_and_persist_grocery_list(
         await gi_repo.create(
             grocery_list_id=grocery_list.id,
             ingredient_id=ingredient_id,
-            quantity_total=round(builder.total_quantity, 2),
+            quantity_total=round_to_purchasable(builder.total_quantity, builder.unit),
             unit=builder.unit,
             category_override=builder.category,
             notes="; ".join(notes_parts) if notes_parts else None,

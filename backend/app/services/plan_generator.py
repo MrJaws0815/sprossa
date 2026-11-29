@@ -201,6 +201,14 @@ def _segment_slots_by_shopping_days(
     if not days:
         return [(None, all_slots)]
 
+    # B-11: Ein Einkauf pro Woche ergibt EINE Liste - nicht zwei.
+    # Die Liste gilt ab dem Einkaufstag bis zum Vortag des naechsten Einkaufs
+    # (also rollierend). Innerhalb einer Kalenderwoche ist das schlicht die
+    # ganze Woche; die frueheren Segmente Mo-Fr/Sa-So waren ein Artefakt.
+    if len(days) == 1:
+        label = f"Einkauf {_WEEKDAY_LABEL[days[0]]}"
+        return [(label, all_slots)]
+
     segments: list[tuple[Optional[str], list]] = []
     start = 1
     for boundary in days:
