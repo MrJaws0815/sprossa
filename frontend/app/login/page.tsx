@@ -6,8 +6,8 @@ const API = process.env.NEXT_PUBLIC_API_URL || "/api/v1";
 
 export default function LoginPage() {
   const router = useRouter();
-  const [email, setEmail] = useState("demo@sprossa.de");
-  const [password, setPassword] = useState("demo1234");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [msg, setMsg] = useState("");
   const [loading, setLoading] = useState(false);
@@ -23,13 +23,30 @@ export default function LoginPage() {
       });
       if (!r.ok) {
         const d = await r.json().catch(() => ({}));
-        setMsg("❌ " + ((d as any).detail || "Falsche E-Mail oder Passwort"));
+        setMsg("❌ E-Mail oder Passwort stimmen nicht.");
         return; // ← setLoading(false) in finally
       }
       const d = await r.json();
-      window.location.href = "/dashboard"; // ← redirect via location statt router
+
+      // B-08: Ein Konto ohne Haushalt/Profil gehoert ins Onboarding - sonst
+      // landet der neue Nutzer auf einem leeren Dashboard und findet den
+      // Einstieg nicht.
+      let ziel = "/dashboard";
+      try {
+        const h = await fetch(`${API}/households`, {
+          credentials: "include",
+          headers: d?.access_token ? { Authorization: `Bearer ${d.access_token}` } : {},
+        });
+        if (h.ok) {
+          const liste = await h.json();
+          if (!Array.isArray(liste) || liste.length === 0) ziel = "/onboarding";
+        }
+      } catch {
+        // Bei Netzfehler Dashboard: dort prueft der Guard erneut.
+      }
+      window.location.href = ziel;
     } catch (e: any) {
-      setMsg("❌ " + e.message);
+      setMsg("❌ Anmeldung fehlgeschlagen. Bitte Verbindung prüfen.");
     } finally {
       setLoading(false);
     }
@@ -43,7 +60,7 @@ export default function LoginPage() {
       <form onSubmit={handleLogin} className="space-y-4 w-full">
         <div>
           <label className="block mb-1 text-sm font-semibold text-sprossa-ink">E-Mail</label>
-          <input type="email" value={email}
+          <input type="email" value={email} name="email" autoComplete="email"
             onChange={e => setEmail(e.target.value)}
             className="w-full rounded-xl border-2 border-sprossa-muted/20 bg-white px-4 py-3 text-sprossa-ink text-base"
             placeholder="ich@familie.de" required />
@@ -52,6 +69,7 @@ export default function LoginPage() {
           <label className="block mb-1 text-sm font-semibold text-sprossa-ink">Passwort</label>
           <div className="relative">
             <input type={showPassword ? "text" : "password"} value={password}
+              name="password" autoComplete="current-password"
               onChange={e => setPassword(e.target.value)}
               className="w-full rounded-xl border-2 border-sprossa-muted/20 bg-white px-4 py-3 pr-12 text-sprossa-ink text-base"
               placeholder="******" required minLength={8} />
@@ -83,10 +101,6 @@ export default function LoginPage() {
         Noch kein Konto? <a href="/register" className="font-semibold text-sprossa-green underline">Registrieren</a>
       </p>
 
-      <div className="mt-8 rounded-xl border-2 border-dashed border-sprossa-green/20 bg-sprossa-sage p-4">
-        <h2 className="font-semibold text-sprossa-dark text-base">Demo-Zugang</h2>
-        <p className="text-xs text-sprossa-muted mt-1">Demo-Daten sind bereits eingetragen. Einfach auf <strong>Anmelden</strong> klicken.</p>
-      </div>
     </div>
   );
 }

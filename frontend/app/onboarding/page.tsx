@@ -331,16 +331,19 @@ export default function OnboardingPage() {
     }
 
     if (step === 5) {
-      // Generate plan and go to dashboard
+      // B-07: Das Onboarding endet mit einem fertigen Plan, nicht mit einem
+      // leeren Dashboard. Der Fortschritt ist sichtbar, danach geht es direkt
+      // in die Wochenansicht.
       setLoading(true);
+      setPlanResult("⏳ Wir planen euren Monat – das dauert ein paar Sekunden …");
       try {
         if (!planGenerated && householdId) {
           await generatePlan();
           setPlanGenerated(true);
         }
-        router.push("/dashboard");
+        router.push("/dashboard/plan");
       } catch {
-        router.push("/dashboard");
+        router.push("/dashboard/plan");
       } finally {
         setLoading(false);
       }

@@ -43,6 +43,17 @@ export default function PlanPage() {
   const [error, setError] = useState("");
   const [swappingSlotId, setSwappingSlotId] = useState<string | null>(null);
   const [swapError, setSwapError] = useState("");
+  // B-17: eigener Dialog statt window.confirm - der native Dialog blockiert
+  // den Tab (auf dem Handy wirkt das wie ein Systemfehler).
+  const [confirmReq, setConfirmReq] = useState<
+    { text: string; hint?: string; resolve: (v: boolean) => void } | null
+  >(null);
+  const askConfirm = (text: string, hint?: string) =>
+    new Promise<boolean>((resolve) => setConfirmReq({ text, hint, resolve }));
+  const answerConfirm = (value: boolean) => {
+    confirmReq?.resolve(value);
+    setConfirmReq(null);
+  };
   const monthOptions = allowedMonths();
   const [genMonth, setGenMonth] = useState(monthOptions[0].month);
   const [genYear, setGenYear] = useState(monthOptions[0].year);
@@ -80,7 +91,19 @@ export default function PlanPage() {
       const r = await fetch(`${getApiBase()}/plans/${p.id}/weeks`, { headers: authHeaders() });
       const w = r.ok ? await r.json() : [];
       setWeeks(w);
-      setSelectedWeek(0);
+      // F-01: Standard ist die WOCHE, in der wir gerade sind - nicht die erste
+      // des Monats. Ein Plan, der im November in der Kalenderwoche 44 aufschlaegt,
+      // obwohl heute KW 48 ist, wirkt wie ein Fehler.
+      const heute = new Date();
+      heute.setHours(0, 0, 0, 0);
+      const aktuell = (w as any[]).findIndex((x) => {
+        if (!x?.start_date) return false;
+        const start = new Date(`${x.start_date}T00:00:00`);
+        const ende = new Date(start);
+        ende.setDate(ende.getDate() + 7);
+        return heute >= start && heute < ende;
+      });
+      setSelectedWeek(aktuell >= 0 ? aktuell : 0);
     } catch(e) { setError("Fehler beim Laden der Pläne"); }
   }
 
@@ -90,9 +113,14 @@ export default function PlanPage() {
     const label = germanMonthYear(genMonth, genYear);
     const action = existing ? "aktualisiert" : "generiert";
     if (existing) {
-      if (!confirm(`Für ${label} existiert bereits ein Plan. Er wird beim Fortfahren aktualisiert. Fortfahren?`)) return;
+      const ok = await askConfirm(
+        `Für ${label} existiert bereits ein Plan.`,
+        "Beim Fortfahren wird er aktualisiert: bereits getauschte Gerichte und Häkchen auf der Einkaufsliste gehen verloren.",
+      );
+      if (!ok) return;
     } else {
-      if (!confirm(`Neuen Plan für ${label} generieren?`)) return;
+      const ok = await askConfirm(`Neuen Plan für ${label} generieren?`);
+      if (!ok) return;
     }
 
     setLoading(true);
@@ -292,6 +320,39 @@ export default function PlanPage() {
               </div>
             );
           })}
+        </div>
+      )}
+      {confirmReq && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-sprossa-ink/40 px-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="confirm-title"
+        >
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+            <h2 id="confirm-title" className="font-display text-xl font-bold text-sprossa-ink">
+              {confirmReq.text}
+            </h2>
+            {confirmReq.hint && (
+              <p className="mt-3 text-sm leading-relaxed text-sprossa-muted-strong">
+                {confirmReq.hint}
+              </p>
+            )}
+            <div className="mt-6 flex gap-3">
+              <button
+                onClick={() => answerConfirm(false)}
+                className="flex-1 rounded-xl border-2 border-sprossa-muted/30 px-4 py-3 font-semibold text-sprossa-ink"
+              >
+                Abbrechen
+              </button>
+              <button
+                onClick={() => answerConfirm(true)}
+                className="flex-1 rounded-xl bg-sprossa-green px-4 py-3 font-bold text-white hover:bg-sprossa-dark"
+              >
+                Fortfahren
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </section>

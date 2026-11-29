@@ -21,6 +21,17 @@ export default function DashboardPage() {
     try {
       const headers = authHeaders();
 
+      // B-08: Ein Konto ohne Haushalt/Profil hat hier nichts zu suchen -
+      // sonst sieht der neue Nutzer drei Nullen und findet den Einstieg nicht.
+      const hhRes = await fetch(`${getApiBase()}/households`, { headers });
+      if (hhRes.ok) {
+        const haushalte = await hhRes.json();
+        if (!Array.isArray(haushalte) || haushalte.length === 0) {
+          router.replace("/onboarding");
+          return;
+        }
+      }
+
       const recipesRes = await fetch(`${getApiBase()}/recipes?planned_only=true`, { headers });
       if (recipesRes.ok) {
         const planned = await recipesRes.json();
