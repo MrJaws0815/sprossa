@@ -745,14 +745,21 @@ def _pick_balanced_recipe(
     available: list[Recipe],
     used_ids: set[UUID],
     category_counter: dict[str, int],
+    ignore_category_limit: bool = False,
 ) -> Optional[Recipe]:
     """Wählt ein Rezept unter Beachtung der Balanceregel (Task 20).
 
     Max 2x Nudeln, max 2x Reis, max 2x Kartoffeln, max 2x Suppe pro Woche.
+
+    ignore_category_limit: Fuer eine gewaehlte Kueche, die sonst gar nicht
+    vorkaeme. Italienisch ist fast immer Pasta - das Nudel-Limit blockte die
+    Kueche komplett, bevor die Rotation ueberhaupt greifen konnte (B-04).
     """
     for r in available:
         if r.id in used_ids:
             continue
+        if ignore_category_limit:
+            return r
         cat = _categorize_recipe_by_title(r.title)
         if cat and category_counter.get(cat, 0) >= MAX_PER_CATEGORY.get(cat, 2):
             continue  # Kategorie-Limit erreicht
@@ -961,6 +968,7 @@ def generate_balanced_weekly_slots(
         # dominierte die Kueche mit den meisten Rezepten (asiatisch, deutsch)
         # und die uebrigen gewaehlten landeten fast nie im Plan: bei
         # {deutsch, italienisch, mexikanisch} kamen 12 / 2 / 3 von 35 heraus.
+        limit_lockern = False
         if cuisines:
             # Statt starrer Rotation: die Kueche mit den wenigsten Einsaetzen
             # zuerst. Eine Rotation wird von erzwungenen Kochtagen durchkreuzt,
@@ -969,6 +977,9 @@ def generate_balanced_weekly_slots(
                 passend = [r for r in pool if wunsch in _recipe_cuisines(r)]
                 if passend:
                     pool = passend
+                    # Einmal pro Woche darf diese Kueche das Kategorie-Limit
+                    # brechen, solange sie noch gar nicht vorkam.
+                    limit_lockern = cuisine_counter.get(wunsch, 0) == 0
                     break
 
         if day in forced_days:
@@ -996,7 +1007,8 @@ def generate_balanced_weekly_slots(
                 )
         else:
             pick = _pick_balanced_recipe(
-                pool, used_ids | forced_recipe_ids, category_counter
+                pool, used_ids | forced_recipe_ids, category_counter,
+                ignore_category_limit=limit_lockern,
             )
         if pick is None:
             # Fallback: alle benutzt → erste Rezept wiederholen (sollte nicht passieren)
