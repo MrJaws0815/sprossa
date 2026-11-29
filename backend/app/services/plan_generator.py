@@ -1090,6 +1090,34 @@ def generate_balanced_weekly_slots(
 
 # ─── Aggregierte Generierung mit DB-Persistenz ──────────────────────────
 
+def _festtags_slots_setzen(weekly, slots, all_recipes) -> None:
+    """L-04: Feiertags- und Weihnachtstage mit Festtagsgerichten belegen.
+
+    Die Slots werden in place veraendert - recipe_id, is_repeat und
+    servings_multiplier. Ohne Festtagsrezept bleibt der Slot, wie er ist;
+    ein fehlendes Gericht soll den Plan nicht kaputtmachen.
+    """
+    from app.core.holidays import feiertage, ist_festtagszeit
+
+    fest = [r for r in all_recipes if "festtag" in (r.tags or [])]
+    if not fest:
+        return
+    feiertage_jahr = feiertage(weekly.start_date.year)
+    benutzt: set = set()
+    for slot in slots:
+        datum = weekly.start_date + timedelta(days=(slot.day_of_week or 1) - 1)
+        if not (datum in feiertage_jahr or ist_festtagszeit(datum)):
+            continue
+        kandidat = next((r for r in fest if r.id not in benutzt), None)
+        if kandidat is None:
+            kandidat = next((r for r in fest if r.id != slot.recipe_id), None)
+        if kandidat is not None:
+            slot.recipe_id = kandidat.id
+            slot.is_repeat = False
+            slot.servings_multiplier = 1.0
+            benutzt.add(kandidat.id)
+
+
 async def _generate_and_persist_master_grocery_list(
     meal_slots: list,
     db: AsyncSession,
@@ -1375,6 +1403,7 @@ async def generate_and_persist_monthly_plan(
     # Alle anderen Frequenzen (1x_woche, 2x_woche, mehrmals_woche): pro Woche eine Liste.
     is_master_list = shopping_frequency in (None, "", "nach_bedarf")
     all_slots_for_master: list = []
+    neue_slots: list = []
 
     for week_idx in range(num_weeks):
         week_start = first_day + timedelta(weeks=week_idx)
@@ -1413,6 +1442,10 @@ async def generate_and_persist_monthly_plan(
                 is_repeat=sd["is_repeat"],
             )
             all_slots_for_master.append(slot)
+            neue_slots.append(slot)
+
+        # L-04: An Feiertagen steht kein Alltagsgericht im Plan.
+        _festtags_slots_setzen(weekly, neue_slots, all_recipes)
 
         if not is_master_list:
             # Einkaufsliste je Woche mit echter ISO-Kalenderwoche erzeugen.
