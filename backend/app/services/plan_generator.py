@@ -1431,6 +1431,10 @@ async def generate_and_persist_monthly_plan(
     is_master_list = shopping_frequency in (None, "", "nach_bedarf")
     all_slots_for_master: list = []
     neue_slots: list = []
+    # L-05: Bevorzugte Rezepte sollen haeufiger vorkommen, aber nicht jede
+    # Woche. Ohne Deckel landete ein einziges "mag ich" fuenfmal im Monat.
+    _pref_zaehler: dict = {}
+    MAX_PREFERRED_PRO_MONAT = 2
 
     for week_idx in range(num_weeks):
         week_start = first_day + timedelta(weeks=week_idx)
@@ -1457,7 +1461,10 @@ async def generate_and_persist_monthly_plan(
             previous_week_ids=previous_week_ids,
             cook_once_enabled=cook_once_enabled,
             cook_once_count=cook_once_count,
-            preferred_ids=config.preferred_recipe_ids,
+            preferred_ids={
+                rid for rid in config.preferred_recipe_ids
+                if _pref_zaehler.get(rid, 0) < MAX_PREFERRED_PRO_MONAT
+            },
         )
 
         for sd in slot_dicts:
@@ -1506,6 +1513,10 @@ async def generate_and_persist_monthly_plan(
                         supermarket=supermarket,
                         segment_label=segment_label,
                     )
+
+        for sd in slot_dicts:
+            if sd["recipe_id"] in config.preferred_recipe_ids:
+                _pref_zaehler[sd["recipe_id"]] = _pref_zaehler.get(sd["recipe_id"], 0) + 1
 
         previous_week_ids = {sd["recipe_id"] for sd in slot_dicts}
 
