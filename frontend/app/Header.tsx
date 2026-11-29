@@ -51,7 +51,7 @@ export default function SprossaHeader() {
                   href="/login"
                   className="font-bold text-sm text-sprossa-ink no-underline hover:text-sprossa-green"
                 >
-                  Anmelden
+                  Beta-Login
                 </Link>
                 <Link
                   href="/#early-access"

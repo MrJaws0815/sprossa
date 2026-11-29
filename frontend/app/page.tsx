@@ -241,7 +241,7 @@ export default function HomePage() {
                       : "text-sprossa-muted-strong"
                 }`}
               >
-                {statusMsg || "Kostenlos zum Launch · Früher Zugang · Kein Spam"}
+                {statusMsg || "In der Beta kostenlos · Danach ein Plan pro Monat frei · Kein Spam"}
               </p>
             </div>
 
@@ -252,7 +252,7 @@ export default function HomePage() {
             >
               <div className="flex items-center justify-between gap-2.5 border-b border-sprossa-ink/12 px-[22px] py-[18px]">
                 <div className="text-[16px] font-extrabold text-sprossa-ink">
-                  Wochenplan · Woche 1 von 4
+                  Beispiel-Wochenplan · Woche 1 von 4
                 </div>
                 <div className="rounded-full bg-sprossa-sage px-2.5 py-1 text-[13px] font-extrabold whitespace-nowrap text-sprossa-dark">
                   2 Kinder · Flexitarisch
@@ -384,9 +384,71 @@ export default function HomePage() {
               Early Access sichern
             </button>
             <p className="mt-3 text-[13px] text-sprossa-muted-strong">
-              Kostenlos zum Launch · Kein Spam · Jederzeit abbestellbar
+              Beta kostenlos · Danach ein Monatsplan dauerhaft frei · Jederzeit abbestellbar
             </p>
           </div>
+
+          {/* ═══ Vertrauen ═══ */}
+          <section
+            className="mt-10 grid gap-4 rounded-[22px] border border-sprossa-ink/12 bg-sprossa-sage/40 p-6 sm:grid-cols-3"
+            aria-label="Warum ihr Sprossa vertrauen könnt"
+          >
+            <div>
+              <p className="mb-1 text-[13px] font-extrabold uppercase tracking-wide text-sprossa-green">
+                Server in Deutschland
+              </p>
+              <p className="text-[14px] leading-[1.6] text-sprossa-muted-strong">
+                Eure Daten bleiben in der EU. Kein Transfer in Drittländer.
+              </p>
+            </div>
+            <div>
+              <p className="mb-1 text-[13px] font-extrabold uppercase tracking-wide text-sprossa-green">
+                Kein Tracking
+              </p>
+              <p className="text-[14px] leading-[1.6] text-sprossa-muted-strong">
+                Keine Werbenetzwerke, keine Cookies von Dritten, keine
+                Profilbildung.
+              </p>
+            </div>
+            <div>
+              <p className="mb-1 text-[13px] font-extrabold uppercase tracking-wide text-sprossa-green">
+                Allergien nur mit Einwilligung
+              </p>
+              <p className="text-[14px] leading-[1.6] text-sprossa-muted-strong">
+                Allergieangaben sind Gesundheitsdaten – wir verarbeiten sie nur,
+                wenn ihr ausdrücklich zustimmt.
+              </p>
+            </div>
+          </section>
+
+          {/* ═══ FAQ ═══ */}
+          <section className="mt-10" aria-labelledby="faq-titel">
+            <h2 id="faq-titel" className="mb-5 font-display text-[28px] font-bold text-sprossa-ink">
+              Häufige Fragen
+            </h2>
+            <div className="space-y-3">
+              {[
+                ["Was kostet Sprossa?", "In der Beta ist alles kostenlos. Danach bleibt ein Monatsplan pro Monat dauerhaft frei; mehr Pläne und Extras gibt es im Abo."],
+                ["Brauche ich eine Kreditkarte?", "Nein. Für die Beta reicht die E-Mail-Adresse."],
+                ["Wie lange dauert das?", "Registrierung und Onboarding zusammen unter fünf Minuten – danach steht der Plan mit Einkaufsliste."],
+                ["Kann ich Allergien angeben?", "Ja, alle 14 EU-Hauptallergene – aber nur mit ausdrücklicher Einwilligung, weil das Gesundheitsdaten sind."],
+                ["Was passiert mit meinen Daten?", "Sie bleiben auf Servern in Deutschland. Kein Tracking, keine Weitergabe an Werbenetzwerke. Löschung jederzeit im Profil möglich."],
+                ["Was, wenn der Plan nicht passt?", "Jedes Gericht lässt sich tauschen – mit Vorschlägen in derselben Zeitklasse und einem Knopf zum Rückgängigmachen."],
+              ].map(([frage, antwort]) => (
+                <details
+                  key={frage}
+                  className="rounded-xl border border-sprossa-ink/12 bg-white p-4"
+                >
+                  <summary className="cursor-pointer font-bold text-sprossa-ink">
+                    {frage}
+                  </summary>
+                  <p className="mt-2 text-[14px] leading-[1.6] text-sprossa-muted-strong">
+                    {antwort}
+                  </p>
+                </details>
+              ))}
+            </div>
+          </section>
 
           {/* ═══ Footer ═══ */}
           <footer className="mt-0 flex flex-col justify-between gap-3 border-t border-sprossa-ink/12 pt-6 pb-9 text-[13px] text-sprossa-muted-strong sm:flex-row sm:flex-wrap">
