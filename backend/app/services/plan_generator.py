@@ -1304,6 +1304,14 @@ async def generate_and_persist_monthly_plan(
     # Geschmackliche Ablehnung darf den Plan nicht blockieren: Rezepte mit
     # Abneigung fliegen nur raus, wenn danach noch genug Auswahl bleibt.
     disliked = _parse_dislikes(config.dietary_profile or {})
+    # F-07: Abneigungen einzelner Mitglieder ("Kind A mag keine Pilze") zaehlen
+    # mit. Sie sind weiche Praeferenzen - _filter_by_dislikes schliesst nur
+    # aus, solange genug Alternativen bleiben.
+    for _m in config.members or []:
+        for _d in (_m.get("dislikes") or []):
+            _wort = str(_d).strip().lower()
+            if _wort:
+                disliked.add(_wort)
     if disliked:
         ing_id_to_name_d, recipe_ing_ids_d, _ = _build_ingredient_index(filtered)
         filtered = _filter_by_dislikes(
