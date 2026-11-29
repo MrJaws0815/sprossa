@@ -9,19 +9,15 @@ export default function RegisterPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [confirm, setConfirm] = useState("");
-  const [name, setName] = useState("");
   const [msg, setMsg] = useState("");
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
-  const [showConfirm, setShowConfirm] = useState(false);
   const [accepted, setAccepted] = useState(false);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setMsg("");
 
-    if (confirm !== password) { setMsg("❌ Passwörter stimmen nicht überein"); return; }
     if (password.length < 10) { setMsg("❌ Mindestens 10 Zeichen"); return; }
     if (!accepted) { setMsg("❌ Bitte AGB und Datenschutz akzeptieren"); return; }
 
@@ -30,7 +26,7 @@ export default function RegisterPage() {
       const r = await fetch(`${API}/auth/register`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password, display_name: name, accepted_terms: accepted }),
+        body: JSON.stringify({ email, password, accepted_terms: accepted }),
       });
       if (!r.ok) {
         const d = await r.json().catch(() => ({}));
@@ -58,40 +54,22 @@ export default function RegisterPage() {
 
       <form onSubmit={handleSubmit} className="space-y-4 w-full">
         <div>
-          <label className="block mb-1 text-sm font-semibold text-sprossa-ink">Anzeigename</label>
-          <input type="text" value={name} onChange={e => setName(e.target.value)}
-            className="w-full rounded-xl border-2 border-sprossa-muted/20 bg-white px-4 py-3 text-sprossa-ink text-base"
-            placeholder="z.B. Familie Mustermann" required />
-        </div>
-        <div>
-          <label className="block mb-1 text-sm font-semibold text-sprossa-ink">E-Mail</label>
-          <input type="email" value={email} onChange={e => setEmail(e.target.value)}
+          <label htmlFor="email" className="block mb-1 text-sm font-semibold text-sprossa-ink">E-Mail</label>
+          <input id="email" name="email" type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)}
             className="w-full rounded-xl border-2 border-sprossa-muted/20 bg-white px-4 py-3 text-sprossa-ink text-base"
             placeholder="ich@familie.de" required />
         </div>
         <div>
           <label className="block mb-1 text-sm font-semibold text-sprossa-ink">Passwort</label>
           <div className="relative">
-            <input type={showPassword ? "text" : "password"} value={password} onChange={e => setPassword(e.target.value)}
+            <input id="password" name="password" type={showPassword ? "text" : "password"}
+              autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)}
               className="w-full rounded-xl border-2 border-sprossa-muted/20 bg-white px-4 py-3 pr-12 text-sprossa-ink text-base"
-              placeholder="Mindestens 8 Zeichen" required minLength={8} />
+              placeholder="Mindestens 10 Zeichen" required minLength={10} />
             <button type="button" onClick={() => setShowPassword(!showPassword)}
               className="absolute inset-y-0 right-0 flex items-center px-3 text-lg cursor-pointer"
               aria-label={showPassword ? "Passwort verbergen" : "Passwort anzeigen"}>
               {showPassword ? "🙈" : "👁"}
-            </button>
-          </div>
-        </div>
-        <div>
-          <label className="block mb-1 text-sm font-semibold text-sprossa-ink">Passwort wiederholen</label>
-          <div className="relative">
-            <input type={showConfirm ? "text" : "password"} value={confirm} onChange={e => setConfirm(e.target.value)}
-              className="w-full rounded-xl border-2 border-sprossa-muted/20 bg-white px-4 py-3 pr-12 text-sprossa-ink text-base"
-              placeholder="******" required />
-            <button type="button" onClick={() => setShowConfirm(!showConfirm)}
-              className="absolute inset-y-0 right-0 flex items-center px-3 text-lg cursor-pointer"
-              aria-label={showConfirm ? "Passwort verbergen" : "Passwort anzeigen"}>
-              {showConfirm ? "🙈" : "👁"}
             </button>
           </div>
         </div>

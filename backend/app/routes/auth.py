@@ -37,7 +37,8 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 class RegisterRequest(BaseModel):
     email: EmailStr
     password: str = Field(min_length=8, description="Mindestens 10 Zeichen, keine verbreiteten Passwörter")
-    display_name: str = Field(min_length=1, max_length=100)
+    # F-09: Optional - die Registrierung fragt nur E-Mail und Passwort.
+    display_name: Optional[str] = Field(default=None, max_length=100)
 
     @model_validator(mode="after")
     def _passwort_regeln(self):
@@ -93,7 +94,8 @@ async def register(body: RegisterRequest, response: Response, db: AsyncSession =
     user = await repo.create_user(
         email=body.email,
         password_hash=hash_password(body.password),
-        display_name=body.display_name,
+        # Fallback: E-Mail-Prefix, damit kein leerer Name entsteht
+        display_name=(body.display_name or body.email.split("@")[0]).strip()[:100],
         terms_accepted_at=datetime.now(UTC),
     )
     token = create_access_token(subject=str(user.id))
