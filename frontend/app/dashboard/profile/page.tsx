@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import SprossMark from "../../SprossMark";
 import { authHeaders, getApiBase } from "../../lib/auth";
+import { ShoppingCart } from "lucide-react";
 
 type DietType = "fleisch" | "fisch" | "vegetarisch" | "vegan";
 type Allergy = "gluten" | "laktose" | "nüsse" | "ei" | "soja";
@@ -411,7 +412,7 @@ export default function ProfilePage() {
 
       {/* ═══ Sektion 3: Einkaufsdaten & Portionen ═══ */}
       <div className="mb-8 rounded-xl border border-sprossa-ink/10 bg-white p-6">
-        <h2 className="mb-4 font-display text-xl font-semibold text-sprossa-ink">🛒 Einkaufsdaten & Portionen</h2>
+        <h2 className="mb-4 font-display text-xl font-semibold text-sprossa-ink"><ShoppingCart className="inline size-4 align-[-2px]" aria-hidden="true" /> Einkaufsdaten & Portionen</h2>
 
         {/* Supermarkt */}
         <div className="mb-4">

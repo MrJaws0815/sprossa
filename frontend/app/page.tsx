@@ -140,11 +140,11 @@ export default function HomePage() {
                 </span>
               </h1>
 
-              <p className="mb-3 max-w-[34em] text-[18px] text-sprossa-muted-strong">
+              <p className="mb-3 max-w-[34em] text-[20px] text-sprossa-muted-strong">
                 Wochenende. Kühlschrank leer. „Was kochen wir?“ – dieselbe Frage in
                 Millionen Küchen.
               </p>
-              <p className="mb-7 max-w-[32em] text-[19px] font-semibold leading-[1.5] text-sprossa-ink">
+              <p className="mb-7 max-w-[32em] text-[20px] font-semibold leading-[1.5] text-sprossa-ink">
                 Sprossa pflanzt euren ganzen Monat: Rezepte für jeden Tag, die
                 mitwachsen – passend zu eurem Kühlschrank, euren Kindern, eurem
                 Budget.
@@ -160,7 +160,7 @@ export default function HomePage() {
                 <div className="flex flex-1 flex-col gap-1.5">
                   <label
                     htmlFor="early-email"
-                    className="text-[12.5px] font-extrabold tracking-[.02em] text-sprossa-dark"
+                    className="text-[13px] font-extrabold tracking-[.02em] text-sprossa-dark"
                   >
                     E-Mail für Early Access
                   </label>
@@ -199,7 +199,7 @@ export default function HomePage() {
 
               {/* DSGVO: Einwilligung, NICHT vorbelegt */}
               <label
-                className={`mt-3 flex max-w-[480px] items-start gap-3 text-[12.5px] leading-normal ${
+                className={`mt-3 flex max-w-[480px] items-start gap-3 text-[13px] leading-normal ${
                   consentError ? "text-sprossa-error" : "text-sprossa-muted-strong"
                 }`}
               >
@@ -251,10 +251,10 @@ export default function HomePage() {
               aria-label="Beispiel: Wochenplan, Woche 1 von 4"
             >
               <div className="flex items-center justify-between gap-2.5 border-b border-sprossa-ink/12 px-[22px] py-[18px]">
-                <div className="text-[15px] font-extrabold text-sprossa-ink">
+                <div className="text-[16px] font-extrabold text-sprossa-ink">
                   Wochenplan · Woche 1 von 4
                 </div>
-                <div className="rounded-full bg-sprossa-sage px-2.5 py-1 text-[11px] font-extrabold whitespace-nowrap text-sprossa-dark">
+                <div className="rounded-full bg-sprossa-sage px-2.5 py-1 text-[13px] font-extrabold whitespace-nowrap text-sprossa-dark">
                   2 Kinder · Flexitarisch
                 </div>
               </div>
@@ -267,10 +267,10 @@ export default function HomePage() {
                   <span className="w-[34px] shrink-0 text-xs font-extrabold uppercase tracking-[.08em] text-sprossa-dark">
                     {tag}
                   </span>
-                  <span className="flex-1 text-[15px] font-bold text-sprossa-ink">
+                  <span className="flex-1 text-[16px] font-bold text-sprossa-ink">
                     {dish}
                   </span>
-                  <span className="text-[11.5px] font-extrabold whitespace-nowrap text-sprossa-terracotta-ink">
+                  <span className="text-[13px] font-extrabold whitespace-nowrap text-sprossa-terracotta-ink">
                     {chip}
                   </span>
                 </div>
@@ -309,7 +309,7 @@ export default function HomePage() {
                 <h3 className="mb-1.5 font-display text-xl font-semibold text-sprossa-ink">
                   {title}
                 </h3>
-                <p className="text-[15px] text-sprossa-muted-strong">{desc}</p>
+                <p className="text-[16px] text-sprossa-muted-strong">{desc}</p>
               </div>
             ))}
           </section>
@@ -346,13 +346,13 @@ export default function HomePage() {
               },
             ].map(({ num, title, desc }, i, arr) => (
               <div key={num} className="relative pt-1.5">
-                <div className="mb-1.5 font-display text-[40px] leading-none text-sprossa-green/45">
+                <div className="mb-1.5 font-display text-[48px] leading-none text-sprossa-green/45">
                   {num}
                 </div>
-                <h3 className="mb-1.5 text-[17px] font-extrabold text-sprossa-ink">
+                <h3 className="mb-1.5 text-[20px] font-extrabold text-sprossa-ink">
                   {title}
                 </h3>
-                <p className="text-[14.5px] text-sprossa-muted-strong">{desc}</p>
+                <p className="text-[14px] text-sprossa-muted-strong">{desc}</p>
                 {i < arr.length - 1 && (
                   <div
                     aria-hidden="true"
@@ -379,11 +379,11 @@ export default function HomePage() {
             <button
               type="button"
               onClick={focusEmail}
-              className="rounded-[14px] bg-sprossa-green px-8 py-4 text-[17px] font-extrabold text-white transition hover:bg-sprossa-dark active:translate-y-px"
+              className="rounded-[14px] bg-sprossa-green px-8 py-4 text-[20px] font-extrabold text-white transition hover:bg-sprossa-dark active:translate-y-px"
             >
               Early Access sichern
             </button>
-            <p className="mt-3 text-[12.5px] text-sprossa-muted-strong">
+            <p className="mt-3 text-[13px] text-sprossa-muted-strong">
               Kostenlos zum Launch · Kein Spam · Jederzeit abbestellbar
             </p>
           </div>
@@ -392,16 +392,16 @@ export default function HomePage() {
           <footer className="mt-0 flex flex-col justify-between gap-3 border-t border-sprossa-ink/12 pt-6 pb-9 text-[13px] text-sprossa-muted-strong sm:flex-row sm:flex-wrap">
             <span>Sprossa · einmal geplant, ein Monat versorgt</span>
             <nav className="flex flex-wrap gap-[18px]" aria-label="Rechtliches">
-              <a href="/impressum" className="font-bold text-sprossa-dark no-underline hover:underline">
+              <a href="/impressum" className="inline-flex min-h-11 items-center font-bold text-sprossa-dark no-underline hover:underline">
                 Impressum
               </a>
-              <a href="/datenschutz" className="font-bold text-sprossa-dark no-underline hover:underline">
+              <a href="/datenschutz" className="inline-flex min-h-11 items-center font-bold text-sprossa-dark no-underline hover:underline">
                 Datenschutz
               </a>
-              <a href="/agb" className="font-bold text-sprossa-dark no-underline hover:underline">
+              <a href="/agb" className="inline-flex min-h-11 items-center font-bold text-sprossa-dark no-underline hover:underline">
                 AGB
               </a>
-              <a href="/bildnachweis" className="font-bold text-sprossa-dark no-underline hover:underline">
+              <a href="/bildnachweis" className="inline-flex min-h-11 items-center font-bold text-sprossa-dark no-underline hover:underline">
                 Bildnachweis
               </a>
             </nav>

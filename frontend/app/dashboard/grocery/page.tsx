@@ -6,6 +6,7 @@ import SprossMark from "../../SprossMark";
 import { authHeaders, getApiBase } from "../../lib/auth";
 import { isoWeek } from "../../lib/dates";
 import { formatQuantity } from "../../lib/format";
+import { Link2, Printer, ShoppingCart } from "lucide-react";
 
 const frequencyLabels: Record<string, string> = {
   "1x_woche": "1×/Woche",
@@ -271,9 +272,9 @@ export default function GroceryPage() {
           )}
         </div>
         <div className="flex flex-wrap gap-2 no-print">
-          <button onClick={handlePrint} className="rounded-xl border border-sprossa-green px-4 py-2 font-bold text-sprossa-green hover:bg-sprossa-sage">🖨️ Drucken</button>
+          <button onClick={handlePrint} className="rounded-xl border border-sprossa-green px-4 py-2 font-bold text-sprossa-green hover:bg-sprossa-sage"><Printer className="inline size-4 align-[-2px]" aria-hidden="true" /> Drucken</button>
           <a href={selectedList ? `${getApiBase()}/grocery-lists/${selectedList.id}/export?format=csv` : "#"} className="rounded-xl border border-sprossa-green px-4 py-2 font-bold text-sprossa-green hover:bg-sprossa-sage">⬇️ Als CSV herunterladen</a>
-          <button onClick={handleShare} className="rounded-xl border border-sprossa-green px-4 py-2 font-bold text-sprossa-green hover:bg-sprossa-sage">🔗 Teilen</button>
+          <button onClick={handleShare} className="rounded-xl border border-sprossa-green px-4 py-2 font-bold text-sprossa-green hover:bg-sprossa-sage"><Link2 className="inline size-4 align-[-2px]" aria-hidden="true" /> Teilen</button>
           <button onClick={generateGrocery} className="rounded-xl bg-sprossa-green px-4 py-2 font-bold text-white hover:bg-sprossa-dark">+ Neue Liste</button>
         </div>
       </div>
@@ -395,7 +396,7 @@ export default function GroceryPage() {
       ) : (
         <div className="rounded-xl border border-sprossa-ink/10 bg-white p-8 text-center">
           <p className="mb-4 text-sprossa-muted">Keine Einkaufsliste vorhanden.</p>
-          <button onClick={generateGrocery} className="rounded-xl bg-sprossa-green px-6 py-2 font-bold text-white">🛒 Erste Liste generieren</button>
+          <button onClick={generateGrocery} className="rounded-xl bg-sprossa-green px-6 py-2 font-bold text-white"><ShoppingCart className="inline size-4 align-[-2px]" aria-hidden="true" /> Erste Liste generieren</button>
         </div>
       )}
 

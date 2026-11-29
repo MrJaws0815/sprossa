@@ -41,7 +41,7 @@ export default function SprossaHeader() {
             {inApp ? (
               <Link
                 href="/dashboard"
-                className="font-bold text-sm text-sprossa-green no-underline"
+                className="inline-flex min-h-11 items-center font-bold text-sm text-sprossa-green no-underline"
               >
                 Zum Dashboard
               </Link>
@@ -55,7 +55,7 @@ export default function SprossaHeader() {
                 </Link>
                 <Link
                   href="/#early-access"
-                  className="font-bold text-sm text-sprossa-green no-underline"
+                  className="inline-flex min-h-11 items-center font-bold text-sm text-sprossa-green no-underline"
                 >
                   Early Access
                 </Link>

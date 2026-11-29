@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import SprossMark from "../SprossMark";
 import { authHeaders, getApiBase } from "../lib/auth";
+import { CalendarDays } from "lucide-react";
 
 export default function DashboardPage() {
   const router = useRouter();
@@ -258,7 +259,7 @@ export default function DashboardPage() {
       )}
 
       <div className="mb-8 rounded-xl border border-sprossa-ink/10 bg-white p-6">
-        <h2 className="mb-4 font-display text-xl font-semibold text-sprossa-ink">📅 Wochenvorschau</h2>
+        <h2 className="mb-4 font-display text-xl font-semibold text-sprossa-ink"><CalendarDays className="inline size-4 align-[-2px]" aria-hidden="true" /> Wochenvorschau</h2>
         <div className="grid gap-3">
           {["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"].map((day) => {
             const meal = weeklyMeals.find((m) => m.day === day);

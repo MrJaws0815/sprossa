@@ -4,6 +4,7 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { authHeaders, getApiBase } from "../../../lib/auth";
 import { formatQuantity } from "../../../lib/format";
+import { CalendarDays, UtensilsCrossed } from "lucide-react";
 
 const TRIVIAL_TIPS = [
   "mit kindern zusammen kochen.",
@@ -119,7 +120,7 @@ export default function RecipeDetailPage() {
 
         {/* Meta-Infos */}
         <div className="flex flex-wrap gap-4 text-sm">
-          <span className="rounded-xl bg-sprossa-sage px-4 py-2 font-semibold text-sprossa-ink">🍽 {formatNumber(recipe.servings)} Portionen</span>
+          <span className="rounded-xl bg-sprossa-sage px-4 py-2 font-semibold text-sprossa-ink"><UtensilsCrossed className="inline size-4 align-[-2px]" aria-hidden="true" /> {formatNumber(recipe.servings)} Portionen</span>
           <span className="rounded-xl bg-sprossa-sage px-4 py-2 font-semibold text-sprossa-ink">⏱ {totalMin} Min.</span>
           <span className="rounded-xl bg-sprossa-sage px-4 py-2 font-semibold text-sprossa-ink">📊 {recipe.difficulty === "easy" ? "Einfach" : recipe.difficulty === "medium" ? "Mittel" : "Fortgeschritten"}</span>
           {recipe.prep_time_minutes > 0 && <span className="rounded-xl bg-sprossa-sage px-4 py-2 font-semibold text-sprossa-ink">🔪 {recipe.prep_time_minutes} Min. Vorbereitung</span>}
@@ -219,7 +220,7 @@ export default function RecipeDetailPage() {
       {/* Bottom-Navigation */}
       <div className="mt-8 flex justify-between border-t border-sprossa-ink/10 pt-6">
         <Link href="/dashboard/recipes" className="text-sm font-semibold text-sprossa-green hover:underline">← Alle Rezepte</Link>
-        <Link href="/dashboard/plan" className="rounded-xl bg-sprossa-green px-5 py-2 text-sm font-bold text-white hover:bg-sprossa-dark transition-colors">📅 Zum Wochenplan</Link>
+        <Link href="/dashboard/plan" className="rounded-xl bg-sprossa-green px-5 py-2 text-sm font-bold text-white hover:bg-sprossa-dark transition-colors"><CalendarDays className="inline size-4 align-[-2px]" aria-hidden="true" /> Zum Wochenplan</Link>
       </div>
     </section>
   );

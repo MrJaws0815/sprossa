@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { authHeaders, getApiBase } from "../../lib/auth";
+import { BookOpen, UtensilsCrossed } from "lucide-react";
 
 const difficultyLabels: Record<string, string> = {
   easy: "Einfach",
@@ -134,7 +135,7 @@ export default function RecipesPage() {
   return (
     <section className="py-8">
       <div className="mb-4"><Link href="/dashboard" className="text-sprossa-green text-sm hover:underline">← Dashboard</Link></div>
-      <h1 className="mb-4 font-display text-3xl font-bold text-sprossa-ink">📖 Rezepte ({recipes.length})</h1>
+      <h1 className="mb-4 font-display text-3xl font-bold text-sprossa-ink"><BookOpen className="inline size-4 align-[-2px]" aria-hidden="true" /> Rezepte ({recipes.length})</h1>
 
       {/* Suche + Filter */}
       <div className="mb-6 space-y-3">
@@ -219,7 +220,7 @@ export default function RecipesPage() {
               {r.cook_once_eat_twice && <span className="rounded bg-sprossa-sage px-2 py-0.5 text-xs text-sprossa-dark">⟲ Cook Once</span>}
             </div>
             <div className="mb-2 flex gap-2 text-xs text-sprossa-muted flex-wrap">
-              <span>🍽 {r.servings} Port.</span>
+              <span><UtensilsCrossed className="inline size-4 align-[-2px]" aria-hidden="true" /> {r.servings} Port.</span>
               <span>⏱ {(r.prep_time_minutes||0)+(r.cook_time_minutes||0)} Min</span>
               <span>📊 {difficultyLabels[r.difficulty] || "Fortgeschritten"}</span>
               {plannedIds.has(r.id) && <span className="text-sprossa-green">✅ im Plan</span>}
