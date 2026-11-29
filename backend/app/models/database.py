@@ -146,6 +146,8 @@ class Recipe(Base):
         UUID(as_uuid=True), ForeignKey("recipes.id"), nullable=True
     )
     tags: Mapped[Optional[list[str]]] = mapped_column(ARRAY(String), nullable=True, default=list)
+    # F-06: 14 EU-Hauptallergene, auf Zutatenebene erkannt (core/allergens.py)
+    allergens: Mapped[Optional[list[str]]] = mapped_column(ARRAY(String), nullable=True, default=list)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
 
     household: Mapped["Household"] = relationship("Household", back_populates="recipes")

@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.dependencies import get_current_user_id
+from app.services.enrich import allergene_anzeigen, tags_anzeigen
 from app.schemas.api import (
     RecipeCreate, RecipeOut, IngredientCreate, IngredientOut,
     MonthlyPlanCreate, MonthlyPlanOut,
@@ -141,6 +142,24 @@ async def create_recipe(
     )
 
 
+@router.get("/meta/vocabulary")
+async def vocabulary():
+    """F-05/F-06: Kontrolliertes Vokabular fuer Filter und Anzeige."""
+    from app.core.allergens import ALLERGENE
+    from app.core.tags import VOKABULAR
+
+    return {
+        "tags": [
+            {"slug": slug, "label": label, "gruppe": gruppe}
+            for slug, (label, gruppe) in sorted(VOKABULAR.items())
+        ],
+        "allergens": [
+            {"slug": slug, "label": label}
+            for slug, (label, _) in sorted(ALLERGENE.items())
+        ],
+    }
+
+
 @router.get("/recipes", response_model=list[RecipeOut])
 async def list_recipes(
     planned_only: bool = False,
@@ -178,6 +197,9 @@ async def list_recipes(
             kid_friendly_tip=r.kid_friendly_tip,
             cook_once_eat_twice=r.cook_once_eat_twice,
             tags=r.tags or [],
+            tag_labels=tags_anzeigen(list(r.tags or [])),
+            allergens=list(r.allergens or []),
+            allergen_labels=allergene_anzeigen(list(r.allergens or [])),
             created_at=r.created_at,
         )
         for r in recipes

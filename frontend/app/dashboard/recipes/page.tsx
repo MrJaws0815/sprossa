@@ -19,6 +19,8 @@ function normalizeList(payload: any): any[] {
 export default function RecipesPage() {
   const [recipes, setRecipes] = useState<any[]>([]);
   const [tagOptions, setTagOptions] = useState<string[]>([]);
+  // F-05: Slug -> Anzeigename (Filterwert bleibt der Slug)
+  const [tagLabels, setTagLabels] = useState<Map<string, string>>(new Map());
   const [plannedIds, setPlannedIds] = useState<Set<string>>(new Set());
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
@@ -42,9 +44,18 @@ export default function RecipesPage() {
       try {
         const r = await fetch(`${getApiBase()}/recipes`, { headers: authHeaders() });
         const all = r.ok ? normalizeList(await r.json()) : [];
-        const tags = new Set<string>();
-        for (const rec of all) for (const t of rec.tags || []) if (t) tags.add(t);
-        setTagOptions([...tags].sort((a, b) => a.localeCompare(b, "de")));
+        // F-05: Label und Slug getrennt halten - gefiltert wird ueber den
+        // Slug (stabil), angezeigt wird der Klartext.
+        const labelMap = new Map<string, string>();
+        for (const rec of all) {
+          (rec.tags || []).forEach((t: string, i: number) => {
+            if (t) labelMap.set(t, (rec.tag_labels || [])[i] || t);
+          });
+        }
+        setTagLabels(labelMap);
+        setTagOptions([...labelMap.keys()].sort((a, b) =>
+          (labelMap.get(a) || a).localeCompare(labelMap.get(b) || b, "de"),
+        ));
       } catch (e) {
         setError("Fehler beim Laden der Rezepte");
       }
@@ -159,7 +170,9 @@ export default function RecipesPage() {
             <select value={tag} onChange={(e) => setTag(e.target.value)}
               className="rounded-xl border border-sprossa-muted/20 bg-white px-3 py-2 text-sm font-normal text-sprossa-ink">
               <option value="">Alle</option>
-              {tagOptions.map((t) => <option key={t} value={t}>{t}</option>)}
+              {tagOptions.map((t) => (
+                <option key={t} value={t}>{tagLabels.get(t) || t}</option>
+              ))}
             </select>
           </label>
 
@@ -212,7 +225,7 @@ export default function RecipesPage() {
               {plannedIds.has(r.id) && <span className="text-sprossa-green">✅ im Plan</span>}
             </div>
             <p className="mb-2 text-sm text-sprossa-muted line-clamp-2">{r.description || ""}</p>
-            <div className="flex flex-wrap gap-1">{(r.tags || []).map((t: string) => (
+            <div className="flex flex-wrap gap-1">{(r.tag_labels || r.tags || []).map((t: string) => (
               <span key={t} className="rounded bg-sprossa-sage px-2 py-0.5 text-xs text-sprossa-dark">{t}</span>
             ))}</div>
             </div>

@@ -26,13 +26,17 @@ class TestWeeksInMonth:
         """Januar 2025 hat Tage in 5 Kalenderwochen."""
         assert weeks_in_month(1, 2025) == 5
 
-    def test_februar_2025_hat_4_wochen(self):
-        """Februar 2025 (28 Tage) hat 4 Wochen."""
-        assert weeks_in_month(2, 2025) == 4
+    def test_februar_2025_hat_5_wochen(self):
+        """Februar 2025: der 1.2. ist ein Samstag, die Woche beginnt am 27.1.
 
-    def test_maerz_2025_hat_5_wochen(self):
-        """März 2025 hat 5 Wochen."""
-        assert weeks_in_month(3, 2025) == 5
+        F-03: Gezaehlt werden ISO-Wochen (Montag-Start), die den Monat
+        beruehren - nicht Monatstage geteilt durch sieben.
+        """
+        assert weeks_in_month(2, 2025) == 5
+
+    def test_maerz_2025_hat_6_wochen(self):
+        """Maerz 2025: 1.3. ist Samstag und der 31.3. ein Montag -> 6 Wochen."""
+        assert weeks_in_month(3, 2025) == 6
 
     def test_februar_2024_hat_5_wochen(self):
         """Februar 2024 (Schaltjahr, 29 Tage) kann 5 Wochen haben."""
@@ -79,11 +83,17 @@ class TestWeeklyPlanSkeleton:
 class TestMonthlyPlanGenerator:
     """Regel 1, 3: Monatsplan-Generierung"""
 
-    def test_generiert_4_oder_5_wochen(self, basic_config):
-        """Monatsplan hat 4 oder 5 Wochen je nach Monat."""
+    def test_generiert_vier_bis_sechs_wochen(self, basic_config):
+        """F-03: ISO-Wochen koennen 4 bis 6 Stueck sein (Montag-Start)."""
         plan = generate_monthly_plan(basic_config)
         weeks = plan["weeks"]
-        assert len(weeks) in (4, 5)
+        assert len(weeks) in (4, 5, 6)
+        # Jede Woche beginnt an einem Montag.
+        for w in weeks:
+            assert w["start_date"].weekday() == 0, f"Woche {w['week_number']} beginnt nicht montags"
+        # Die Wochen sind lueckenlos aufeinanderfolgend.
+        for vorher, nachher in zip(weeks, weeks[1:]):
+            assert (nachher["start_date"] - vorher["start_date"]).days == 7
 
     def test_jede_woche_hat_start_datum(self, basic_config):
         """Jede Woche hat ein start_date."""

@@ -126,10 +126,22 @@ export default function RecipeDetailPage() {
           {recipe.cook_time_minutes > 0 && <span className="rounded-xl bg-sprossa-sage px-4 py-2 font-semibold text-sprossa-ink">🍳 {recipe.cook_time_minutes} Min. Kochzeit</span>}
         </div>
 
+        {/* F-06: Allergene getrennt und in Klartext (EU-14) */}
+        {(recipe.allergen_labels || []).length > 0 && (
+          <div className="mt-4 rounded-xl border border-sprossa-ink/10 bg-sprossa-sage/40 p-3">
+            <p className="text-xs font-semibold uppercase tracking-wide text-sprossa-muted">
+              Enthält
+            </p>
+            <p className="mt-1 text-sm text-sprossa-ink">
+              {(recipe.allergen_labels as string[]).join(", ")}
+            </p>
+          </div>
+        )}
+
         {/* Tags */}
         {(recipe.tags || []).length > 0 && (
           <div className="flex flex-wrap gap-2 mt-3">
-            {(recipe.tags as string[]).map((t: string) => (
+            {((recipe.tag_labels as string[]) || (recipe.tags as string[]) || []).map((t: string) => (
               <span key={t} className="rounded-full bg-sprossa-cream px-3 py-1 text-xs font-medium text-sprossa-muted">{t}</span>
             ))}
           </div>

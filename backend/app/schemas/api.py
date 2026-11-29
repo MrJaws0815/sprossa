@@ -152,6 +152,17 @@ class RecipeIngredientOut(BaseModel):
     substitution_note: Optional[str] = None
 
 
+class TagOut(BaseModel):
+    slug: str
+    label: str
+    gruppe: str
+
+
+class AllergenOut(BaseModel):
+    slug: str
+    label: str
+
+
 class RecipeOut(BaseModel):
     id: UUID
     title: str
@@ -165,6 +176,10 @@ class RecipeOut(BaseModel):
     kid_friendly_tip: Optional[str] = None
     cook_once_eat_twice: bool
     tags: Optional[list[str]] = []
+    # F-05/F-06: Anzeigenamen statt Roh-Slugs, Allergene getrennt
+    tag_labels: Optional[list[str]] = None
+    allergens: Optional[list[str]] = []
+    allergen_labels: Optional[list[str]] = None
     ingredients: list[RecipeIngredientOut] = []
     created_at: datetime
 

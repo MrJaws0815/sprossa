@@ -157,13 +157,24 @@ class GeneratorConfig:
 
 
 def weeks_in_month(month: int, year: int) -> int:
-    """Gibt die Anzahl der Planungswochen für einen Monat zurück (4 oder 5).
+    """Anzahl der ISO-Wochen (Montag-basiert), die den Monat berühren.
 
-    Domain-Regel: 28 Tage → 4 Wochen, 29+ Tage → 5 Wochen.
+    F-03: Vorher wurde einfach durch 7 geteilt. Der Plan begann damit am
+    1. des Monats - ein Dienstag wurde als "Montag" ausgegeben, und Tage am
+    Monatsende fielen ganz heraus. Jetzt beginnt jede Woche an einem Montag;
+    Tage aus dem Vor- oder Folgemonat gehoeren zur jeweiligen Woche und
+    werden im UI als solche markiert.
     """
     import calendar
-    days = calendar.monthrange(year, month)[1]
-    return 4 if days <= 28 else 5
+    first = date(year, month, 1)
+    last = date(year, month, calendar.monthrange(year, month)[1])
+    start = first - timedelta(days=first.weekday())
+    count = 0
+    cursor = start
+    while cursor <= last:
+        count += 1
+        cursor += timedelta(weeks=1)
+    return count
 
 
 # ─── Task 85 – Einkaufs-Segmentierung nach Einkaufstagen ───────────────────
@@ -1245,7 +1256,9 @@ async def generate_and_persist_monthly_plan(
 
     # ── Schritt 4: Monatsplan anlegen ──
     num_weeks = weeks_in_month(config.month, config.year)
-    first_day = date(config.year, config.month, 1)
+    # F-03: Woche 1 beginnt am Montag, nicht am Monatsersten.
+    _erster = date(config.year, config.month, 1)
+    first_day = _erster - timedelta(days=_erster.weekday())
 
     # Stabile Reihenfolge auch fuer die CookOnce-Auswahl (Reproduzierbarkeit).
     filtered = sorted(filtered, key=lambda r: str(r.id))
@@ -1460,7 +1473,9 @@ def generate_monthly_plan(config: GeneratorConfig) -> dict:
     """
     import calendar
     num_weeks = weeks_in_month(config.month, config.year)
-    first_day = date(config.year, config.month, 1)
+    # F-03: Woche 1 beginnt am Montag, nicht am Monatsersten.
+    _erster = date(config.year, config.month, 1)
+    first_day = _erster - timedelta(days=_erster.weekday())
 
     weeks = []
     for week_idx in range(num_weeks):

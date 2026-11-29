@@ -364,7 +364,7 @@ export default function PlanPage() {
           {weeks.map((w,i) => (
             <button key={i} onClick={()=>setSelectedWeek(i)}
               className={`rounded-lg px-4 py-2 text-sm ${selectedWeek===i?"bg-sprossa-green text-white":"border border-sprossa-muted/30 text-sprossa-ink"}`}>
-              KW {w.cw || w.week_number}
+              Woche {w.week_number}
             </button>
           ))}
         </div>
@@ -385,7 +385,28 @@ export default function PlanPage() {
             const scaled = scaledServingsLabel(s);
             return (
               <div key={s.id} className="flex justify-between items-center border-b border-sprossa-ink/10 py-2">
-                <span className="font-medium text-sprossa-ink">{dayNames[s.day_of_week-1]||s.day_of_week}</span>
+                <span className="font-medium text-sprossa-ink">
+                  {dayNames[s.day_of_week - 1] || s.day_of_week}
+                  {(() => {
+                    // F-03: Das echte Datum statt nur des Wochentags - sonst
+                    // steht "Montag" ueber einem Dienstag, wenn der Monat
+                    // nicht an einem Montag beginnt.
+                    const ws = weeks[selectedWeek]?.start_date;
+                    if (!ws) return null;
+                    const d = new Date(`${ws}T00:00:00`);
+                    if (Number.isNaN(d.getTime())) return null;
+                    d.setDate(d.getDate() + (s.day_of_week - 1));
+                    const planMonat = plans.find((p: any) => p.id === activePlanId)?.month;
+                    const fremderMonat = planMonat != null && d.getMonth() + 1 !== planMonat;
+                    return (
+                      <span className="ml-1.5 text-xs font-normal text-sprossa-muted">
+                        {String(d.getDate()).padStart(2, "0")}.
+                        {String(d.getMonth() + 1).padStart(2, "0")}.
+                        {fremderMonat ? " (anderer Monat)" : ""}
+                      </span>
+                    );
+                  })()}
+                </span>
                 <div className="flex flex-wrap items-center justify-end gap-2">
                   <a href={"/dashboard/recipes/"+s.recipe_id+"?multiplier="+(s.servings_multiplier ?? 1)} className="text-sm font-medium text-sprossa-green hover:underline hover:text-sprossa-dark transition-colors">
                     {s.is_repeat ? "🔄 " : "🍽 "}{s.recipe_title || "Rezept wird geladen…"}
