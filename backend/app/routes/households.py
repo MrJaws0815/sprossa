@@ -58,6 +58,23 @@ async def update_household(
     if body.name is not None:
         updates["name"] = body.name
     if body.dietary_profile is not None:
+        # B-13: Allergien sind Gesundheitsdaten (Art. 9 DSGVO). Ohne
+        # Einwilligung duerfen sie nicht gespeichert werden - das Profil bot
+        # die Auswahl bisher ohne jeden Einwilligungstext an, und das Backend
+        # nahm sie an.
+        neue_allergien = body.dietary_profile.get("allergies") or []
+        einwilligung_vorhanden = (
+            household.health_data_consent_at is not None
+            or body.health_data_consent is True
+        )
+        if neue_allergien and not einwilligung_vorhanden:
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    "Allergien sind Gesundheitsdaten. Bitte bestätige zuerst die "
+                    "Einwilligung zur Verarbeitung (Art. 9 DSGVO)."
+                ),
+            )
         updates["dietary_profile"] = body.dietary_profile
     # Art. 9 DSGVO: Einwilligung setzen (Zeitstempel nur beim ersten Mal) bzw. widerrufen.
     if body.health_data_consent is True and household.health_data_consent_at is None:

@@ -24,6 +24,10 @@ from app.schemas.api import UserOut
 
 logger = logging.getLogger("sprossa.auth")
 from app.services.email import send_password_reset_email
+from app.core.password_policy import pruefe_passwort as validate_password
+from fastapi.responses import StreamingResponse
+from sqlalchemy import select
+import json
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -185,6 +189,145 @@ async def delete_account(
     response.delete_cookie("sprossa_token")
     logger.info("Konto geloescht (Art. 17): %s Haushalte", len(haushalte))
     return None
+
+
+class ChangePasswordIn(BaseModel):
+    current_password: str = Field(min_length=1)
+    new_password: str = Field(min_length=10)
+
+
+@router.post("/change-password")
+async def change_password(
+    body: ChangePasswordIn,
+    user_id: UUID = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """B-14: Passwort aendern (Art. 15-20: Nutzer muss sein Konto verwalten koennen)."""
+    from app.models.database import User
+
+    user = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
+    if user is None:
+        raise HTTPException(status_code=404, detail="Konto nicht gefunden")
+    if not verify_password(body.current_password, user.password_hash):
+        raise HTTPException(status_code=400, detail="Das aktuelle Passwort stimmt nicht.")
+    if len(body.new_password) < 10:
+        raise HTTPException(status_code=422, detail="Das neue Passwort braucht mindestens 10 Zeichen.")
+    validate_password(body.new_password)
+    user.password_hash = hash_password(body.new_password)
+    await db.commit()
+    logger.info("Passwort geaendert")
+    return {"status": "ok"}
+
+
+@router.get("/export")
+async def export_account(
+    user_id: UUID = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """B-14: Datenexport nach Art. 20 DSGVO - alles, was wir ueber das Konto haben."""
+    from app.models.database import (
+        GroceryItem, GroceryList, Household, MealSlot, Member,
+        MonthlyPlan, User, WeeklyPlan,
+    )
+
+    user = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
+    if user is None:
+        raise HTTPException(status_code=404, detail="Konto nicht gefunden")
+
+    haushalte = (await db.execute(
+        select(Household).where(Household.user_id == user_id)
+    )).scalars().all()
+    hid_liste = [h.id for h in haushalte]
+
+    out: dict = {
+        "exportiert_am": datetime.now(UTC).isoformat(),
+        "konto": {
+            "email": user.email,
+            "display_name": getattr(user, "display_name", None),
+            "erstellt_am": user.created_at.isoformat() if getattr(user, "created_at", None) else None,
+            "is_active": user.is_active,
+        },
+        "haushalte": [],
+    }
+
+    if hid_liste:
+        mitglieder = (await db.execute(
+            select(Member).where(Member.household_id.in_(hid_liste))
+        )).scalars().all()
+        plaene = (await db.execute(
+            select(MonthlyPlan).where(MonthlyPlan.household_id.in_(hid_liste))
+        )).scalars().all()
+        plan_ids = [p.id for p in plaene]
+        wochen = (await db.execute(
+            select(WeeklyPlan).where(WeeklyPlan.monthly_plan_id.in_(plan_ids))
+        )).scalars().all() if plan_ids else []
+        wochen_ids = [w.id for w in wochen]
+        slots = (await db.execute(
+            select(MealSlot).where(MealSlot.weekly_plan_id.in_(wochen_ids))
+        )).scalars().all() if wochen_ids else []
+        listen = (await db.execute(
+            select(GroceryList).where(GroceryList.household_id.in_(hid_liste))
+        )).scalars().all()
+        listen_ids = [g.id for g in listen]
+        items = (await db.execute(
+            select(GroceryItem).where(GroceryItem.grocery_list_id.in_(listen_ids))
+        )).scalars().all() if listen_ids else []
+
+        for h in haushalte:
+            out["haushalte"].append({
+                "name": h.name,
+                "erstellt_am": h.created_at.isoformat() if getattr(h, "created_at", None) else None,
+                "health_data_consent_at": (
+                    h.health_data_consent_at.isoformat() if h.health_data_consent_at else None
+                ),
+                "dietary_profile": h.dietary_profile,
+                "mitglieder": [
+                    {"name": m.name, "age": m.age, "allergies": getattr(m, "allergies", None)}
+                    for m in mitglieder if m.household_id == h.id
+                ],
+                "plaene": [
+                    {
+                        "monat": p.month, "jahr": p.year,
+                        "generiert_am": p.generated_at.isoformat() if getattr(p, "generated_at", None) else None,
+                        "portionen": getattr(p, "total_portions", None),
+                        "wochen": [
+                            {
+                                "woche": w.week_number,
+                                "start": w.start_date.isoformat() if w.start_date else None,
+                                "gerichte": [
+                                    {
+                                        "tag": s.day_of_week,
+                                        "mahlzeit": s.meal_type,
+                                        "rezept_id": str(s.recipe_id),
+                                        "reste": bool(s.is_repeat),
+                                    }
+                                    for s in slots if s.weekly_plan_id == w.id
+                                ],
+                            }
+                            for w in wochen if w.monthly_plan_id == p.id
+                        ],
+                    }
+                    for p in plaene if p.household_id == h.id
+                ],
+                "einkaufslisten": [
+                    {
+                        "woche": g.week_number,
+                        "artikel": [
+                            {"zutat_id": str(i.ingredient_id), "menge": i.quantity_total, "einheit": i.unit}
+                            for i in items if i.grocery_list_id == g.id
+                        ],
+                    }
+                    for g in listen if g.household_id == h.id
+                ],
+            })
+
+    return StreamingResponse(
+        iter([json.dumps(out, ensure_ascii=False, indent=2)]),
+        media_type="application/json",
+        headers={
+            "Content-Disposition": 'attachment; filename="sprossa-datenexport.json"'
+        },
+    )
 
 
 @router.post("/login")

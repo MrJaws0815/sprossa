@@ -13,6 +13,25 @@ const isLandingBuild = process.env.LANDING_BUILD === "1";
 const nextConfig: NextConfig = {
   output: "standalone",
   ...(isLandingBuild ? { distDir: ".next-build" } : {}),
+  // B-15: Security-Header. Eine CSP setzen wir bewusst noch nicht - Next.js
+  // braucht inline-Styles/Scripts, eine zu strenge Policy bricht die App
+  // stillschweigend. Die uebrigen Header sind risikofrei.
+  async headers() {
+    const securityHeaders = [
+      { key: "X-Content-Type-Options", value: "nosniff" },
+      { key: "X-Frame-Options", value: "DENY" },
+      { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+      {
+        key: "Permissions-Policy",
+        value: "camera=(), microphone=(), geolocation=(), payment=()",
+      },
+      {
+        key: "Strict-Transport-Security",
+        value: "max-age=31536000; includeSubDomains",
+      },
+    ];
+    return [{ source: "/:path*", headers: securityHeaders }];
+  },
   rewrites: async () => {
     const upstream = process.env.BACKEND_UPSTREAM_URL;
     if (upstream) {

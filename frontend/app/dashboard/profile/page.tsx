@@ -61,6 +61,14 @@ export default function ProfilePage() {
   let dietaryProfile: any = {};
   const [dietTypes, setDietTypes] = useState<string[]>([]);
   const [allergies, setAllergies] = useState<string[]>([]);
+  // B-13: Allergien sind Gesundheitsdaten - ohne Einwilligung nicht speicherbar.
+  const [healthConsent, setHealthConsent] = useState(false);
+  const [healthConsentAt, setHealthConsentAt] = useState<string | null>(null);
+  // B-14: Konto-Verwaltung (Art. 15-20)
+  const [pwCurrent, setPwCurrent] = useState("");
+  const [pwNew, setPwNew] = useState("");
+  const [pwMsg, setPwMsg] = useState("");
+  const [deleteStep, setDeleteStep] = useState(0); // 0 = zu, 1 = Rueckfrage
   const [cuisines, setCuisines] = useState<string[]>([]);
   const [dislikedIngredients, setDislikedIngredients] = useState("");
   const [supermarket, setSupermarket] = useState<string | null>(null);
@@ -100,6 +108,8 @@ export default function ProfilePage() {
         dietaryProfile = dp;
         setDietTypes(dp.diet_types || []);
         setAllergies(dp.allergies || []);
+        setHealthConsentAt(hh.health_data_consent_at ?? null);
+        setHealthConsent(Boolean(hh.health_data_consent_at));
         setCuisines(dp.preferred_cuisines || []);
         setDislikedIngredients(dp.disliked_ingredients || "");
         setSupermarket(dp.preferred_supermarket || null);
@@ -127,12 +137,61 @@ export default function ProfilePage() {
     setLoading(false);
   }
 
+  async function changePassword() {
+    setPwMsg("");
+    if (pwNew.length < 10) {
+      setPwMsg("❌ Das neue Passwort braucht mindestens 10 Zeichen.");
+      return;
+    }
+    try {
+      const res = await fetch(`${getApiBase()}/auth/change-password`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...authHeaders() },
+        body: JSON.stringify({ current_password: pwCurrent, new_password: pwNew }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setPwMsg("❌ " + ((d as any).detail || "Passwort konnte nicht geändert werden."));
+        return;
+      }
+      setPwMsg("✅ Passwort geändert.");
+      setPwCurrent(""); setPwNew("");
+    } catch {
+      setPwMsg("❌ Verbindung fehlgeschlagen.");
+    }
+  }
+
+  function exportData() {
+    // Cookie-basierte Session: der Browser schickt den httpOnly-Cookie mit.
+    window.location.href = `${getApiBase()}/auth/export`;
+  }
+
+  async function deleteAccount() {
+    try {
+      const res = await fetch(`${getApiBase()}/auth/me`, { method: "DELETE", headers: authHeaders() });
+      if (res.ok || res.status === 401) {
+        window.location.href = "/";
+        return;
+      }
+      setError("Konto konnte nicht gelöscht werden.");
+    } catch {
+      setError("Verbindung fehlgeschlagen.");
+    }
+    setDeleteStep(0);
+  }
+
   async function saveHousehold() {
     if (!householdId) return;
     setSaveMsg("");
     setError("");
     if (shoppingFrequency !== "nach_bedarf" && shoppingDays.length === 0) {
       setError("Bitte mindestens einen Einkaufstag auswählen.");
+      return;
+    }
+    if (allergies.length > 0 && !healthConsent) {
+      setError(
+        "Allergien sind Gesundheitsdaten. Bitte bestätige die Einwilligung (Art. 9 DSGVO), bevor du sie speicherst.",
+      );
       return;
     }
     setSaving(true);
@@ -152,7 +211,11 @@ export default function ProfilePage() {
       const res = await fetch(`${getApiBase()}/households/${householdId}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json", ...authHeaders() },
-        body: JSON.stringify({ name: householdName, dietary_profile: dp }),
+        body: JSON.stringify({
+          name: householdName,
+          dietary_profile: dp,
+          health_data_consent: healthConsent,
+        }),
       });
       if (res.ok) {
         setSaveMsg("✅ Gespeichert!");
@@ -283,6 +346,30 @@ export default function ProfilePage() {
               <button key={a} onClick={() => toggleArray(allergies, a, setAllergies)}
                 className={(`rounded-xl border-2 px-3 py-2 text-sm font-bold transition-all ${allergies.includes(a) ? "border-sprossa-terracotta bg-sprossa-terracotta/10 text-sprossa-terracotta" : "border-sprossa-muted/20 bg-white text-sprossa-muted"}`)}>{ALLERGY_LABELS[a]}</button>
             ))}
+          </div>
+
+          {/* B-13: Einwilligung nach Art. 9 DSGVO - Allergien sind
+              Gesundheitsdaten. Ohne Haken wird nicht gespeichert. */}
+          <div className="mt-3 rounded-xl border border-sprossa-ink/10 bg-sprossa-sage/50 p-4">
+            <label className="flex items-start gap-3 text-sm text-sprossa-ink">
+              <input
+                type="checkbox"
+                checked={healthConsent}
+                onChange={(e) => setHealthConsent(e.target.checked)}
+                className="mt-0.5 size-4 shrink-0"
+              />
+              <span>
+                Ich willige ein, dass Allergien und Unverträglichkeiten als
+                Gesundheitsdaten gespeichert und zur Rezeptauswahl verwendet werden.
+                Diese Einwilligung kann ich jederzeit widerrufen; dann werden die
+                Angaben gelöscht (Art. 9 DSGVO).
+              </span>
+            </label>
+            <p className="mt-2 text-xs text-sprossa-muted">
+              {healthConsentAt
+                ? `Einwilligung erteilt am ${new Date(healthConsentAt).toLocaleDateString("de-DE")}.`
+                : "Noch keine Einwilligung erteilt."}
+            </p>
           </div>
         </div>
 
@@ -440,10 +527,106 @@ export default function ProfilePage() {
         </div>
       )}
 
+      {/* B-14: Konto & Daten (Art. 15-20 DSGVO). AGB und Datenschutz sagen
+          diese Funktionen im Profil zu - vorher gab es sie nicht.
+          Der Hinweis "Session laeuft ueber httpOnly-Cookie" war eine
+          Entwickler-Notiz und ist hier fehl am Platz (D-07). */}
       <div className="rounded-xl border border-sprossa-ink/10 bg-white p-6">
-        <h2 className="mb-2 font-display text-xl font-semibold text-sprossa-ink">🔐 Authentifizierung</h2>
-        <p className="text-sm text-sprossa-muted">Session läuft über httpOnly-Cookie</p>
+        <h2 className="mb-1 font-display text-xl font-semibold text-sprossa-ink">
+          👤 Konto &amp; Daten
+        </h2>
+        <p className="mb-5 text-sm text-sprossa-muted">
+          Passwort ändern, Daten herunterladen oder das Konto löschen.
+        </p>
+
+        <h3 className="mb-2 font-semibold text-sprossa-ink">Passwort ändern</h3>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <input
+            type="password"
+            autoComplete="current-password"
+            value={pwCurrent}
+            onChange={(e) => setPwCurrent(e.target.value)}
+            placeholder="Aktuelles Passwort"
+            className="w-full rounded-xl border border-sprossa-muted/20 px-4 py-2 text-sprossa-ink"
+          />
+          <input
+            type="password"
+            autoComplete="new-password"
+            value={pwNew}
+            onChange={(e) => setPwNew(e.target.value)}
+            placeholder="Neues Passwort (min. 10 Zeichen)"
+            className="w-full rounded-xl border border-sprossa-muted/20 px-4 py-2 text-sprossa-ink"
+          />
+        </div>
+        <button
+          onClick={changePassword}
+          className="mt-3 rounded-xl border-2 border-sprossa-green px-5 py-2.5 font-bold text-sprossa-green hover:bg-sprossa-green hover:text-white"
+        >
+          Passwort ändern
+        </button>
+        {pwMsg && <p className="mt-2 text-sm font-medium text-sprossa-ink">{pwMsg}</p>}
+
+        <div className="mt-6 border-t border-sprossa-ink/10 pt-5">
+          <h3 className="mb-1 font-semibold text-sprossa-ink">Meine Daten</h3>
+          <p className="mb-3 text-sm text-sprossa-muted">
+            Alle gespeicherten Angaben (Konto, Haushalt, Profile, Pläne, Einkaufslisten)
+            als JSON-Datei — zum Mitnehmen und Aufbewahren.
+          </p>
+          <button
+            onClick={exportData}
+            className="rounded-xl border-2 border-sprossa-ink/20 px-5 py-2.5 font-semibold text-sprossa-ink hover:border-sprossa-green hover:text-sprossa-green"
+          >
+            ⬇️ Datenexport (JSON)
+          </button>
+        </div>
+
+        <div className="mt-6 rounded-xl border border-sprossa-error/30 bg-sprossa-error/5 p-4">
+          <h3 className="mb-1 font-semibold text-sprossa-error">Konto löschen</h3>
+          <p className="mb-3 text-sm text-sprossa-muted-strong">
+            Löscht Konto, Haushalt, Profile, Pläne und Einkaufslisten endgültig.
+            Der Rezeptkatalog bleibt erhalten. Das lässt sich nicht rückgängig machen —
+            lade vorher den Datenexport herunter, wenn du deine Daten behalten willst.
+          </p>
+          <button
+            onClick={() => setDeleteStep(1)}
+            className="rounded-xl bg-sprossa-error px-5 py-2.5 font-bold text-white hover:opacity-90"
+          >
+            Konto löschen
+          </button>
+        </div>
       </div>
+
+      {deleteStep === 1 && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-sprossa-ink/40 px-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+            <h2 className="font-display text-xl font-bold text-sprossa-ink">
+              Konto wirklich löschen?
+            </h2>
+            <p className="mt-3 text-sm leading-relaxed text-sprossa-muted-strong">
+              Alle Daten werden sofort und endgültig gelöscht. Diese Aktion kann
+              nicht rückgängig gemacht werden.
+            </p>
+            <div className="mt-6 flex gap-3">
+              <button
+                onClick={() => setDeleteStep(0)}
+                className="flex-1 rounded-xl border-2 border-sprossa-muted/30 px-4 py-3 font-semibold text-sprossa-ink"
+              >
+                Abbrechen
+              </button>
+              <button
+                onClick={deleteAccount}
+                className="flex-1 rounded-xl bg-sprossa-error px-4 py-3 font-bold text-white"
+              >
+                Endgültig löschen
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

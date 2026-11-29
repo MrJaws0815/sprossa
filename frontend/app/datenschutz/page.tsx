@@ -283,7 +283,6 @@ export default function DatenschutzPage() {
       <ul className="list-disc pl-5 space-y-1 mt-2">
         <li><strong>Hetzner Online GmbH</strong> – Hosting von Anwendung und Datenbank (Deutschland)</li>
         <li><strong>STRATO GmbH</strong> – E-Mail-Versand</li>
-        <li><strong>Google Ireland Limited</strong> – Auslieferung der Schriftarten (siehe Abschnitt 10)</li>
       </ul>
       <p className="mt-2">
         Eine Weitergabe zu Werbezwecken, ein Verkauf von Daten oder eine
@@ -300,11 +299,11 @@ export default function DatenschutzPage() {
 
       <h2 className="text-xl font-bold mt-6 mb-3">13. Übermittlung in Drittländer</h2>
       <p>
-        Die Verarbeitung findet grundsätzlich in der EU statt. Eine Übermittlung
-        in die USA ist nur im Zusammenhang mit der Auslieferung der Google
-        Fonts möglich (Abschnitt 10) und dort auf das EU-US Data Privacy
-        Framework gestützt. Im Übrigen findet keine Übermittlung in Drittländer
-        statt.
+        Die Verarbeitung findet ausschließlich in der EU statt (Hosting in
+        Deutschland, E-Mail-Versand über einen deutschen Anbieter). Eine
+        Übermittlung personenbezogener Daten in Drittländer findet nicht statt.
+        Die Schriftarten werden von unseren eigenen Servern ausgeliefert
+        (Abschnitt 10), es besteht dabei keine Verbindung zu Google.
       </p>
 
       <h2 className="text-xl font-bold mt-6 mb-3">14. Speicherdauer</h2>
