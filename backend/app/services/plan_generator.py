@@ -958,6 +958,13 @@ def generate_balanced_weekly_slots(
 
         multiplier = _portion_multiplier(pick, total_portions)
 
+        # Cook-Once-Eat-Twice: Am Kochtag wird die DOPPELTE Menge gekocht -
+        # die Haelfte ist fuer den Reste-Tag am Folgetag. Ohne das kauft die
+        # Einkaufsliste nur eine Portion und die Reste existieren nie.
+        ist_cook_once = cook_once_enabled and pick.id in cook_once_ids
+        if ist_cook_once:
+            multiplier = multiplier * 2
+
         slot = {
             "day_of_week": day,
             "meal_type": "dinner",
@@ -992,6 +999,11 @@ def generate_balanced_weekly_slots(
                 "servings_multiplier": mult,
                 "is_repeat": True,
             }
+            # G4: Den vergebenen Reste-Tag als belegt markieren. Sonst waehlt
+            # der naechste Kochtag denselben Ausweichtag und ueberschreibt den
+            # vorherigen Reste-Eintrag - drei Kochtage hintereinander ergaben
+            # so nur einen Reste-Tag pro Woche.
+            belegt.add(repeat_day)
 
     return [by_day[d] for d in sorted(by_day)]
 

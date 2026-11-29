@@ -465,7 +465,11 @@ async def test_haushalt_1_person_skaliert_portionen(db, catalog):
 
     assert slots
     multipliers = {round(s.servings_multiplier, 3) for s in slots if s.servings_multiplier}
-    assert multipliers == {0.25}
+    # Cook-Once-Kochtage haben den DOPPELTEN Multiplier (Reste fuer den
+    # Folgetag), alle anderen den einfachen. Frueher waren alle gleich -
+    # damit existierten die Reste rechnerisch nie.
+    assert multipliers <= {0.25, 0.5}
+    assert 0.25 in multipliers
 
 
 @pytest.mark.asyncio
@@ -490,7 +494,10 @@ async def test_haushalt_8_personen_skaliert_portionen(db, catalog):
 
     assert slots
     multipliers = {round(s.servings_multiplier, 2) for s in slots if s.servings_multiplier}
-    assert multipliers == {round(total / 4, 2)}
+    basis = round(total / 4, 2)
+    # Einfach fuer normale Tage, doppelt fuer Cook-Once-Kochtage.
+    assert multipliers <= {basis, round(basis * 2, 2)}
+    assert basis in multipliers
 
 
 # ─────────────────────────────────────────────────────────────────────────

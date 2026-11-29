@@ -209,7 +209,9 @@ def test_repeat_slot_hat_gleichen_multiplier():
     assert repeat_slots, "CookOnce-Rezept muss einen Repeat-Slot erzeugen"
     for slot in repeat_slots:
         assert slot["recipe_id"] == cook.id
-        assert slot["servings_multiplier"] == pytest.approx(0.5)
+        # total_portions 1.0 bei Rezeptbasis 2 ergibt 0.5; der Kochtag hat die
+        # doppelte Menge gekocht (1.0), und der Reste-Tag erbt sie.
+        assert slot["servings_multiplier"] == pytest.approx(1.0)
 
 
 # ── Bug 6: Profil / Ernaehrung / Allergien ─────────────────────────────────
