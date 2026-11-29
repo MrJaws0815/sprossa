@@ -26,9 +26,21 @@ export default function DatenschutzPage() {
       </address>
       <p className="mt-2">
         Anfragen zu dieser Erklärung und zu Ihren Rechten richten Sie bitte an
-        diese E-Mail-Adresse. Sollte die Bestellung eines
-        Datenschutzbeauftragten gesetzlich erforderlich sein, benennen wir
-        diese Person und ergänzen ihre Kontaktdaten an dieser Stelle.
+        diese E-Mail-Adresse.
+      </p>
+      <p className="mt-2">
+        <strong>Datenschutzbeauftragter:</strong> Wir sind ein Einzelunternehmen
+        und beschäftigen weniger als 20 Personen, die ständig mit automatisierten
+        Datenverarbeitung befasst sind (§ 38 Abs. 1 BDSG). Auch die Fallgruppen
+        des Art. 37 Abs. 1 DSGVO liegen derzeit nicht vor: Wir betreiben keine
+        regelmäßige und systematische Überwachung von Personen (kein Tracking,
+        keine Analyse-Dienste), und die Verarbeitung der Gesundheitsdaten
+        (Allergien) erreicht im Beta-Betrieb keinen Umfang, der für die
+        Kerntätigkeit im Sinne des Art. 37 Abs. 1 lit. c DSGVO erforderlich wäre.
+        Eine Benennungspflicht besteht daher derzeit nicht. Wir prüfen diese
+        Einschätzung jährlich und bei einer wesentlichen Ausweitung des Betriebs
+        erneut; wird die Benennung erforderlich, benennen wir eine Person und
+        ergänzen ihre Kontaktdaten an dieser Stelle.
       </p>
 
       <h2 className="text-xl font-bold mt-6 mb-3">2. Überblick</h2>
