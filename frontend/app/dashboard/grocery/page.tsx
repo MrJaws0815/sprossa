@@ -90,6 +90,8 @@ export default function GroceryPage() {
   // U5: Grundvorrat (Salz, Pfeffer, Oel …) – eigene, eingeklappte Sektion.
   const [pantryItems, setPantryItems] = useState<any[]>([]);
   const [checked, setChecked] = useState<Record<string, boolean>>({});
+  // L-03: Zutaten, die laut Vorrat noch da sind
+  const [vorrat, setVorrat] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [frequency, setFrequency] = useState<string | null>(null);
@@ -99,6 +101,16 @@ export default function GroceryPage() {
 
   useEffect(() => {
     loadGrocery();
+  }, []);
+
+  // L-03: Vorrat laden, um Zutaten zu markieren, die schon im Schrank stehen
+  useEffect(() => {
+    fetch(`${getApiBase()}/pantry`, { headers: authHeaders() })
+      .then((r) => (r.ok ? r.json() : []))
+      .then((d) =>
+        setVorrat(new Set(((d as any[]) || []).map((i) => String(i.name).toLowerCase()))),
+      )
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -380,13 +392,14 @@ export default function GroceryPage() {
                             onChange={toggle}
                             className="h-5 w-5 shrink-0 rounded border-sprossa-muted/30 text-sprossa-green"
                           />
-                          <span
-                            className={`text-sm text-sprossa-ink ${
-                              erledigt ? "line-through" : ""
-                            }`}
-                          >
+                          <span className={`text-sm text-sprossa-ink ${erledigt ? "line-through" : ""}`}>
                             {item.ingredient_name || "Zutat"} (
                             {formatQuantity(item.quantity_total, item.unit)})
+                            {vorrat.has(String(item.ingredient_name || "").toLowerCase()) && (
+                              <span className="ml-2 rounded-md bg-sprossa-sage px-2 py-0.5 text-[13px] font-semibold text-sprossa-dark">
+                                im Vorrat
+                              </span>
+                            )}
                           </span>
                         </label>
                       </li>

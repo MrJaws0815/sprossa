@@ -291,6 +291,22 @@ class WaitlistEntryModel(Base):
 
 # ─── Pageview (Traffic-Tracking Landingpage) ────────────────────────────
 
+class PantryItem(Base):
+    """L-03: Vorratsabgleich ("Was ist noch da?").
+
+    Bewusst am Zutaten-Namen gehaengt und nicht am Bestand der Einkaufsliste:
+    Was im Schrank steht, ist selten die exakte Menge aus einem Rezept.
+    """
+    __tablename__ = "pantry_item"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    household_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("households.id"), nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    quantity: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    unit: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
+
+
 class RecipeRating(Base):
     """L-05: Bewertung eines Rezepts durch einen Haushalt.
 

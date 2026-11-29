@@ -5,11 +5,11 @@ from typing import Optional
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import delete as sa_delete, select
+from sqlalchemy import delete as sa_delete, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.database import RecipeRating
+from app.models.database import PantryItem, RecipeRating
 
 from app.core.database import get_db
 from app.core.dependencies import get_current_user_id
@@ -197,6 +197,89 @@ async def get_rating(
         )
     ).scalar_one_or_none()
     return {"rating": row or 0}
+
+
+@router.get("/pantry")
+async def list_pantry(
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """L-03: Vorrat des Haushalts."""
+    households = await get_user_households(db, user_id)
+    if not households:
+        return []
+    rows = (
+        await db.execute(
+            select(PantryItem)
+            .where(PantryItem.household_id == households[0].id)
+            .order_by(PantryItem.name)
+        )
+    ).scalars().all()
+    return [
+        {"id": str(r.id), "name": r.name, "quantity": r.quantity, "unit": r.unit}
+        for r in rows
+    ]
+
+
+@router.post("/pantry", status_code=201)
+async def add_pantry(
+    body: dict,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """L-03: Zutat in den Vorrat aufnehmen (oder Menge aktualisieren)."""
+    name = str(body.get("name") or "").strip()
+    if not name:
+        raise HTTPException(status_code=422, detail="Bitte eine Zutat angeben.")
+    households = await get_user_households(db, user_id)
+    if not households:
+        raise HTTPException(status_code=404, detail="Kein Haushalt gefunden.")
+    hid = households[0].id
+
+    menge = body.get("quantity")
+    try:
+        menge = float(menge) if menge not in (None, "") else None
+    except (TypeError, ValueError):
+        menge = None
+    einheit = (str(body.get("unit")).strip() or None) if body.get("unit") else None
+
+    vorhanden = (
+        await db.execute(
+            select(PantryItem).where(
+                PantryItem.household_id == hid,
+                func.lower(PantryItem.name) == name.lower(),
+            )
+        )
+    ).scalar_one_or_none()
+    if vorhanden:
+        vorhanden.quantity = menge if menge is not None else vorhanden.quantity
+        vorhanden.unit = einheit or vorhanden.unit
+        item = vorhanden
+    else:
+        item = PantryItem(household_id=hid, name=name, quantity=menge, unit=einheit)
+        db.add(item)
+    await db.commit()
+    await db.refresh(item)
+    return {"id": str(item.id), "name": item.name, "quantity": item.quantity, "unit": item.unit}
+
+
+@router.delete("/pantry/{item_id}", status_code=204)
+async def delete_pantry(
+    item_id: UUID,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    households = await get_user_households(db, user_id)
+    if not households:
+        raise HTTPException(status_code=404, detail="Kein Haushalt gefunden.")
+    await db.execute(
+        sa_delete(PantryItem).where(
+            PantryItem.id == item_id,
+            PantryItem.household_id == households[0].id,
+        )
+    )
+    await db.commit()
+    return None
 
 
 @router.get("/meta/vocabulary")
