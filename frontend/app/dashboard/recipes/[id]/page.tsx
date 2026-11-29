@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import CookMode from "./CookMode";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { authHeaders, getApiBase } from "../../../lib/auth";
@@ -64,6 +65,8 @@ export default function RecipeDetailPage() {
   const [recipe, setRecipe] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [checked, setChecked] = useState<Set<string>>(new Set());
+  // D-08: Kochmodus
+  const [cookOpen, setCookOpen] = useState(false);
 
   // Bug 76: Portions-Multiplier aus dem Plan-Link (?multiplier=0.925).
   // Direktaufruf aus der Rezeptliste hat keinen Parameter -> 1.0 (Basiswerte).
@@ -125,6 +128,16 @@ export default function RecipeDetailPage() {
           <span className="rounded-xl bg-sprossa-sage px-4 py-2 font-semibold text-sprossa-ink">📊 {recipe.difficulty === "easy" ? "Einfach" : recipe.difficulty === "medium" ? "Mittel" : "Fortgeschritten"}</span>
           {recipe.prep_time_minutes > 0 && <span className="rounded-xl bg-sprossa-sage px-4 py-2 font-semibold text-sprossa-ink">🔪 {recipe.prep_time_minutes} Min. Vorbereitung</span>}
           {recipe.cook_time_minutes > 0 && <span className="rounded-xl bg-sprossa-sage px-4 py-2 font-semibold text-sprossa-ink">🍳 {recipe.cook_time_minutes} Min. Kochzeit</span>}
+          {/* D-08: Kochmodus - ein Schritt pro Bildschirm, Timer, Bildschirm bleibt an */}
+          {parseInstructions(recipe.instructions).length > 1 && (
+            <button
+              onClick={() => setCookOpen(true)}
+              className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-sprossa-green px-4 py-2 font-semibold text-white"
+            >
+              <UtensilsCrossed className="size-4" aria-hidden="true" />
+              Kochmodus
+            </button>
+          )}
         </div>
 
         {/* F-06: Allergene getrennt und in Klartext (EU-14) */}
@@ -216,6 +229,14 @@ export default function RecipeDetailPage() {
           </div>
         </div>
       </div>
+
+      {cookOpen && (
+        <CookMode
+          titel={recipe.title}
+          schritte={parseInstructions(recipe.instructions)}
+          onClose={() => setCookOpen(false)}
+        />
+      )}
 
       {/* Bottom-Navigation */}
       <div className="mt-8 flex justify-between border-t border-sprossa-ink/10 pt-6">
