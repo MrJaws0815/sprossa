@@ -284,6 +284,31 @@ def _recipe_minutes(recipe: object) -> int:
     return int(prep) + int(cook)
 
 
+CUISINE_TAGS: set[str] = {
+    "deutsch", "italienisch", "asiatisch", "orientalisch", "mexikanisch",
+}
+
+
+def _preferred_cuisines(dietary_profile: dict) -> list[str]:
+    """B-04: Gewaehlte Kuechen in stabiler Reihenfolge."""
+    raw = (dietary_profile or {}).get("preferred_cuisines") or []
+    if isinstance(raw, str):
+        raw = [raw]
+    out: list[str] = []
+    for c in raw:
+        if isinstance(c, str):
+            norm = c.strip().lower()
+            if norm in CUISINE_TAGS and norm not in out:
+                out.append(norm)
+    return out
+
+
+def _recipe_cuisines(recipe: object) -> set[str]:
+    return {
+        t.strip().lower() for t in (getattr(recipe, "tags", None) or [])
+    } & CUISINE_TAGS
+
+
 def _weekday_time_limit(dietary_profile: dict) -> int | None:
     """Max. Minuten fuer Werktagsgerichte aus dem Profil (None = kein Limit)."""
     budget = (dietary_profile or {}).get("time_budget")
@@ -879,6 +904,7 @@ def generate_balanced_weekly_slots(
     cook_once_enabled: bool = True,
     cook_once_count: Optional[int] = None,
     weekday_max_minutes: Optional[int] = None,
+    cuisines: Optional[list[str]] = None,
 ) -> list[dict]:
     """Task 20/83: Erzeugt 7 Dinner-MealSlots mit Balanceregel + CookOnce.
 
@@ -891,6 +917,8 @@ def generate_balanced_weekly_slots(
     """
     used_ids: set[UUID] = set()
     category_counter: dict[str, int] = {}
+    # B-04: Wie oft jede gewaehlte Kueche in dieser Woche schon dran war.
+    cuisine_counter: dict[str, int] = {c: 0 for c in (cuisines or [])}
     slots: list[dict] = []
     cook_once_days: list[tuple[int, UUID, float]] = []
 
@@ -929,6 +957,20 @@ def generate_balanced_weekly_slots(
             if in_budget:
                 pool = in_budget
 
+        # B-04: Die gewaehlten Kuechen rotieren ueber die Woche. Ohne das
+        # dominierte die Kueche mit den meisten Rezepten (asiatisch, deutsch)
+        # und die uebrigen gewaehlten landeten fast nie im Plan: bei
+        # {deutsch, italienisch, mexikanisch} kamen 12 / 2 / 3 von 35 heraus.
+        if cuisines:
+            # Statt starrer Rotation: die Kueche mit den wenigsten Einsaetzen
+            # zuerst. Eine Rotation wird von erzwungenen Kochtagen durchkreuzt,
+            # danach kam Italienisch in zwei von fuenf Wochen gar nicht vor.
+            for wunsch in sorted(cuisines, key=lambda c: cuisine_counter.get(c, 0)):
+                passend = [r for r in pool if wunsch in _recipe_cuisines(r)]
+                if passend:
+                    pool = passend
+                    break
+
         if day in forced_days:
             rid = forced_days[day]
             pick = next((r for r in available_recipes if r.id == rid), None)
@@ -963,6 +1005,9 @@ def generate_balanced_weekly_slots(
                 break
 
         used_ids.add(pick.id)
+        for kueche in _recipe_cuisines(pick):
+            if kueche in cuisine_counter:
+                cuisine_counter[kueche] += 1
         # Category-Zähler aktualisieren
         cat = _categorize_recipe_by_title(pick.title)
         if cat:
@@ -1327,6 +1372,7 @@ async def generate_and_persist_monthly_plan(
             recipe_map=recipe_map,
             total_portions=config.total_portions,
             weekday_max_minutes=_weekday_time_limit(config.dietary_profile),
+            cuisines=_preferred_cuisines(config.dietary_profile),
             previous_week_ids=previous_week_ids,
             cook_once_enabled=cook_once_enabled,
             cook_once_count=cook_once_count,
