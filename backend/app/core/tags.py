@@ -160,6 +160,8 @@ ALIASE: dict[str, str] = {
     "nachtisch": "dessert",
     "burritos": "burrito",
     "jucatan": "yucatan",
+    "veggie": "vegetarisch",
+    "hühnchen": "huhn",
 }
 
 

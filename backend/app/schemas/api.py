@@ -74,6 +74,8 @@ class MemberCreate(BaseModel):
     age: Optional[int] = Field(default=None, ge=0, le=120)
     weight_kg: Optional[float] = None
     allergies: Optional[list[str]] = []
+    # F-07: Abneigungen sind weiche Praeferenzen (kein Ausschluss)
+    dislikes: Optional[list[str]] = []
     dietary_goals: Optional[dict] = {}
     notes: Optional[str] = None
     is_active: bool = True
@@ -86,6 +88,7 @@ class MemberOut(BaseModel):
     age: Optional[int] = None
     weight_kg: Optional[float] = None
     allergies: Optional[list[str]] = []
+    dislikes: Optional[list[str]] = []
     dietary_goals: Optional[dict] = {}
     notes: Optional[str] = None
     is_active: bool

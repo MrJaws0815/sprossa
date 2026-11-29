@@ -19,12 +19,22 @@ const DIET_LABELS: Record<string, string> = {
   vegetarisch: "🥦 Vegetarisch",
   vegan: "🌱 Vegan",
 };
+// F-06: Die 14 EU-Hauptallergene (LMIV Anhang II)
 const ALLERGY_LABELS: Record<string, string> = {
   gluten: "🌾 Gluten",
-  laktose: "🥛 Laktose",
-  nüsse: "🥜 Nüsse",
-  ei: "🥚 Ei",
+  krebstiere: "🦐 Krebstiere",
+  ei: "🥚 Eier",
+  fisch: "🐟 Fisch",
+  erdnuss: "🥜 Erdnüsse",
   soja: "🫘 Soja",
+  milch: "🥛 Milch",
+  schalenfruechte: "🌰 Schalenfrüchte",
+  sellerie: "🥬 Sellerie",
+  senf: "🟡 Senf",
+  sesam: "⚪ Sesam",
+  sulfite: "🍷 Sulfite",
+  lupinen: "🌱 Lupinen",
+  weichtiere: "🦑 Weichtiere",
 };
 const CUISINE_LABELS: Record<string, string> = {
   deutsch: "🇩🇪 Deutsch",
@@ -347,7 +357,7 @@ export default function ProfilePage() {
         <div className="mb-4">
           <h3 className="mb-2 font-display text-lg font-semibold text-sprossa-ink">Allergien & Unverträglichkeiten</h3>
           <div className="flex flex-wrap gap-2">
-            {(["gluten", "laktose", "nüsse", "ei", "soja"] as string[]).map((a) => (
+            {(Object.keys(ALLERGY_LABELS) as string[]).map((a) => (
               <button key={a} onClick={() => toggleArray(allergies, a, setAllergies)}
                 className={(`rounded-xl border-2 px-3 py-2 text-sm font-bold transition-all ${allergies.includes(a) ? "border-sprossa-terracotta bg-sprossa-terracotta/10 text-sprossa-terracotta" : "border-sprossa-muted/20 bg-white text-sprossa-muted"}`)}>{ALLERGY_LABELS[a]}</button>
             ))}

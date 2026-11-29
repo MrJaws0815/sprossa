@@ -99,6 +99,8 @@ class Member(Base):
     age: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     weight_kg: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     allergies: Mapped[Optional[list[str]]] = mapped_column(ARRAY(String), nullable=True, default=list)
+    # F-07: "mag nicht" - weiche Praeferenz, kein hartes Ausschlusskriterium
+    dislikes: Mapped[Optional[list[str]]] = mapped_column(ARRAY(String), nullable=True, default=list)
     dietary_goals: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True, default=dict)
     notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)

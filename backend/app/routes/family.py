@@ -300,6 +300,8 @@ async def generate_plan(
         {
             "age": m.age,
             "allergies": m.allergies or [],
+            # F-07: weiche Praeferenzen, getrennt von Allergien
+            "dislikes": m.dislikes or [],
             "dietary_goals": m.dietary_goals or {},
         }
         for m in members if m.is_active
