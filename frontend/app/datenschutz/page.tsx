@@ -141,7 +141,21 @@ export default function DatenschutzPage() {
         Dritte findet nicht statt.
       </p>
 
-      <h2 className="text-xl font-bold mt-6 mb-3">6. Haushalts-, Rezept- und Einkaufsdaten</h2>
+      <h2 className="text-xl font-bold mt-6 mb-3">6. Erzeugung der Pläne</h2>
+      <p>
+        Die Monatspläne werden <strong>regelbasiert aus unserer eigenen
+        Rezeptdatenbank</strong> erzeugt — nicht durch einen KI-Dienst. Es werden
+        dabei keine Daten an Dritte übermittelt. Die Regeln berücksichtigen Ihre
+        Angaben (Ernährungsform, Küchen, Zeitbudget, Allergien, Abneigungen,
+        Haushaltsgröße, Saison), um passende Gerichte auszuwählen.
+      </p>
+      <p className="mt-2">
+        Sollte künftig ein KI-Dienst zur Anreicherung von Rezepttexten eingesetzt
+        werden, informieren wir vorher und ergänzen diese Erklärung um Anbieter,
+        Verarbeitungsumfang, Standort und den Vertrag zur Auftragsverarbeitung.
+      </p>
+
+      <h2 className="text-xl font-bold mt-6 mb-3">6a. Haushalts-, Rezept- und Einkaufsdaten</h2>
       <p>
         Innerhalb der Anwendung speichern wir die von Ihnen eingegebenen Inhalte,
         damit Ihre Pläne erhalten bleiben:
