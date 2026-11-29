@@ -248,13 +248,21 @@ export default function DashboardPage() {
 
       {/* Empty-State: noch kein Monatsplan */}
       {planCount === 0 && (
-        <div className="mb-8 rounded-xl border border-sprossa-ink/10 bg-sprossa-sage p-6 text-center">
-          <p className="text-lg font-semibold text-sprossa-ink">
-            📅 Noch kein Monatsplan –{" "}
-            <a href="/dashboard/plan" className="text-sprossa-green font-bold underline hover:text-sprossa-dark">
-              ersten Plan erstellen
-            </a>
+        <div className="mb-8 rounded-xl border border-sprossa-ink/10 bg-sprossa-sage p-8 text-center">
+          <CalendarDays className="mx-auto mb-3 size-8 text-sprossa-green" aria-hidden="true" />
+          <p className="font-display text-lg font-semibold text-sprossa-ink">
+            Noch kein Monatsplan
           </p>
+          <p className="mx-auto mt-1 mb-4 max-w-sm text-sm text-sprossa-muted">
+            In zwei Minuten steht dein erster Monat – mit Rezepten und
+            Einkaufsliste, passend zu euren Zeiten.
+          </p>
+          <a
+            href="/dashboard/plan"
+            className="inline-flex min-h-11 items-center rounded-xl bg-sprossa-green px-6 font-bold text-white hover:bg-sprossa-dark"
+          >
+            Ersten Plan erstellen
+          </a>
         </div>
       )}
 

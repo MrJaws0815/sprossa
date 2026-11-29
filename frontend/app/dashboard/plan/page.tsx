@@ -354,7 +354,12 @@ export default function PlanPage() {
       {/* Keine Pläne */}
       {plans.length === 0 && (
         <div className="rounded-xl border border-sprossa-ink/10 bg-white p-8 text-center">
-          <p className="mb-4 text-sprossa-muted">Noch keine Pläne.</p>
+          <CalendarDays className="mx-auto mb-3 size-8 text-sprossa-green" aria-hidden="true" />
+          <p className="font-display text-lg font-semibold text-sprossa-ink">Noch keine Pläne</p>
+          <p className="mx-auto mt-1 mb-4 max-w-sm text-sm text-sprossa-muted">
+            Wähle einen Monat – die Gerichte richten sich nach euren Küchen,
+            eurem Zeitbudget und den Allergien im Haushalt.
+          </p>
           <button onClick={generatePlan} className="rounded-xl bg-sprossa-green px-6 py-2 font-bold text-white"><CalendarDays className="inline size-4 align-[-2px]" aria-hidden="true" /> Ersten Plan generieren</button>
         </div>
       )}
