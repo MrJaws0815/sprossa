@@ -224,6 +224,14 @@ def _group_key(name: str, category: Optional[str] = None) -> str:
     return _strip_preparation(name) or " ".join(str(name or "").split()).strip()
 
 
+_REDUNDANT_VARIANTS: frozenset[str] = frozenset({
+    # Synonyme des Gruppennamens - als Varianten-Hinweis ueberfluessig
+    # ("Karotten (möhren)", "Knoblauch (zehen)", "Zwiebeln (zwiebel)").
+    "möhren", "moehren", "mohrrüben", "mohrrueben",
+    "zehe", "zehen", "zwiebel", "zwiebeln", "porree",
+})
+
+
 def _variant_suffix(name: str, group: str) -> str:
     """Liefert den Varianten-Zusatz einer Zutat relativ zum Gruppennamen.
 
@@ -235,10 +243,13 @@ def _variant_suffix(name: str, group: str) -> str:
     raw = str(name or "").strip()
     lowered = raw.lower()
     group_lower = group.lower()
+    if lowered in _REDUNDANT_VARIANTS:
+        return ""
     # Klammerinhalt extrahieren
     match = re.search(r"\(([^)]*)\)", raw)
     if match:
-        return match.group(1).strip().lower()
+        inhalt = match.group(1).strip().lower()
+        return "" if inhalt in _REDUNDANT_VARIANTS else inhalt
     # Kein Klammerzusatz: Differenz zum Gruppennamen
     if lowered == group_lower:
         return ""
@@ -247,6 +258,8 @@ def _variant_suffix(name: str, group: str) -> str:
         return prefix.lower()
     if lowered.startswith(group_lower):
         suffix = raw[len(group):].strip(" -,")
+        if suffix.split(",")[0].strip().lower() in _REDUNDANT_VARIANTS:
+            return ""
         return suffix.lower()
     return lowered
 
@@ -475,12 +488,23 @@ def _get_recipe_ingredients(recipe_id: UUID) -> list[dict]:
     return _RECIPE_CACHE.get(recipe_id, [])
 
 
+_LEFTOVER_RE = re.compile(r"(?:^|[-\s])reste?n?(?:$|[-\s])", re.IGNORECASE)
+
 _WATER_RE = re.compile(
     r"^(?:(?:kaltes|warmes|lauwarmes|heisses|hei(?:ss|ß)es|kochendes|eis|"
     r"gefiltertes|mineral)\s+)?(?:(?:koch|nudel|reis|eier|spuel|spül|"
     r"einweich|tauch|salz|zucker)?wasser)$",
     re.IGNORECASE,
 )
+
+
+def _is_leftover_ingredient(name: str) -> bool:
+    """S-06: Zutaten wie "Chili-Reste" sind Vortagsreste, keine Einkaufsposten.
+
+    Sie stammen aus der Rezept-Konstruktion (Kochtag kocht doppelt) und
+    standen als "Chili-Reste 1,85 Portion" in der Einkaufsliste.
+    """
+    return bool(_LEFTOVER_RE.search(str(name or "")))
 
 
 def _is_plain_water(name: str) -> bool:
@@ -517,6 +541,13 @@ def round_to_purchasable(quantity: float, unit: str) -> float:
     if u in {"tl", "el", "prise", "prüse", "bund", "zehe", "zehen", "dose", "dosen",
              "päckchen", "paeckchen", "packung", "packungen"}:
         return float(max(1, round(q)))
+    # S-06: Gebinde mit Stueck-Charakter immer aufrunden - "0,46 Schale Kresse"
+    # oder "3,7 Scheiben Brot" kann man nicht kaufen.
+    if u in {"schale", "schalen", "scheibe", "scheiben", "portion", "portionen",
+             "stange", "stangen", "zweig", "zweige", "kopf", "köpfe"}:
+        import math
+
+        return float(max(1, math.ceil(q)))
     if u in {"g", "ml"}:
         if q < 25:
             return float(max(10, round(q / 10) * 10))
@@ -567,8 +598,8 @@ def build_grocery_list(
             info = ingredients_lookup.get(iid, {"name": "?", "category": "other"})
             name = info["name"]
             category = info["category"]
-            if _is_plain_water(name):
-                continue  # Leitungswasser kauft niemand ein (B-10)
+            if _is_plain_water(name) or _is_leftover_ingredient(name):
+                continue  # Wasser/Vortagsreste kauft niemand ein (B-10, S-06)
             gkey = _group_key(name, category)
             unit = str(ri["unit"] or "")
             key = (gkey, unit)
@@ -871,8 +902,8 @@ async def generate_and_persist_grocery_list(
             info = ingredient_lookup.get(iid, {"name": "?", "category": "other"})
             name = info["name"]
             category = info["category"]
-            if _is_plain_water(name):
-                continue  # Leitungswasser kauft niemand ein (B-10)
+            if _is_plain_water(name) or _is_leftover_ingredient(name):
+                continue  # Wasser/Vortagsreste kauft niemand ein (B-10, S-06)
             gkey = _group_key(name, category)
             unit = str(ri.unit or "")
             key = (gkey, unit)

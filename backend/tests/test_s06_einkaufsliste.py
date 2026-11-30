@@ -42,3 +42,22 @@ def test_stueck_mengen_sind_kaufbar():
     assert round_to_purchasable(2.4, "Stück") == 2.0
     assert round_to_purchasable(0.5, "Zehen") == 1.0
     assert round_to_purchasable(1.2, "Bund") == 1.0
+
+
+def test_gebinde_werden_aufgerundet():
+    # "Kresse 0,46 Schale" / "Sauerteigbrot 3,7 Scheiben" waren unkaufbar
+    assert round_to_purchasable(0.46, "Schale") == 1.0
+    assert round_to_purchasable(3.7, "Scheiben") == 4.0
+    assert round_to_purchasable(1.85, "Zweig") == 2.0
+    assert round_to_purchasable(0.4, "Portion") == 1.0
+
+
+def test_vortagsreste_sind_kein_einkaufsposten():
+    from app.services.grocery_engine import _is_leftover_ingredient
+
+    assert _is_leftover_ingredient("Chili-Reste") is True
+    assert _is_leftover_ingredient("Hähnchen-Curry-Reste") is True
+    assert _is_leftover_ingredient("Reste") is True
+    # echte Zutaten bleiben
+    assert _is_leftover_ingredient("Restekartoffeln") is False
+    assert _is_leftover_ingredient("Paniermehl") is False
