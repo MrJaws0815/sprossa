@@ -80,6 +80,10 @@ services:
       - ./frontend:/app
     environment:
       NODE_ENV: development
+      # S-09: CSP erzwingen (Report-Only-Modus auf Staging verifiziert:
+      # 0 Verstoesse auf /, /login, /register, /datenschutz, /dashboard,
+      # /dashboard/plan, /dashboard/grocery, /dashboard/profile, /onboarding).
+      CSP_ENFORCE: "1"
     ports:
       - "127.0.0.1:3001:3000"
     depends_on:
