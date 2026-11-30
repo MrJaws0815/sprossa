@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Seite nicht gefunden – Sprossa</title>
+    <meta name="robots" content="noindex" />
+    <link rel="icon" href="/favicon.svg" />
+    <!-- S-11: statische 404-Seite. Bewusst ohne externe Assets und mit
+         Inline-Styles, damit sie unabhaengig vom Build immer funktioniert. -->
+    <style>
+      :root {
+        --cream: #faf6ef;
+        --ink: #26302b;
+        --green: #3a7d44;
+        --dark: #2c5f34;
+        --sage: #e7efe6;
+        --muted: #5d6a62;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 32px 24px;
+        background: var(--cream);
+        color: var(--ink);
+        font-family: "Nunito", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        text-align: center;
+      }
+      .mark {
+        width: 64px; height: 64px; display: grid; place-items: center;
+        border-radius: 18px; background: var(--green);
+      }
+      .code { margin: 22px 0 0; font-size: 54px; font-weight: 800; color: var(--green); line-height: 1; }
+      h1 { margin: 8px 0 0; font-size: 24px; font-weight: 700; }
+      p { margin: 12px auto 0; max-width: 34em; color: var(--muted); line-height: 1.55; }
+      .actions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin-top: 28px; }
+      .btn {
+        display: inline-block; padding: 12px 22px; border-radius: 14px;
+        font-weight: 800; text-decoration: none; font-size: 15px;
+      }
+      .btn-primary { background: var(--green); color: #fff; }
+      .btn-primary:hover { background: var(--dark); }
+      .btn-ghost { border: 1.5px solid var(--green); color: var(--green); background: transparent; }
+      .btn-ghost:hover { background: var(--sage); }
+      .foot { margin-top: 36px; font-size: 13px; color: var(--muted); }
+      .foot a { color: var(--dark); font-weight: 700; }
+    </style>
+  </head>
+  <body>
+    <div class="mark" aria-hidden="true">
+      <svg width="34" height="34" viewBox="0 0 100 130" fill="none" focusable="false">
+        <path d="M50 126 C44 96 46 66 52 46" stroke="#FAF6EF" stroke-width="9" stroke-linecap="round" />
+        <path d="M50 52 C34 44 20 28 14 10 C32 6 48 26 50 52 Z" fill="#FAF6EF" />
+        <path d="M50 52 C66 44 80 28 86 10 C68 6 52 26 50 52 Z" fill="#FAF6EF" />
+      </svg>
+    </div>
+    <p class="code">404</p>
+    <h1>Diese Seite ist noch nicht gesprossen</h1>
+    <p>
+      Die Adresse gibt es nicht (mehr). Vielleicht hat sich ein Tippfehler
+      eingeschlichen — oder der Link stammt aus einer alten Version.
+    </p>
+    <div class="actions">
+      <a class="btn btn-primary" href="/">Zur Startseite</a>
+      <a class="btn btn-ghost" href="/login">Anmelden</a>
+    </div>
+    <p class="foot">
+      Etwas kaputt? Schreib uns:
+      <a href="mailto:hallo@sprossa.de">hallo@sprossa.de</a>
+    </p>
+  </body>
+</html>

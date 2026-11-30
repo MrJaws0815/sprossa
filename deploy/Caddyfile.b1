@@ -97,12 +97,32 @@ sprossa.de {
 		file_server
 	}
 
-	# ── 6) Alles andere: statische Landingpage (byte-gleich zum Ist-Zustand) ──
+	# ── 6) Startseite und /features aus der Landingpage ──
+	@landingHome path / /features /features/
+	handle @landingHome {
+		import landing_csp
+		root * /opt/sprossa/landing
+		rewrite * /index.html
+		file_server
+	}
+
+	# ── 7) Unbekannte Pfade: 404 statt Soft-404 (S-11/T-02) ──
+	# Vorher fiel jeder unbekannte Pfad auf /index.html zurueck und antwortete
+	# mit Status 200 - Suchmaschinen und Nutzer sahen die Startseite.
 	handle {
 		import landing_csp
 		root * /opt/sprossa/landing
-		try_files {path} /index.html
+		try_files {path} {path}/index.html
 		file_server
+	}
+
+	handle_errors {
+		@viernullvier expression {http.error.status_code} == 404
+		handle @viernullvier {
+			root * /opt/sprossa/landing
+			rewrite * /404.html
+			file_server
+		}
 	}
 }
 

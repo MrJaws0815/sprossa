@@ -46,8 +46,16 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
+      args:
+        # S-09: CSP wird zur Build-Zeit in die Header geschrieben.
+        CSP_ENFORCE: "1"
     environment:
       NODE_ENV: production
+      # S-09/CSP: erzwingende Content-Security-Policy (statt Report-Only).
+      # Auf Staging mit identischem Code verifiziert: 0 Verstoesse auf
+      # /, /login, /register, /datenschutz, /dashboard, /dashboard/plan,
+      # /dashboard/grocery, /dashboard/profile, /onboarding.
+      CSP_ENFORCE: "1"
     ports:
       - "127.0.0.1:3000:3000"
     depends_on:
