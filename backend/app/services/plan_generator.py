@@ -65,6 +65,58 @@ MAX_PER_CATEGORY: dict[str, int] = {
     "Suppe": 2,
 }
 
+# ─── S-03: Zielverteilung der Ernaehrungsformen ───────────────────────────
+# Befund: Haushalt mit Fleisch+Fisch+Vegetarisch+Vegan erhielt 25 Fleisch,
+# 1 Fisch und 10 vegetarische Gerichte - und in einem anderen Monat gar kein
+# Fleisch. Die Auswahl der Diaetformen war bisher nur ein Filter (alles
+# erlaubt = keine Steuerung). Jetzt gibt es Zielanteile pro Monat.
+DIET_TARGET_WEIGHTS: dict[str, float] = {
+    "fleisch": 0.4,
+    "fisch": 0.2,
+    "vegetarisch": 0.4,
+}
+
+
+def _diet_klasse(recipe) -> str:
+    """Ordnet ein Rezept einer Diaetklasse zu (vegan zaehlt als vegetarisch)."""
+    tags = set(getattr(recipe, "tags", None) or [])
+    if "fleisch" in tags:
+        return "fleisch"
+    if "fisch" in tags:
+        return "fisch"
+    return "vegetarisch"
+
+
+def _diet_targets(profile: Optional[dict]) -> dict[str, float]:
+    """Zielanteile aus den gewaehlten Diaetformen.
+
+    Eine einzige gewaehlte Form braucht keine Steuerung. Ab zwei Formen werden
+    die Gewichte aus DIET_TARGET_WEIGHTS auf die erlaubten Formen normalisiert.
+    """
+    erlaubt = {str(t).lower() for t in (profile or {}).get("diet_types") or []}
+    if not erlaubt:
+        return {}
+    klassen = {k for k in DIET_TARGET_WEIGHTS if k in erlaubt}
+    if len(klassen) < 2:
+        return {}
+    summe = sum(DIET_TARGET_WEIGHTS[k] for k in klassen)
+    return {k: DIET_TARGET_WEIGHTS[k] / summe for k in klassen}
+
+
+def _naechste_diaet_klasse(
+    vorhandene: set[str], zaehler: dict[str, int], ziele: dict[str, float]
+) -> Optional[str]:
+    """Klasse mit dem groessten Rueckstand gegenueber ihrem Zielanteil."""
+    gesamt = sum(zaehler.values()) + 1
+    defizite = {
+        k: ziele.get(k, 0.0) * gesamt - zaehler.get(k, 0)
+        for k in vorhandene
+        if ziele.get(k, 0.0) > 0
+    }
+    if not defizite:
+        return None
+    return max(defizite, key=lambda k: defizite[k])
+
 # ─── Platzhalter-/Demo-Rezepte (Datenbereinigung) ─────────────────────────
 # Rezepte aus dem Demo-/Test-Setup („Testrezept 1–6“, „Rezept A/B/C“,
 # „Einziges Rezept“) liegen im globalen Katalog und würden in Pläne echter
@@ -988,6 +1040,8 @@ def generate_balanced_weekly_slots(
     cook_once_verwendet: Optional[set[UUID]] = None,
     cook_once_einsaetze: Optional[dict] = None,
     month_used_ids: Optional[set[UUID]] = None,
+    diet_counter: Optional[dict[str, int]] = None,
+    diet_targets: Optional[dict[str, float]] = None,
 ) -> list[dict]:
     """Task 20/83: Erzeugt 7 Dinner-MealSlots mit Balanceregel + CookOnce.
 
@@ -1008,6 +1062,10 @@ def generate_balanced_weekly_slots(
         c: (cuisine_counter_start or {}).get(c, 0) for c in (cuisines or [])
     }
     slots: list[dict] = []
+    # S-03: Diaet-Zaehler ueber den Monat. Der Aufrufer reicht denselben
+    # dict durch, damit sich Fleisch/Fisch/Vegetarisch ueber alle Wochen
+    # ausgleichen und nicht nur innerhalb einer Woche.
+    diaet_zaehler: dict[str, int] = diet_counter if diet_counter is not None else {}
     cook_once_days: list[tuple[int, UUID, float]] = []
 
     shuffled = _shuffle_for_week(
@@ -1021,8 +1079,25 @@ def generate_balanced_weekly_slots(
     cook_once_pool = [rid for rid in cook_once_ids if rid in available_ids]
     selected_cook_once: list[UUID] = []
     if cook_once_enabled:
+        # S-03: Auch die Kochtage steuern die Verteilung - sie belegen zwei
+        # Slots und praegen den Monat stark. Vorher waren alle Kochtage Fisch
+        # (10 von 35 Slots), weil die Auswahl nur rotierte.
+        co_pool = cook_once_pool
+        if diet_targets and cook_once_pool:
+            co_klassen = {
+                _diet_klasse(recipe_map[rid])
+                for rid in cook_once_pool if rid in recipe_map
+            }
+            co_wunsch = _naechste_diaet_klasse(co_klassen, diaet_zaehler, diet_targets)
+            if co_wunsch is not None:
+                co_gefiltert = [
+                    rid for rid in cook_once_pool
+                    if rid in recipe_map and _diet_klasse(recipe_map[rid]) == co_wunsch
+                ]
+                if len(co_gefiltert) >= max(n, 2):
+                    co_pool = co_gefiltert
         selected_cook_once = _select_cook_once_for_week(
-            cook_once_pool, week_number, start_date, max(n, 2),
+            co_pool, week_number, start_date, max(n, 2),
             schon_verwendet=cook_once_verwendet,
             einsaetze=cook_once_einsaetze,
         )
@@ -1149,6 +1224,16 @@ def generate_balanced_weekly_slots(
                 or [r for r in ohne_co_weit if r.id not in monat]
                 or ohne_cook_once
             )
+            # S-03: Ausgleich der Diaetformen. Unter den Kandidaten die Klasse
+            # waehlen, die hinter ihrem Zielanteil zurueckliegt - sonst kippt
+            # der Monat in eine Richtung (Befund: 25 Fleisch / 1 Fisch).
+            if diet_targets and kandidaten:
+                klassen = {_diet_klasse(r) for r in kandidaten}
+                wunsch = _naechste_diaet_klasse(klassen, diaet_zaehler, diet_targets)
+                if wunsch is not None:
+                    gefiltert = [r for r in kandidaten if _diet_klasse(r) == wunsch]
+                    if gefiltert:
+                        kandidaten = gefiltert
             pick = _pick_balanced_recipe(
                 kandidaten, used_ids | forced_recipe_ids, category_counter,
                 ignore_category_limit=limit_lockern,
@@ -1183,6 +1268,13 @@ def generate_balanced_weekly_slots(
         cat = _categorize_recipe_by_title(pick.title)
         if cat:
             category_counter[cat] = category_counter.get(cat, 0) + 1
+        # S-03: Diaetklasse mitzaehlen - auch fuer die erzwungenen Kochtage,
+        # damit die freien Tage den Rueckstand danach ausgleichen koennen.
+        _klasse = _diet_klasse(pick)
+        # Ein Kochtag belegt zwei Slots (Kochtag + Reste) und muss deshalb
+        # auch doppelt zaehlen, sonst laeuft der Ausgleich schief.
+        _gewicht = 2 if day in forced_days else 1
+        diaet_zaehler[_klasse] = diaet_zaehler.get(_klasse, 0) + _gewicht
 
         multiplier = _portion_multiplier(pick, total_portions)
 
@@ -1607,6 +1699,9 @@ async def generate_and_persist_monthly_plan(
     MAX_PREFERRED_PRO_MONAT = 2
     # B-04: Kuechen-Verteilung ueber den Monat, nicht pro Woche
     _kuechen_zaehler: dict = {}
+    # S-03: Diaetklassen-Zaehler und Zielanteile ueber den ganzen Monat.
+    _diaet_zaehler: dict[str, int] = {}
+    _diaet_ziele = _diet_targets(config.dietary_profile)
     # S-02b: Cook-Once-Rezepte, die im Monat schon dran waren
     _cook_once_verwendet: set = set()
     # S-02c: Wie oft ein Cook-Once-Rezept im Monat als Kochtag diente
@@ -1638,6 +1733,8 @@ async def generate_and_persist_monthly_plan(
             cook_once_verwendet=_cook_once_verwendet,
             cook_once_einsaetze=_cook_once_einsaetze,
             month_used_ids=_monat_verwendet,
+            diet_counter=_diaet_zaehler,
+            diet_targets=_diaet_ziele,
             week_number=week_num,
             start_date=week_start,
             available_recipes=filtered,
