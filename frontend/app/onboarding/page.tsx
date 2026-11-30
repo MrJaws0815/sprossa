@@ -758,7 +758,7 @@ export default function OnboardingPage() {
                   </p>
                 )}
                 {shoppingFrequency !== null &&
-                  shoppingFrequency !== "nach_bedarf" &&
+                  String(shoppingFrequency) !== "nach_bedarf" &&
                   shoppingDays.length === 0 && (
                     <p className="mt-2 text-sm text-sprossa-terracotta-ink">
                       Bitte mindestens einen Einkaufstag auswählen.
