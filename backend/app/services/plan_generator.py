@@ -1572,6 +1572,12 @@ async def generate_and_persist_monthly_plan(
     # F-03: Woche 1 beginnt am Montag, nicht am Monatsersten.
     _erster = date(config.year, config.month, 1)
     first_day = _erster - timedelta(days=_erster.weekday())
+    # S-08: letzter Tag des Monats fuer die Slot-Filterung
+    _letzter = date(
+        config.year,
+        config.month,
+        __import__("calendar").monthrange(config.year, config.month)[1],
+    )
 
     # Stabile Reihenfolge auch fuer die CookOnce-Auswahl (Reproduzierbarkeit).
     filtered = sorted(filtered, key=lambda r: str(r.id))
@@ -1709,6 +1715,9 @@ async def generate_and_persist_monthly_plan(
     # S-02: Alle Rezepte, die im laufenden Monatsplan schon vorkamen -
     # verhindert Wiederholungen ueber die Wochen hinweg.
     _monat_verwendet: set = set()
+    # S-08: Zaehler der tatsaechlich angelegten Wochen (Randwochen des
+    # Vor-/Folgemonats werden uebersprungen).
+    _woche_angelegt: int = 0
 
     for week_idx in range(num_weeks):
         # Pro Woche neu. Eine Liste ausserhalb der Schleife fuehrt dazu, dass
@@ -1717,7 +1726,15 @@ async def generate_and_persist_monthly_plan(
         # Feiertagen erklaert.
         neue_slots: list = []
         week_start = first_day + timedelta(weeks=week_idx)
-        week_num = week_idx + 1
+        # S-08/S-01: Ein Monatsplan enthaelt nur Tage seines eigenen Monats.
+        # Bisher bekam ein Novemberplan die ISO-Woche ab 26.10. mit sechs
+        # Oktober-Slots und die letzte Woche sechs Dezember-Slots (Befund:
+        # "Plan 11/2026" lief vom 26.10. bis 06.12., 42 statt 30 Slots).
+        if week_start + timedelta(days=6) < _erster or week_start > _letzter:
+            continue
+        # Nummerierung ohne Luecke: uebersprungene Randwochen zaehlen nicht mit.
+        week_num = _woche_angelegt + 1
+        _woche_angelegt += 1
 
         weekly = await week_repo.create(
             household_id=config.household_id,
@@ -1751,6 +1768,41 @@ async def generate_and_persist_monthly_plan(
                 if _pref_zaehler.get(rid, 0) < MAX_PREFERRED_PRO_MONAT
             },
         )
+
+        # S-08: Randwochen enthalten Tage des Vor-/Folgemonats (die Woche
+        # beginnt montags). Nur Slots des Zielmonats anlegen, sonst zeigt der
+        # Monatsplan fremde Tage und die Einkaufsliste kauft sie mit.
+        slot_dicts = [
+            sd for sd in slot_dicts if _erster <= sd["date"] <= _letzter
+        ]
+        # Paare aus Kochtag + Reste-Tag duerfen nicht zerreissen: fehlt der
+        # Partner wegen der Monatsgrenze, wird aus dem Reste-Tag ein normaler
+        # Slot (sonst haette der Plan einen "Reste"-Tag ohne Kochtag).
+        tage_im_monat = {sd["day_of_week"] for sd in slot_dicts}
+        bereinigt: list[dict] = []
+        for sd in slot_dicts:
+            tag = sd["day_of_week"]
+            if sd.get("is_repeat") and (tag - 1) not in tage_im_monat:
+                # Aus dem Reste-Tag wird ein normaler Slot: halbe Menge
+                # (der Reste-Slot traegt den doppelten Kochtag-Wert) und als
+                # verbrauchtes Cook-Once-Rezept markieren, damit es im Monat
+                # nicht noch einmal als Paar auftaucht.
+                sd = {
+                    **sd,
+                    "is_repeat": False,
+                    "cook_once_tag": False,
+                    "cook_once_broken": True,
+                    "servings_multiplier": sd["servings_multiplier"] / 2,
+                }
+            elif sd.get("cook_once_tag") and (tag + 1) not in tage_im_monat:
+                sd = {
+                    **sd,
+                    "cook_once_tag": False,
+                    "cook_once_broken": True,
+                    "servings_multiplier": sd["servings_multiplier"] / 2,
+                }
+            bereinigt.append(sd)
+        slot_dicts = bereinigt
 
         for sd in slot_dicts:
             slot = await slot_repo.create(
@@ -1806,7 +1858,7 @@ async def generate_and_persist_monthly_plan(
         if slot_dicts:
             _kuechen_zaehler = slot_dicts[-1].get("cuisine_counter", _kuechen_zaehler)
             for _sd in slot_dicts:
-                if _sd.get("cook_once_tag"):
+                if _sd.get("cook_once_tag") or _sd.get("cook_once_broken"):
                     _cook_once_verwendet.add(_sd["recipe_id"])
                     _cook_once_einsaetze[_sd["recipe_id"]] = (
                         _cook_once_einsaetze.get(_sd["recipe_id"], 0) + 1

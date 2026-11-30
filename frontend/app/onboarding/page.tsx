@@ -220,7 +220,24 @@ export default function OnboardingPage() {
       }),
     });
     if (!res.ok) {
-      throw new Error("Ernährungsprofil konnte nicht gespeichert werden");
+      // S-08: Die Ursache des Backends anzeigen statt einer generischen
+      // Meldung. Pydantic liefert bei 422 eine Liste mit `msg`.
+      let meldung = "Ernährungsprofil konnte nicht gespeichert werden";
+      try {
+        const body = await res.json();
+        const detail = body?.detail;
+        if (typeof detail === "string") {
+          meldung = detail;
+        } else if (Array.isArray(detail) && detail.length > 0) {
+          const texte = detail
+            .map((d: any) => String(d?.msg ?? "").replace(/^Value error,\s*/i, ""))
+            .filter(Boolean);
+          if (texte.length > 0) meldung = texte.join(" · ");
+        }
+      } catch {
+        // kein JSON-Körper - generische Meldung behalten
+      }
+      throw new Error(meldung);
     }
   }
 
@@ -682,7 +699,18 @@ export default function OnboardingPage() {
                     name="shoppingFrequency"
                     value={opt.value}
                     checked={shoppingFrequency === opt.value}
-                    onChange={() => setShoppingFrequency(opt.value)}
+                    onChange={() => {
+                      const value = opt.value;
+                      setShoppingFrequency(value);
+                      // Das Backend verlangt bei jedem Rhythmus ausser
+                      // "nach Bedarf" mindestens einen Einkaufstag. Ohne
+                      // Vorauswahl blieb der Schritt mit einer generischen
+                      // Fehlermeldung stehen (Befund S-08, 422 auf
+                      // PUT /households). Samstag ist der Standard-Einkaufstag.
+                      if (value !== "nach_bedarf" && shoppingDays.length === 0) {
+                        setShoppingDays([6]);
+                      }
+                    }}
                     className="size-5 accent-sprossa-green"
                   />
                   <span className="font-bold text-sprossa-ink">{opt.label}</span>
@@ -729,6 +757,13 @@ export default function OnboardingPage() {
                     Ihr habt „1× pro Woche" gewählt – ein Tag genügt.
                   </p>
                 )}
+                {shoppingFrequency !== null &&
+                  shoppingFrequency !== "nach_bedarf" &&
+                  shoppingDays.length === 0 && (
+                    <p className="mt-2 text-sm text-sprossa-terracotta-ink">
+                      Bitte mindestens einen Einkaufstag auswählen.
+                    </p>
+                  )}
               </div>
             )}
           </div>

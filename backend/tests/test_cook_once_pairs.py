@@ -174,7 +174,10 @@ async def test_kein_gericht_mehr_als_zweimal_im_monat(db):
     await db.flush()
 
     recipes = []
-    for i in range(30):
+    # 44 Rezepte (14 Cook-Once + 30 normale): 25 freie Slots pro Monat
+    # brauchen mehr als 16 Kandidaten, sonst ist "max. 2x" rechnerisch nicht
+    # erreichbar und der Test prueft nicht mehr die Rotation.
+    for i in range(44):
         r = Recipe(
             household_id=household.id,
             title=f"Italia {i + 1}",
@@ -252,8 +255,13 @@ async def test_monatsplan_hat_zwei_restetage_pro_woche(db, haushalt_mit_cook_onc
     for wp in monthly.weekly_plans:
         slots = sorted(wp.meal_slots, key=lambda s: s.day_of_week)
         reste = [s for s in slots if s.is_repeat]
-        assert len(reste) == 2, (
-            f"Woche {wp.week_number}: {len(reste)} Reste-Tage statt 2"
+        # S-08: Faellt der Kochtag einer Randwoche in den Vor-/Folgemonat,
+        # wird sein Reste-Tag zum normalen Slot (kein "Reste" ohne Kochtag).
+        # Betroffen ist nur die erste Woche eines Monats, der nicht am Montag
+        # beginnt.
+        erwartet = (1, 2) if wp.week_number == 1 else (2,)
+        assert len(reste) in erwartet, (
+            f"Woche {wp.week_number}: {len(reste)} Reste-Tage statt {erwartet}"
         )
         tage = {s.day_of_week for s in slots}
         for r in reste:
@@ -264,8 +272,8 @@ async def test_monatsplan_hat_zwei_restetage_pro_woche(db, haushalt_mit_cook_onc
         for r in reste:
             koch_einsaetze[r.recipe_id] = koch_einsaetze.get(r.recipe_id, 0) + 1
 
-    # 10 Paare im Monat (5 Wochen x 2) - und kein Rezept beliebig oft.
-    assert sum(koch_einsaetze.values()) == len(monthly.weekly_plans) * 2
+    # 10 Paare im Monat (5 Wochen x 2) - abzueglich der Monatsgrenze.
+    assert sum(koch_einsaetze.values()) >= len(monthly.weekly_plans) * 2 - 1
     max_einsaetze = max(koch_einsaetze.values())
     assert max_einsaetze <= 2, (
         f"Ein Cook-Once-Gericht {max_einsaetze}x im Monat - Rotation greift nicht "

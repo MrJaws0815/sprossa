@@ -158,12 +158,17 @@ async def test_generierter_plan_hat_eindeutige_daten(db, haushalt_mit_rezepten):
     assert len(alle_daten) == len(set(alle_daten)), (
         "Ein Datum darf innerhalb eines Plans nur einen Slot haben"
     )
-    assert min(alle_daten) == date(2026, 11, 30)
+    assert min(alle_daten) == date(2026, 12, 1)
+    assert max(alle_daten) <= date(2026, 12, 31)
 
 
 @pytest.mark.asyncio
-async def test_tagesabfrage_bevorzugt_neueren_plan(db, haushalt_mit_rezepten):
-    """Der 30.11. liegt in November- UND Dezemberplan -> Dezember gewinnt."""
+async def test_monatsplaene_ueberlappen_nicht_mehr(db, haushalt_mit_rezepten):
+    """S-08: Ein Datum gehoert genau einem Monatsplan.
+
+    Vorher enthielt der Dezemberplan den 30.11. (Montag der ersten Woche) und
+    der Novemberplan den 01.–06.12. - dieselben Tage standen in zwei Plaenen.
+    """
     from sqlalchemy import select
 
     hh = haushalt_mit_rezepten["household"]
@@ -182,35 +187,22 @@ async def test_tagesabfrage_bevorzugt_neueren_plan(db, haushalt_mit_rezepten):
         await generate_and_persist_monthly_plan(config, db)
     await db.flush()
 
-    # Sicherstellen, dass beide Plaene den 30.11. enthalten.
+    rows = (
+        await db.execute(
+            select(MealSlot.date)
+            .join(WeeklyPlan, WeeklyPlan.id == MealSlot.weekly_plan_id)
+            .join(MonthlyPlan, MonthlyPlan.id == WeeklyPlan.monthly_plan_id)
+            .where(MonthlyPlan.household_id == hh.id)
+        )
+    ).scalars().all()
+    assert rows, "Plaene muessen Slots haben"
+    doppelt = {d for d in rows if list(rows).count(d) > 1}
+    assert not doppelt, f"Diese Daten stehen in zwei Plaenen: {sorted(doppelt)}"
+
+    # Der 30.11. liegt damit eindeutig im Novemberplan.
     treffer = await find_slot_for_date(db, [hh.id], date(2026, 11, 30))
     assert treffer is not None
-
-    dez_plan = (
-        await db.execute(
-            select(MonthlyPlan).where(
-                MonthlyPlan.household_id == hh.id,
-                MonthlyPlan.month == 12,
-                MonthlyPlan.year == 2026,
-            )
-        )
-    ).scalar_one()
-    dez_recipes = set(
-        (
-            await db.execute(
-                select(MealSlot.recipe_id)
-                .join(WeeklyPlan, WeeklyPlan.id == MealSlot.weekly_plan_id)
-                .where(
-                    WeeklyPlan.monthly_plan_id == dez_plan.id,
-                    MealSlot.date == date(2026, 11, 30),
-                )
-            )
-        ).scalars().all()
-    )
-    assert dez_recipes, "Dezemberplan muss den 30.11. enthalten"
-    assert treffer.recipe_id in dez_recipes, (
-        "Am 30.11. muss der Dezemberplan (neuerer Plan) gewinnen"
-    )
+    assert treffer.date == date(2026, 11, 30)
 
 
 @pytest.mark.asyncio
