@@ -33,11 +33,11 @@ FLEISCH: set[str] = {
     "pinkel", "gulasch", "steak", "carpaccio", "ragout", "schnitzel", "frikadelle",
     "pastete", "mortadella", "prosciutto", "hackbraten", "lyoner", "griebenschmalz",
     "schweineschmalz", "hähnchenflügel", "haehnchenfluegel", "schenkel", "keule",
-    "brustfilet", "rücken", "ruecken", "filet", "leber", "niere", "zunge", "herz",
+    "brustfilet", "leber", "niere", "zunge", "herz",
     "guanciale", "pancetta", "blutwurst", "brät", "braet", "bratwurstbrät", "corned",
     "rindfleisch", "fleischbrühe", "fleischbruehe", "frühstücksspeck", "fruehstuecksspeck",
     "schweinefilet", "putenschnitzel", "hähnchenschnitzel", "haehnchenschnitzel",
-    "hacksteak", "burger", "bulette", "cevapcici", "kebab", "döner", "doener",
+    "hacksteak", "bulette", "cevapcici", "kebab", "döner", "doener",
     "grillwurst", "nürnberger", "nuernberger", "landjäger", "landjaeger", "schinkenwurst",
     "kabanossi", "chorizowurst", "merguez", "lammhack", "rinderhackfleisch",
     "hähnchenhack", "haehnchenhack", "putenhack",
@@ -79,6 +79,19 @@ def _stamm(wort: str, mindestens: int = 5) -> str:
     return wort[:-1] if len(wort) > mindestens else wort
 
 
+# S-02/S-04-Nachtrag: Tierarten, die als Wortanfang auftreten ("Rinderbraten",
+# "Schweinefilet", "Rehruecken"). Der Stamm-Vergleich verfehlt sie, weil der
+# Begriff kuerzer als der Wortstamm ist ("rind" vs. "rinderbraten" -> Stamm
+# "rind" ist nur vier Zeichen). Deshalb ein gezielter Praefix-Treffer, aber nur
+# fuer unverwechselbare Tierarten - "wild" fehlt bewusst, sonst waere
+# "Wildreis" Fleisch.
+_TIER_PRAEFIXE: tuple[str, ...] = (
+    "rind", "schwein", "haehn", "huhn", "huehn", "lamm", "kalb", "pute",
+    "truthahn", "kaninchen", "wildschwein", "reh", "hirsch", "gans", "ente",
+    "wachtel",
+)
+
+
 def _trifft(text: str, begriffe: set[str]) -> str | None:
     """Prueft Zutaten- oder Titeltext gegen eine Begriffsliste."""
     basis = _basisform(text).replace(" ", "")
@@ -94,6 +107,10 @@ def _trifft(text: str, begriffe: set[str]) -> str | None:
             stamm = _stamm(bb)
             if len(stamm) >= 5 and stamm in basis:
                 return b
+    # Zusammengesetzte Tierarten ("Rinderbraten", "Schweinefilet").
+    for praefix in _TIER_PRAEFIXE:
+        if praefix in begriffe and any(w.startswith(praefix) for w in woerter):
+            return praefix
     return None
 
 
