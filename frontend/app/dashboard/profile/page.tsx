@@ -98,13 +98,20 @@ export default function ProfilePage() {
     loadHousehold();
   }, []);
 
+  /**
+   * S-05: Altersgewichtung fuer Portionen.
+   *
+   * Diese Werte MUESSEN mit `calculate_total_portions` in
+   * backend/app/services/plan_generator.py uebereinstimmen. Vorher hatte das
+   * Frontend eine eigene Staffelung (<10 Jahre = 0.85), das Backend eine
+   * andere (<10 = 0.7). Ergebnis: Das Profil zeigte 3,70 Portionen, der Plan
+   * rechnete mit 3,20 - und niemand konnte sagen, welcher Wert gilt.
+   */
   function ageBasedPortionFactor(age: number | null): number {
-    if (!age) return 1.0;
-    if (age < 3) return 0.5;
-    if (age < 6) return 0.7;
-    if (age < 10) return 0.85;
-    if (age < 14) return 1.0;
-    if (age >= 65) return 0.8;
+    if (age === null || age === undefined) return 1.0;
+    if (age < 4) return 0.3;
+    if (age <= 7) return 0.5;
+    if (age <= 12) return 0.7;
     return 1.0;
   }
 
