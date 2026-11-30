@@ -405,16 +405,30 @@ export default function PlanPage() {
             return (
               <div key={s.id} className="flex justify-between items-center border-b border-sprossa-ink/10 py-2">
                 <span className="font-medium text-sprossa-ink">
-                  {dayNames[s.day_of_week - 1] || s.day_of_week}
                   {(() => {
-                    // F-03: Das echte Datum statt nur des Wochentags - sonst
-                    // steht "Montag" ueber einem Dienstag, wenn der Monat
-                    // nicht an einem Montag beginnt.
-                    const ws = weeks[selectedWeek]?.start_date;
-                    if (!ws) return null;
-                    const d = new Date(`${ws}T00:00:00`);
-                    if (Number.isNaN(d.getTime())) return null;
-                    d.setDate(d.getDate() + (s.day_of_week - 1));
+                    // S-01: Wochentag aus dem echten Datum ableiten
+                    // (Fallback: day_of_week).
+                    if (s.date) {
+                      const d = new Date(`${s.date}T00:00:00`);
+                      if (!Number.isNaN(d.getTime())) return dayNames[(d.getDay() + 6) % 7];
+                    }
+                    return dayNames[s.day_of_week - 1] || s.day_of_week;
+                  })()}
+                  {(() => {
+                    // F-03/S-01: Das echte Datum statt nur des Wochentags -
+                    // sonst steht "Montag" ueber einem Dienstag, wenn der
+                    // Monat nicht an einem Montag beginnt.
+                    let d: Date | null = null;
+                    if (s.date) {
+                      d = new Date(`${s.date}T00:00:00`);
+                    } else {
+                      const ws = weeks[selectedWeek]?.start_date;
+                      if (ws) {
+                        d = new Date(`${ws}T00:00:00`);
+                        d.setDate(d.getDate() + (s.day_of_week - 1));
+                      }
+                    }
+                    if (!d || Number.isNaN(d.getTime())) return null;
                     const planMonat = plans.find((p: any) => p.id === activePlanId)?.month;
                     const fremderMonat = planMonat != null && d.getMonth() + 1 !== planMonat;
                     return (

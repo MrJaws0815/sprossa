@@ -629,6 +629,7 @@ async def get_weekly_plan(
             MealSlotOut(
                 id=slot.id,
                 day_of_week=slot.day_of_week,
+                date=slot.date,
                 meal_type=slot.meal_type,
                 recipe_id=slot.recipe_id,
                 recipe_title=slot.recipe.title if slot.recipe else None,
@@ -671,6 +672,7 @@ async def list_weekly_plans(
             meal_slots=[
                 MealSlotOut(
                     id=s.id, day_of_week=s.day_of_week,
+                    date=s.date,
                     meal_type=s.meal_type, recipe_id=s.recipe_id,
                     recipe_title=s.recipe.title if s.recipe else None,
                     recipe_servings=s.recipe.servings if s.recipe else None,
@@ -681,6 +683,54 @@ async def list_weekly_plans(
             ],
         ))
     return result
+
+
+# ─── S-01: Tagesgericht ───────────────────────────────────────────────────
+
+@router.get("/today")
+async def get_today(
+    for_date: Optional[date] = Query(None, alias="date"),
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """S-01: Das Gericht fuer ein konkretes Datum (Standard: heute).
+
+    Die Zuordnung laeuft ueber `meal_slots.date` - nicht mehr ueber den
+    Wochentagsnamen. Ueberschneiden sich zwei Monatsplaene (z.B. der Dezember-
+    plan beginnt am 30.11.), gewinnt der neuere Plan: aufsteigend nach
+    (Jahr, Monat), dann Wochennummer. So liefert jeder Tag genau ein Gericht,
+    identisch in Dashboard, Plan und Einkaufsliste.
+    """
+    households = await get_user_households(db, user_id)
+    hh_ids = [h.id for h in households]
+    if not hh_ids:
+        return {"date": None, "slot": None}
+
+    ziel = for_date or date.today()
+    from app.services.today import find_slot_for_date
+
+    slot = await find_slot_for_date(db, hh_ids, ziel)
+    if slot is None:
+        return {"date": ziel.isoformat(), "slot": None}
+
+    recipe = slot.recipe
+    return {
+        "date": ziel.isoformat(),
+        "slot": {
+            "id": str(slot.id),
+            "day_of_week": slot.day_of_week,
+            "meal_type": slot.meal_type,
+            "recipe_id": str(slot.recipe_id),
+            "recipe_title": recipe.title if recipe else None,
+            "recipe_servings": recipe.servings if recipe else None,
+            "servings_multiplier": slot.servings_multiplier,
+            "is_repeat": slot.is_repeat,
+            "image_url": recipe.image_url if recipe else None,
+            "prep_time_minutes": recipe.prep_time_minutes if recipe else None,
+            "cook_time_minutes": recipe.cook_time_minutes if recipe else None,
+            "kid_friendly_tip": recipe.kid_friendly_tip if recipe else None,
+        },
+    }
 
 
 # ─── Grocery-Liste generieren ─────────────────────────────────────────────

@@ -1,5 +1,6 @@
 """Pydantic-Schemas für die API (Request/Response)"""
 from datetime import date, datetime
+from datetime import date as DateType
 from typing import Optional
 from uuid import UUID
 from pydantic import BaseModel, EmailStr, Field, model_validator
@@ -251,6 +252,10 @@ class MonthlyPlanOut(BaseModel):
 class MealSlotOut(BaseModel):
     id: UUID
     day_of_week: int
+    # S-01: konkretes Kalenderdatum (ISO). Frontend ordnet "Heute" darueber zu,
+    # nicht mehr ueber den Wochentagsnamen. Achtung: Feldname `date` wuerde die
+    # Annotation `Optional[date]` auf den Default (None) aufloesen - deshalb DateType.
+    date: Optional[DateType] = None
     meal_type: str
     recipe_id: UUID
     recipe_title: Optional[str] = None

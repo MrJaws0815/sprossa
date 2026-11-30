@@ -225,6 +225,10 @@ class MealSlot(Base):
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
     weekly_plan_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("weekly_plans.id"), nullable=False)
     day_of_week: Mapped[int] = mapped_column(Integer, nullable=False)  # 1=Monday..7=Sunday
+    # S-01: Konkretes Kalenderdatum des Slots. Vorher war nur der Wochentag
+    # bekannt, deshalb verglich das Dashboard Wochentagsnamen und zeigte das
+    # falsche Gericht. Die Zuordnung laeuft jetzt ueber das Datum.
+    date: Mapped[Optional[date]] = mapped_column(Date, nullable=True, index=True)
     meal_type: Mapped[str] = mapped_column(String(20), nullable=False)
     recipe_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("recipes.id"), nullable=False)
     servings_multiplier: Mapped[float] = mapped_column(Float, default=1.0)

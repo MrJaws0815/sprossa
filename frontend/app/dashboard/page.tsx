@@ -10,43 +10,39 @@ export default function DashboardPage() {
   const router = useRouter();
   const [stats, setStats] = useState({ plannedRecipes: 0, weeksPlanned: 0, groceryItems: 0 });
   const [planCount, setPlanCount] = useState(0);
-  const [weeklyMeals, setWeeklyMeals] = useState<{ day: string; meal: string; servings?: number | null; recipe_id?: string | null }[]>([]);
+  const [weeklyMeals, setWeeklyMeals] = useState<{ day: string; date?: string | null; meal: string; servings?: number | null; recipe_id?: string | null }[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  // F-02: Das Dashboard beantwortet zuerst "Was kochen wir heute?".
-  const [todayRecipe, setTodayRecipe] = useState<any>(null);
+  // F-02/S-01: Das Dashboard beantwortet zuerst "Was kochen wir heute?".
+  // Das Gericht kommt aus GET /today und wird ueber das DATUM zugeordnet -
+  // vorher verglich das Dashboard Wochentagsnamen und zeigte an Monatsgrenzen
+  // das Gericht der falschen Woche.
+  const [todaySlot, setTodaySlot] = useState<any>(null);
+  const [heuteName, setHeuteName] = useState("");
 
   useEffect(() => {
     loadDashboard();
   }, []);
 
-  // F-02: Rezeptdaten (Bild, Zeit) fuer das Tagesgericht nachladen.
-  useEffect(() => {
-    const heute = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"][
-      new Date().getDay()
-    ];
-    const m = weeklyMeals.find((x) => x.day === heute);
-    if (!m?.recipe_id) {
-      setTodayRecipe(null);
-      return;
-    }
-    let abbruch = false;
-    (async () => {
-      try {
-        const res = await fetch(`${getApiBase()}/recipes/${m.recipe_id}`, { headers: authHeaders() });
-        if (res.ok && !abbruch) setTodayRecipe(await res.json());
-      } catch {
-        /* Bild/Zeit sind Beiwerk - das Gericht selbst steht schon da */
-      }
-    })();
-    return () => {
-      abbruch = true;
-    };
-  }, [weeklyMeals]);
-
   async function loadDashboard() {
     try {
       const headers = authHeaders();
+
+      // S-01: Tagesgericht ueber das Datum holen (nicht ueber Wochentagsnamen).
+      setHeuteName(
+        ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"][
+          new Date().getDay()
+        ],
+      );
+      try {
+        const todayRes = await fetch(`${getApiBase()}/today`, { headers });
+        if (todayRes.ok) {
+          const t = await todayRes.json();
+          setTodaySlot(t?.slot ?? null);
+        }
+      } catch {
+        /* Tageskarte ist optional - Rest der Seite laedt weiter */
+      }
 
       // B-08: Ein Konto ohne Haushalt/Profil hat hier nichts zu suchen -
       // sonst sieht der neue Nutzer drei Nullen und findet den Einstieg nicht.
@@ -92,11 +88,26 @@ export default function DashboardPage() {
             if (weeksRes.ok) {
               const weeks: any[] = await weeksRes.json();
               if (weeks.length > 0) {
-                const slots = weeks[0].meal_slots || [];
+                // S-01: Die Vorschau zeigt die Woche, in der HEUTE liegt -
+                // nicht blind die erste Woche des Monats. Ein Plan, der im
+                // November in KW 44 startet, darf am 30.11. nicht Woche 1
+                // zeigen.
+                const heute = new Date();
+                heute.setHours(0, 0, 0, 0);
+                const woche =
+                  (weeks as any[]).find((x) => {
+                    if (!x?.start_date) return false;
+                    const start = new Date(`${x.start_date}T00:00:00`);
+                    const ende = new Date(start);
+                    ende.setDate(ende.getDate() + 7);
+                    return heute >= start && heute < ende;
+                  }) ?? weeks[0];
+                const slots = woche.meal_slots || [];
                 const dayNames = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"];
                 setWeeklyMeals(
                   slots.map((s: any) => ({
                     day: dayNames[s.day_of_week - 1] || `Tag ${s.day_of_week}`,
+                    date: s.date ?? null,
                     meal: s.recipe_title || "Rezept",
                     // B-05: Auch hier skalieren. Vorher stand hier die
                     // Rezeptbasis ohne Multiplier - der Plan zeigte 3.0
@@ -180,21 +191,24 @@ export default function DashboardPage() {
 
       {/* F-02: 3-Sekunden-Regel - oben steht, was heute gekocht wird.
           Die alten Kennzahlen-Kacheln (Rezepte im Plan / Monatspläne /
-          Einkaufs-Items) hatten keinen Nutzwert und sind ersetzt. */}
+          Einkaufs-Items) hatten keinen Nutzwert und sind ersetzt.
+          S-01: Das Gericht kommt aus GET /today (Datum), nicht aus einem
+          Namensvergleich - damit stimmt es auch an Monatsgrenzen. */}
       {(() => {
-        const heuteName = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"][
-          new Date().getDay()
-        ];
-        const m = weeklyMeals.find((x) => x.day === heuteName);
+        const m = todaySlot;
         if (!m) return null;
         const minuten =
-          (todayRecipe?.prep_time_minutes ?? 0) + (todayRecipe?.cook_time_minutes ?? 0);
+          (m.prep_time_minutes ?? 0) + (m.cook_time_minutes ?? 0);
+        const portionen =
+          m.recipe_servings != null
+            ? Math.round(Number(m.recipe_servings) * Number(m.servings_multiplier ?? 1) * 10) / 10
+            : null;
         return (
           <div className="mb-6 overflow-hidden rounded-2xl border border-sprossa-ink/10 bg-white">
             <div className="flex flex-col sm:flex-row">
-              {todayRecipe?.image_url && (
+              {m.image_url && (
                 <img
-                  src={todayRecipe.image_url}
+                  src={m.image_url}
                   alt=""
                   className="h-40 w-full object-cover sm:h-auto sm:w-44"
                 />
@@ -203,10 +217,12 @@ export default function DashboardPage() {
                 <p className="text-xs font-bold uppercase tracking-wide text-sprossa-green">
                   Heute · {heuteName}
                 </p>
-                <h2 className="font-display text-2xl font-bold text-sprossa-ink">{m.meal}</h2>
+                <h2 className="font-display text-2xl font-bold text-sprossa-ink">
+                  {m.is_repeat ? `Reste: ${m.recipe_title}` : m.recipe_title}
+                </h2>
                 <p className="text-sm text-sprossa-muted-strong">
                   {minuten > 0 ? `${minuten} Minuten` : "Zeit wird geladen …"}
-                  {m.servings ? ` · ${m.servings} Portionen` : ""}
+                  {portionen ? ` · ${portionen} Portionen` : ""}
                 </p>
                 {m.recipe_id && (
                   <Link
@@ -271,9 +287,17 @@ export default function DashboardPage() {
         <div className="grid gap-3">
           {["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"].map((day) => {
             const meal = weeklyMeals.find((m) => m.day === day);
+            const datum = meal?.date
+              ? `${meal.date.slice(8, 10)}.${meal.date.slice(5, 7)}.`
+              : null;
             return (
               <div key={day} className="flex items-center justify-between border-b border-sprossa-ink/10 pb-2">
-                <span className="font-medium text-sprossa-ink">{day}</span>
+                <span className="font-medium text-sprossa-ink">
+                  {day}
+                  {datum && (
+                    <span className="ml-1.5 text-xs font-normal text-sprossa-muted">{datum}</span>
+                  )}
+                </span>
                 <span className="text-sm text-sprossa-muted">
                   {meal ? (
                     <>

@@ -833,6 +833,7 @@ def generate_weekly_plan_skeleton(
 
         slot = {
             "day_of_week": day,
+            "date": start_date + timedelta(days=day - 1),
             "meal_type": "dinner",
             "recipe_id": dinner_id,
             "servings_multiplier": 1.0,
@@ -860,6 +861,7 @@ def generate_weekly_plan_skeleton(
         if repeat_day <= 7:
             by_day[repeat_day] = {
                 "day_of_week": repeat_day,
+                "date": start_date + timedelta(days=repeat_day - 1),
                 "meal_type": "dinner",
                 "recipe_id": dinner_id,
                 "servings_multiplier": 1.0,
@@ -1120,6 +1122,7 @@ def generate_balanced_weekly_slots(
 
         slot = {
             "day_of_week": day,
+            "date": start_date + timedelta(days=day - 1),
             "meal_type": "dinner",
             "recipe_id": pick.id,
             "servings_multiplier": multiplier,
@@ -1151,6 +1154,7 @@ def generate_balanced_weekly_slots(
         if repeat_day <= 7:
             by_day[repeat_day] = {
                 "day_of_week": repeat_day,
+                "date": start_date + timedelta(days=repeat_day - 1),
                 "meal_type": "dinner",
                 "recipe_id": rid,
                 "servings_multiplier": mult,
@@ -1550,6 +1554,7 @@ async def generate_and_persist_monthly_plan(
             slot = await slot_repo.create(
                 weekly_plan_id=weekly.id,
                 day_of_week=sd["day_of_week"],
+                date=sd.get("date"),
                 meal_type=sd["meal_type"],
                 recipe_id=sd["recipe_id"],
                 servings_multiplier=sd["servings_multiplier"],
