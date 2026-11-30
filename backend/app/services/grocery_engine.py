@@ -229,6 +229,8 @@ _REDUNDANT_VARIANTS: frozenset[str] = frozenset({
     # ("Karotten (möhren)", "Knoblauch (zehen)", "Zwiebeln (zwiebel)").
     "möhren", "moehren", "mohrrüben", "mohrrueben",
     "zehe", "zehen", "zwiebel", "zwiebeln", "porree",
+    # Reifegrad/Zustand ohne Einkaufsrelevanz ("Bananen (reife)")
+    "reif", "reife", "reifer", "reifes", "klein", "kleine", "gross", "große",
 })
 
 
