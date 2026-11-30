@@ -183,6 +183,8 @@ _PREP_WORDS: tuple[str, ...] = (
     "tiefgekühlt", "tiefgekuehlt", "gefroren", "reif", "reife",
     "optional", "natur", "pulver", "fest", "fein", "grob", "halb",
     "in scheiben", "in stücken", "in stuecken", "am stück",
+    "vakuumiert", "vakuumverpackt", "geschält", "geschaelt", "entkernt",
+    "in ringen", "in streifen", "fein gehackt", "grob gehackt",
 )
 _PREP_RE = re.compile(
     r"(?:^|[\s,]+)(?:" + "|".join(re.escape(w) for w in _PREP_WORDS) + r")(?=$|[\s,]+)",
@@ -746,7 +748,11 @@ def grocery_item_display_name(
     base = _group_key(ingredient_name, category) or str(ingredient_name or "").strip()
     match = re.search(r"(?:^|;\s*)Varianten:\s*([^;]+)", str(notes or ""), re.IGNORECASE)
     if match:
-        variants = match.group(1).strip()
+        # S-06: Reine Zubereitungsangaben ("gekocht", "gehackt") sind kein
+        # Varianten-Hinweis - sie gehoeren nicht in den Einkaufsnamen.
+        teile = [v.strip() for v in match.group(1).split(",") if v.strip()]
+        relevant = [v for v in teile if _strip_preparation(v)]
+        variants = ", ".join(relevant)
         # Kein doppelter Klammerzusatz: wenn der Basisname bereits einen
         # Klammer-Hinweis enthält (z. B. "Hefe (frisch)"), nicht erneut anhängen.
         if variants and "(" not in base:

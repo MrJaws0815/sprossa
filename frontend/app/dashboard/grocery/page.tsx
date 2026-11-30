@@ -64,14 +64,53 @@ function dedupeGroceryLists(lists: any[]): any[] {
     if (newer) byKey.set(key, l);
   }
   return Array.from(byKey.values()).sort((a, b) => {
-    // Neueste Woche zuerst; Monatslisten (ohne KW) ganz nach oben.
+    // S-06(a): chronologisch aufsteigend – die kommende Woche steht links,
+    // aeltere Wochen wandern ins Archiv. Vorher war es absteigend (KW 53
+    // links, KW 49 rechts), was beim Einkaufen gegen den Kalender lief.
     const wa = listWeek(a);
     const wb = listWeek(b);
     if (wa == null && wb == null) return 0;
     if (wa == null) return -1;
     if (wb == null) return 1;
-    return wb - wa;
+    if (wa !== wb) return wa - wb;
+    // Innerhalb einer KW: Einkauf 1/3 vor 2/3 vor 3/3
+    const seg = (l: any) => Number(/(\d+)\//.exec(l?.segment_label ?? "")?.[1] ?? 9);
+    return seg(a) - seg(b);
   });
+}
+
+const WOCHENTAG_KURZ = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
+
+/** Montag der ISO-Woche (Jan-4-Regel, UTC – keine Sommerzeit-Verschiebung). */
+function montagDerKw(kw: number, jahr: number): Date {
+  const jan4 = new Date(Date.UTC(jahr, 0, 4));
+  const montag = new Date(jan4);
+  montag.setUTCDate(jan4.getUTCDate() - ((jan4.getUTCDay() + 6) % 7));
+  montag.setUTCDate(montag.getUTCDate() + (kw - 1) * 7);
+  return montag;
+}
+
+/**
+ * S-06(b): Kopfzeile wie "Einkauf Sa 05.12. – für Sa–Fr".
+ * Einkaufstag kommt aus dem Haushaltsprofil (1 = Mo … 7 = So), bei
+ * mehreren Einkaeufen aus dem Listen-Segment ("Einkauf 2/3" -> 2. Tag).
+ */
+function einkaufsZeitraum(list: any, shoppingDays: number[]): string {
+  const kw = listWeek(list);
+  if (kw == null) return "";
+  const jahr = Number(list?.iso_year ?? new Date().getUTCFullYear());
+  const segIdx = Number(/(\d+)\//.exec(list?.segment_label ?? "")?.[1] ?? 1) - 1;
+  const tag = shoppingDays[segIdx] ?? shoppingDays[0] ?? 6; // 6 = Samstag
+  const montag = montagDerKw(kw, jahr);
+  const datum = new Date(montag);
+  datum.setUTCDate(montag.getUTCDate() + (Math.min(Math.max(tag, 1), 7) - 1));
+  const ende = new Date(datum);
+  ende.setUTCDate(datum.getUTCDate() + 6);
+  const fmt = (d: Date) =>
+    `${String(d.getUTCDate()).padStart(2, "0")}.${String(d.getUTCMonth() + 1).padStart(2, "0")}.`;
+  const vonTag = WOCHENTAG_KURZ[(datum.getUTCDay() + 6) % 7];
+  const bisTag = WOCHENTAG_KURZ[(ende.getUTCDay() + 6) % 7];
+  return `Einkauf ${vonTag} ${fmt(datum)} – für ${vonTag}–${bisTag}`;
 }
 
 /** Chip-Beschriftung: "KW 46" bzw. "KW 46 · Einkauf 1/2". */
@@ -95,6 +134,8 @@ export default function GroceryPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [frequency, setFrequency] = useState<string | null>(null);
+  // S-06(b): Einkaufstage aus dem Haushaltsprofil (1 = Mo … 7 = So)
+  const [shoppingDays, setShoppingDays] = useState<number[]>([]);
   const cw = currentISOWeek();
   // Nur die neueste Liste der aktuellen ISO-KW als „aktuell" markieren.
   const currentListId = lists.find((l) => listWeek(l) === cw)?.id ?? null;
@@ -154,6 +195,9 @@ export default function GroceryPage() {
         if (Array.isArray(data) && data.length > 0) {
           const dp = data[0]?.dietary_profile || {};
           if (dp.shopping_frequency) setFrequency(dp.shopping_frequency);
+          if (Array.isArray(dp.shopping_days)) {
+            setShoppingDays(dp.shopping_days.map(Number).filter((d: number) => d >= 1 && d <= 7));
+          }
         }
       } catch {
         /* Frequenz ist optional – kein Fehlerzustand nötig */
@@ -312,7 +356,7 @@ export default function GroceryPage() {
         <div>
           <h1 className="flex items-center gap-2 font-display text-3xl font-bold text-sprossa-ink">
             <SprossMark size={26} color="#3A7D44" />
-            <span>Einkaufsliste{selectedList?.is_master_list ? " – Monatseinkauf" : (listWeek(selectedList) != null ? ` – KW ${listWeek(selectedList)}` : "")}</span>
+            <span>Einkaufsliste{selectedList?.is_master_list ? " – Monatseinkauf" : (listWeek(selectedList) != null ? ` – ${einkaufsZeitraum(selectedList, shoppingDays) || `KW ${listWeek(selectedList)}`}` : "")}</span>
           </h1>
           {frequency && (
             <p className="text-sm text-sprossa-muted mt-1">

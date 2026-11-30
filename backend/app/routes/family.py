@@ -10,7 +10,13 @@ from sqlalchemy import delete as sa_delete, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.database import GroceryItem, GroceryList, PantryItem, RecipeRating
+from app.models.database import (
+    GroceryItem,
+    GroceryList,
+    MonthlyPlan,
+    PantryItem,
+    RecipeRating,
+)
 
 from app.core.database import get_db
 from app.core.dependencies import get_current_user_id
@@ -1026,6 +1032,71 @@ async def list_grocery_lists(
         order_by=repo.model_class.generated_at.desc(),
     )
 
+    # S-06(c): Dieselbe Woche nicht mehrfach ausliefern.
+    # Bisher aggregierte die API ueber alle Plaene des Haushalts, dadurch
+    # erschien KW 49 nach jeder Regeneration erneut (dreifach im UI).
+    # Regel: Der neueste Monatsplan deckt seine Wochen ab; aeltere Plaene
+    # liefern nur Wochen, die der neueste Plan nicht enthaelt (z. B. Vorjahr
+    # KW 1/2026 neben KW 1/2027).
+    iso_years = await iso_year_by_week(db, [gl.monthly_plan_id for gl in lists])
+    plan_rows = (
+        await db.execute(
+            select(MonthlyPlan.household_id, MonthlyPlan.id)
+            .where(MonthlyPlan.household_id.in_(hh_ids))
+            .order_by(
+                MonthlyPlan.household_id,
+                MonthlyPlan.generated_at.desc().nullslast(),
+                MonthlyPlan.id,
+            )
+        )
+    ).all()
+    neuester_plan: dict = {}
+    for hh_id, plan_id in plan_rows:
+        neuester_plan.setdefault(hh_id, plan_id)
+
+    def _wochen_key(gl) -> tuple:
+        iso_jahr = iso_years.get((gl.monthly_plan_id, gl.week_number))
+        return (gl.household_id, iso_jahr, gl.week_number)
+
+    neu_keys = {
+        _wochen_key(gl)
+        for gl in lists
+        if gl.week_number is not None
+        and neuester_plan.get(gl.household_id) == gl.monthly_plan_id
+    }
+    lists = [
+        gl
+        for gl in lists
+        if gl.monthly_plan_id is None
+        or gl.week_number is None
+        or neuester_plan.get(gl.household_id) == gl.monthly_plan_id
+        or _wochen_key(gl) not in neu_keys
+    ]
+
+    # Letzte Sicherung (S-06c): Teilt sich eine KW auf mehrere Monatsplaene
+    # (Altbestand aus der Zeit vor der Monatsgrenze), gewinnt der neueste
+    # Plan. Listen desselben Plans bleiben erhalten – sie sind
+    # Einkaufstag-Segmente ("Einkauf 1/2", "2/2"), keine Dubletten.
+    _gruppen: dict = {}
+    for gl in lists:
+        if gl.week_number is None:
+            _key = ("master", gl.id)
+        else:
+            _key = (
+                gl.household_id,
+                iso_years.get((gl.monthly_plan_id, gl.week_number)),
+                gl.week_number,
+            )
+        _gruppen.setdefault(_key, []).append(gl)
+
+    lists = []
+    for _key, _gls in _gruppen.items():
+        if len({g.monthly_plan_id for g in _gls}) > 1:
+            _neuester = max(_gls, key=lambda g: g.generated_at or 0).monthly_plan_id
+            _gls = [g for g in _gls if g.monthly_plan_id == _neuester]
+        lists.extend(_gls)
+    lists.sort(key=lambda g: g.generated_at or 0, reverse=True)
+
     # Supermarkt aus dietary_profile lesen
     supermarket = "Rewe"
     if households:
@@ -1035,7 +1106,7 @@ async def list_grocery_lists(
     gi_repo_list = GroceryItemRepository(db)
     # Task 75: ISO-Jahr je (Plan, KW) einmalig auflösen – kein N+1 und keine
     # geratene Jahresangabe, wenn ein Plan kein Wochen-Startdatum hat.
-    iso_years = await iso_year_by_week(db, [gl.monthly_plan_id for gl in lists])
+    # (Bereits fuer die Dublettenfilterung oben berechnet.)
     result = []
     for gl in lists:
         # Explizit laden statt Lazy-Load auf gl.items (MissingGreenlet vermeiden)
