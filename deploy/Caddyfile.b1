@@ -16,8 +16,36 @@
 # MUTUALLY EXCLUSIVE; die erste passende Regel gewinnt. Deshalb steht der
 # 403-Block VOR dem allgemeinen /api*-Proxy.
 
+
+# S-09: CSP nur fuer die statischen Landing-/Rechtsseiten. App-Routen
+# (/login, /dashboard, ...) bekommen ihre CSP aus next.config.ts - zwei
+# CSP-Header auf derselben Antwort wuerden sich gegenseitig verschaerfen.
+(landing_csp) {
+	header {
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; manifest-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+	}
+}
+
 sprossa.de {
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+	}
 	encode gzip
+
+	# S-10: Zugriffs-Logfiles mit 14-Tage-Aufbewahrung (DSGVO: konkrete Frist).
+	log {
+		output file /var/log/caddy/access.log {
+			roll_size 50mb
+			roll_keep_for 336h
+			roll_keep 10
+		}
+		level INFO
+		format json
+	}
 
 	# ── 0) Internes Traffic-Dashboard: öffentlich komplett gesperrt ──
 	# Muss VOR dem /api*-Proxy stehen, sonst wird es öffentlich erreichbar.
@@ -33,7 +61,7 @@ sprossa.de {
 
 	# ── 2) App-Seiten -> Next.js-Container ──
 	# Nur echte App-Routen. / und /features bleiben Landingpage.
-	@app path /login* /register* /forgot-password* /reset-password* /onboarding* /dashboard*
+	@app path /login* /register* /forgot-password* /reset-password* /onboarding* /dashboard* /sw.js /manifest.webmanifest /icon-192.png /icon-512.png /apple-touch-icon.png
 	handle @app {
 		reverse_proxy 127.0.0.1:3000
 	}
@@ -46,6 +74,7 @@ sprossa.de {
 			root /opt/sprossa/landing
 		}
 		handle @inLanding {
+			import landing_csp
 			root * /opt/sprossa/landing
 			file_server
 		}
@@ -63,12 +92,14 @@ sprossa.de {
 	# ── 5) Rechtsseiten: eigene Verzeichnisse mit index.html ──
 	@legal path /impressum* /datenschutz* /agb* /bildnachweis*
 	handle @legal {
+		import landing_csp
 		root * /opt/sprossa/landing
 		file_server
 	}
 
 	# ── 6) Alles andere: statische Landingpage (byte-gleich zum Ist-Zustand) ──
 	handle {
+		import landing_csp
 		root * /opt/sprossa/landing
 		try_files {path} /index.html
 		file_server

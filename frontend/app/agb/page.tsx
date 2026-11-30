@@ -380,7 +380,7 @@ export default function AgbPage() {
       </p>
 
       <hr className="mt-10 border-sprossa-ink/12" />
-      <p className="text-sm text-sprossa-muted-strong">Stand: November 2026</p>
+      <p className="text-sm text-sprossa-muted-strong">Stand: 30. November 2026</p>
       <div className="mt-6">
         <Link href="/" className="font-semibold text-sprossa-green underline">← Zurück zur Startseite</Link>
       </div>

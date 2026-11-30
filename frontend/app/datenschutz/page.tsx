@@ -174,7 +174,7 @@ export default function DatenschutzPage() {
       </p>
       <ul className="list-disc pl-5 space-y-1 mt-2">
         <li><strong>Haushalt:</strong> Haushaltsname, Ernährungsprofil (Ernährungsform, Küchenrichtungen, Fokusthemen, Abneigungen)</li>
-        <li><strong>Haushaltsmitglieder:</strong> Name, optional Alter und Gewicht (für die Portionsberechnung), Allergien und Unverträglichkeiten, Ernährungsziele, freie Notizen, Status aktiv/inaktiv</li>
+        <li><strong>Haushaltsmitglieder:</strong> Name, optional Alter, Allergien und Unverträglichkeiten, freie Notizen, Status aktiv/inaktiv (Gewicht und Ernährungsziele erheben wir nicht)</li>
         <li><strong>Rezepte:</strong> Titel, Beschreibung, Zutaten, Zubereitung, Portionen, Tags, Bild- und Quellenangaben</li>
         <li><strong>Pläne:</strong> Monats- und Wochenpläne, Mahlzeiten an Wochentagen, Portionsfaktoren, Wiederholungen, Notizen</li>
         <li><strong>Einkaufslisten:</strong> Zutaten, Mengen, Kategorien, abgehakte Positionen, Notizen</li>
@@ -204,6 +204,12 @@ export default function DatenschutzPage() {
         gesondert ab, sobald Sie Allergien auswählen; der Zeitpunkt wird als
         Nachweis gespeichert. Ohne Einwilligung berücksichtigen wir keine
         Allergien – die übrige Nutzung bleibt möglich.
+      </p>
+      <p className="mt-2">
+        Der Kontoinhaber legt Profile für Haushaltsmitglieder an und erteilt
+        Einwilligungen stellvertretend für minderjährige Mitglieder. Er
+        bestätigt dabei, zur Vertretung berechtigt zu sein; die Einwilligung
+        kann jederzeit im Profil widerrufen werden.
       </p>
       <p className="mt-2">
         Sie können die Einwilligung jederzeit im Profil widerrufen und die
@@ -334,7 +340,7 @@ export default function DatenschutzPage() {
 
       <h2 className="text-xl font-bold mt-6 mb-3">14. Speicherdauer</h2>
       <ul className="list-disc pl-5 space-y-1 mt-2">
-        <li><strong>Server-Logfiles:</strong> nur so lange, wie es für Betrieb, Fehleranalyse und Angriffabwehr erforderlich ist</li>
+        <li><strong>Server-Logfiles:</strong> nur so lange, wie es für Betrieb, Fehleranalyse und Angriffabwehr erforderlich ist – längstens 14 Tage, danach automatische Löschung</li>
         <li><strong>Warteliste:</strong> bis zum Widerruf; ohne Einladung in die Beta löschen wir den Eintrag spätestens 12 Monate nach Ende der Beta-Phase</li>
         <li><strong>Bestätigungs- und Reset-Token:</strong> 48 Stunden bzw. eine Stunde, danach ungültig</li>
         <li><strong>Konto, Haushalts- und Plandaten:</strong> bis zur Löschung des Kontos; danach Löschung innerhalb von 30 Tagen</li>
@@ -412,7 +418,7 @@ export default function DatenschutzPage() {
       </p>
 
       <hr className="mt-10 border-sprossa-ink/12" />
-      <p className="text-sm text-sprossa-muted-strong">Stand: November 2026</p>
+      <p className="text-sm text-sprossa-muted-strong">Stand: 30. November 2026</p>
       <div className="mt-6">
         <Link href="/" className="font-semibold text-sprossa-green underline">← Zurück zur Startseite</Link>
       </div>
