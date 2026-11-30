@@ -46,3 +46,6 @@ tmp_*.*
 
 # Scratch/Bildbatches (nie versionieren – hat 1,2 GB History gekostet)
 tmp/
+
+# DB-Backups gehoeren nicht ins Repo
+backups/
