@@ -925,17 +925,29 @@ def _select_cook_once_for_week(
     week_number: int,
     start_date: date,
     count: int,
+    schon_verwendet: Optional[set[UUID]] = None,
 ) -> list[UUID]:
-    """Task 83: Wählt N Cook-once-Rezepte deterministisch pro Woche.
+    """Task 83 / S-02: Wählt N Cook-once-Rezepte deterministisch pro Woche.
 
     Seed-basiert und pro Woche rotierend, damit nicht immer dieselben Rezepte
-    erscheinen. Bei zu kleinem Pool werden so viele wie möglich gewählt.
+    erscheinen.
+
+    S-02b: `schon_verwendet` enthaelt die Cook-Once-Rezepte der Vorwochen im
+    selben Monatsplan. Sie werden gemieden, damit sich ein Gericht nicht
+    Woche fuer Woche wiederholt (Befund: Wuerstchen-Eintopf in allen fuenf
+    Dezember-Wochen). Erst wenn der unverbrauchte Vorrat nicht mehr reicht,
+    beginnt die Rotation von vorn - dann aber bewusst.
     """
     if not cook_once_ids or count <= 0:
         return []
+    verwendet = schon_verwendet or set()
+    pool = [r for r in cook_once_ids if r not in verwendet]
+    if len(pool) < count:
+        # Vorrat aufgebraucht - Rotation startet neu
+        pool = list(cook_once_ids)
     rng = random.Random(_week_seed(week_number, start_date) + 9173)
-    k = min(count, len(cook_once_ids))
-    return rng.sample(list(cook_once_ids), k)
+    k = min(count, len(pool))
+    return rng.sample(pool, k)
 
 
 def generate_balanced_weekly_slots(
@@ -952,6 +964,7 @@ def generate_balanced_weekly_slots(
     cuisines: Optional[list[str]] = None,
     preferred_ids: Optional[set[UUID]] = None,
     cuisine_counter_start: Optional[dict[str, int]] = None,
+    cook_once_verwendet: Optional[set[UUID]] = None,
 ) -> list[dict]:
     """Task 20/83: Erzeugt 7 Dinner-MealSlots mit Balanceregel + CookOnce.
 
@@ -984,7 +997,8 @@ def generate_balanced_weekly_slots(
     selected_cook_once: list[UUID] = []
     if cook_once_enabled:
         selected_cook_once = _select_cook_once_for_week(
-            cook_once_pool, week_number, start_date, n
+            cook_once_pool, week_number, start_date, max(n, 2),
+            schon_verwendet=cook_once_verwendet,
         )
 
     # Verteilung auf Tage: 1, 3, 5, 7 … (Repeat an Tag+2 passt in die Woche).
@@ -1109,6 +1123,9 @@ def generate_balanced_weekly_slots(
             "meal_type": "dinner",
             "recipe_id": pick.id,
             "servings_multiplier": multiplier,
+            # S-02b: markiert den Kochtag, damit die Monatsschleife weiss,
+            # welche Cook-Once-Rezepte schon dran waren
+            "cook_once_tag": bool(ist_cook_once),
         "cuisine_counter": dict(cuisine_counter),
             "is_repeat": False,
         }
@@ -1488,6 +1505,8 @@ async def generate_and_persist_monthly_plan(
     MAX_PREFERRED_PRO_MONAT = 2
     # B-04: Kuechen-Verteilung ueber den Monat, nicht pro Woche
     _kuechen_zaehler: dict = {}
+    # S-02b: Cook-Once-Rezepte, die im Monat schon dran waren
+    _cook_once_verwendet: set = set()
 
     for week_idx in range(num_weeks):
         # Pro Woche neu. Eine Liste ausserhalb der Schleife fuehrt dazu, dass
@@ -1509,6 +1528,7 @@ async def generate_and_persist_monthly_plan(
         # und erzwungener CookOnce-Einplanung.
         slot_dicts = generate_balanced_weekly_slots(
             cuisine_counter_start=_kuechen_zaehler,
+            cook_once_verwendet=_cook_once_verwendet,
             week_number=week_num,
             start_date=week_start,
             available_recipes=filtered,
@@ -1578,6 +1598,9 @@ async def generate_and_persist_monthly_plan(
 
         if slot_dicts:
             _kuechen_zaehler = slot_dicts[-1].get("cuisine_counter", _kuechen_zaehler)
+            for _sd in slot_dicts:
+                if _sd.get("cook_once_tag"):
+                    _cook_once_verwendet.add(_sd["recipe_id"])
 
         for sd in slot_dicts:
             if sd["recipe_id"] in config.preferred_recipe_ids:
