@@ -141,6 +141,11 @@ INGREDIENT_GROUP_RULES: list[tuple[str, str, Optional[tuple[str, ...]]]] = [
     (r"(?:cherry)?tomaten?$", "Tomaten", ("gemüse", "gemuese", "vegetables")),
     (r"^knoblauch(?:zehe|zehen)?(?:\s*\(.*\))?$", "Knoblauch", None),
     (r"^zwiebeln?$", "Zwiebeln", ("gemüse", "gemuese", "vegetables")),
+    # S-06: Synonyme zusammenfuehren (S-06 nennt Porree = Lauch)
+    (r"^(?:lauch|porree)$", "Lauch", None),
+    (r"^(?:brühe|bruehe|gemüsebrühe|gemuesebruehe|h[üu]hnerbr[üu]he|gem[üu]sebr[üu]he)$", "Gemüsebrühe", None),
+    # S-06: Sauerrahm = Sour Cream
+    (r"^(?:sauerrahm|sour\s*cream|schmand)$", "Sauerrahm", None),
     (r"^(?:äpfel|aepfel|apfel)$", "Aepfel", ("obst", "fruit", "fruits")),
     (r"^(?:karotten|m[oö]hren|mohrr(?:ü|ue)ben)$", "Karotten", ("gemüse", "gemuese", "vegetables")),
     (r"paprika$", "Paprika", ("gemüse", "gemuese", "vegetables")),
@@ -163,11 +168,39 @@ _GROUP_RULES_COMPILED = [
 
 _PAREN_RE = re.compile(r"\s*\([^)]*\)")
 
+# S-06: Zubereitungs- und Zustandsangaben gehoeren nicht in den Artikelnamen.
+# Sie standen bisher als Klammer-/Kommazusatz im Namen und erzeugten Dubletten
+# in der Einkaufsliste ("Knoblauch" + "Knoblauchzehe, gehackt",
+# "Gemüsebrühe" + "Gemüsebrühe (Pulver)", "Gouda" + "Gouda (gerieben)").
+_PREP_WORDS: tuple[str, ...] = (
+    "gehackt", "gehackte", "gehackter", "gehacktes",
+    "gerieben", "geriebene", "geriebener", "geriebenes",
+    "gemahlen", "gemahlene", "gemahlener",
+    "geschnitten", "geschnittene", "gewürfelt", "gewuerfelt",
+    "frisch", "frische", "frischer", "frisches",
+    "getrocknet", "getrocknete", "getrockneter",
+    "geröstet", "geroestet", "gekocht", "vorgekocht", "abgetropft",
+    "tiefgekühlt", "tiefgekuehlt", "gefroren", "reif", "reife",
+    "optional", "natur", "pulver", "fest", "fein", "grob", "halb",
+    "in scheiben", "in stücken", "in stuecken", "am stück",
+)
+_PREP_RE = re.compile(
+    r"(?:^|[\s,]+)(?:" + "|".join(re.escape(w) for w in _PREP_WORDS) + r")(?=$|[\s,]+)",
+    re.IGNORECASE,
+)
+
+
+def _strip_preparation(name: str) -> str:
+    """Entfernt Klammerzusatz und Zubereitungsangabe, behaelt Schreibweise."""
+    value = _PAREN_RE.sub(" ", str(name or ""))
+    value = _PREP_RE.sub(" ", value)
+    value = value.replace(",", " ")
+    return " ".join(value.split()).strip(" -")
+
 
 def _normalize_ingredient_name(name: str) -> str:
     """Entfernt Klammerzusätze, normalisiert Whitespace und lowercase."""
-    value = _PAREN_RE.sub(" ", str(name or ""))
-    return " ".join(value.split()).strip().lower()
+    return _strip_preparation(name).lower()
 
 
 def _group_key(name: str, category: Optional[str] = None) -> str:
@@ -186,9 +219,9 @@ def _group_key(name: str, category: Optional[str] = None) -> str:
             continue
         if regex.match(normalized):
             return group
-    # Kein Treffer: Originalname (ohne Klammer-/Whitespace-Bereinigung) erhalten,
-    # damit Schreibweise und Unterscheidbarkeit nicht verloren gehen.
-    return " ".join(str(name or "").split()).strip()
+    # Kein Treffer: bereinigter Name (ohne Klammer-/Zubereitungszusatz).
+    # Der Zusatz erscheint als Varianten-Hinweis am Listeneintrag.
+    return _strip_preparation(name) or " ".join(str(name or "").split()).strip()
 
 
 def _variant_suffix(name: str, group: str) -> str:
@@ -476,8 +509,10 @@ def round_to_purchasable(quantity: float, unit: str) -> float:
 
     u = (unit or "").strip().lower()
     if u in {"stück", "stueck", "stk", "st", "stk."}:
+        # S-06: Ein halbes Stueck kann man nicht kaufen - immer aufrunden.
+        # Vorher stand "Zwiebeln 0,5 Stück" in der Liste.
         if q < 1:
-            return 0.5 if q >= 0.25 else 1.0
+            return 1.0
         return float(round(q))
     if u in {"tl", "el", "prise", "prüse", "bund", "zehe", "zehen", "dose", "dosen",
              "päckchen", "paeckchen", "packung", "packungen"}:

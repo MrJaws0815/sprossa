@@ -1,0 +1,1647 @@
+[
+  {
+    "title": "Kürbis-Linsen-Eintopf mit geräuchertem Paprika",
+    "description": "Herbstlicher Eintopf aus Hokkaido-Kürbis und Tellerlinsen, der durch geräuchertes Paprikapulver eine angenehm rauchige Note bekommt. Die doppelte Portion steht am nächsten Tag schon im Kühlschrank.",
+    "servings": 4,
+    "prep_time_minutes": 10,
+    "cook_time_minutes": 20,
+    "difficulty": "easy",
+    "recipe_role": "main",
+    "is_public": true,
+    "cook_once_eat_twice": true,
+    "leftover_recipe_title": "Linsen-Kürbis-Suppe mit geröstetem Brot",
+    "tags": [
+      "deutsch",
+      "vegetarisch",
+      "veggie",
+      "schnell",
+      "cook_once",
+      "herbst",
+      "eintopf",
+      "hülsenfrüchte"
+    ],
+    "allergens": [
+      "sellerie"
+    ],
+    "kid_friendly_tip": "Die Kinder können die Kürbiswürfel mit einem Löffel aus der ausgehöhlten Kürbishälfte kratzen und die Linsen im Sieb abspülen.",
+    "instructions": "1. Hokkaido-Kürbis (800 g) waschen, halbieren, die Kerne mit einem Löffel ausschaben und das Fruchtfleisch mit Schale in 2 cm große Würfel schneiden.\n2. Karotten (2 Stück) schälen und in Scheiben schneiden, Sellerieknolle (150 g) in kleine Würfel. Zwiebeln und Knoblauch fein hacken.\n3. 2 EL Olivenöl in einem großen Topf erhitzen, Zwiebeln und Knoblauch darin 3 Min. glasig dünsten.\n4. Kürbis, Karotten und Sellerie zugeben und 3 Min. bei großer Hitze anbraten, bis die Ränder Farbe haben.\n5. 2 EL Tomatenmark und 2 TL geräuchertes Paprikapulver einrühren, 1 Min. mitrösten und mit 1 l Gemüsebrühe ablöschen.\n6. 250 g Tellerlinsen kalt abspülen, in den Topf geben und 13 Min. köcheln lassen, bis sie bissfest-weich sind.\n7. Mit 1 TL Thymian, Salz und Pfeffer abschmecken. Die Hälfte in Behälter füllen – das ist die Portion für den Folgetag.\n8. Restliche Suppe in Schalen füllen und mit 2 EL Kürbiskernen bestreuen.",
+    "source": "Sprossa-Redaktion (eigene Rezeptentwicklung)",
+    "ingredients": [
+      {
+        "name": "Hokkaido-Kürbis",
+        "quantity": 800,
+        "unit": "g",
+        "category": "Gemüse"
+      },
+      {
+        "name": "Tellerlinsen",
+        "quantity": 250,
+        "unit": "g",
+        "category": "Hülsenfrüchte"
+      },
+      {
+        "name": "Karotten",
+        "quantity": 2,
+        "unit": "Stück",
+        "category": "Gemüse"
+      },
+      {
+        "name": "Sellerieknolle",
+        "quantity": 150,
+        "unit": "g",
+        "category": "Gemüse"
+      },
+      {
+        "name": "Zwiebeln",
+        "quantity": 2,
+        "unit": "Stück",
+        "category": "Gemüse"
+      },
+      {
+        "name": "Knoblauchzehen",
+        "quantity": 2,
+        "unit": "Zehe",
+        "category": "Gemüse"
+      },
+      {
+        "name": "Tomatenmark",
+        "quantity": 2,
+        "unit": "EL",
+        "category": "Konserven"
+      },
+      {
+        "name": "Geräuchertes Paprikapulver",
+        "quantity": 2,
+        "unit": "TL",
+        "category": "Gewürze"
+      },
+      {
+        "name": "Gemüsebrühe",
+        "quantity": 1000,
+        "unit": "ml",
+        "category": "Konserven"
+      },
+      {
+        "name": "Olivenöl",
+        "quantity": 2,
+        "unit": "EL",
+        "category": "Soßen & Öle"
+      },
+      {
+        "name": "Thymian (getrocknet)",
+        "quantity": 1,
+        "unit": "TL",
+        "category": "Gewürze"
+      },
+      {
+        "name": "Kürbiskerne",
+        "quantity": 2,
+        "unit": "EL",
+        "category": "Nüsse & Kerne"
+      }
+    ]
+  },
+  {
+    "title": "Kartoffel-Lauch-Suppe mit Käse-Croûtons",
+    "description": "Cremige Kartoffelsuppe mit viel Lauch, einem Schuss Sahne und knusprigen Brotwürfeln. Am Folgetag als Suppe mit Einlage oder als Kartoffel-Lauch-Auflauf.",
+    "servings": 4,
+    "prep_time_minutes": 10,
+    "cook_time_minutes": 20,
+    "difficulty": "easy",
+    "recipe_role": "main",
+    "is_public": true,
+    "cook_once_eat_twice": true,
+    "leftover_recipe_title": "Kartoffel-Lauch-Auflauf mit Käsekruste",
+    "tags": [
+      "deutsch",
+      "vegetarisch",
+      "veggie",
+      "schnell",
+      "cook_once",
+      "winter",
+      "suppe",
+      "laktose",
+      "gluten"
+    ],
+    "allergens": [
+      "gluten",
+      "milch"
+    ],
+    "kid_friendly_tip": "Die Kinder können die Brotwürfel in einer Schüssel mit Öl mischen und die Käsereste über die Suppe streuen. Beim Pürieren bleibt der Topf außer Reichweite.",
+    "instructions": "1. 700 g mehligkochende Kartoffeln schälen und in 1,5 cm große Würfel schneiden.\n2. 2 Stangen Lauch putzen, längs halbieren, unter fließendem Wasser gründlich waschen und in 1 cm breite Ringe schneiden. 1 Zwiebel würfeln.\n3. 30 g Butter in einem Topf schmelzen, die Zwiebel 2 Min. andünsten, dann den Lauch zugeben und 3 Min. mitbraten.\n4. Kartoffeln und 1 l Gemüsebrühe angießen, aufkochen und 12 Min. zugedeckt köcheln lassen.\n5. In der Zwischenzeit 4 Scheiben Brot würfeln und in 2 EL Öl goldbraun rösten, 100 g Gouda reiben.\n6. Die Suppe mit dem Stabmixer fein pürieren, 150 ml Sahne einrühren und mit Salz, Pfeffer und 1 Prise Muskat abschmecken – danach nicht mehr kochen lassen.\n7. Die Hälfte der Suppe für den Folgetag abfüllen. Die restliche Suppe mit Käse und Croûtons servieren.",
+    "source": "Sprossa-Redaktion (eigene Rezeptentwicklung)",
+    "ingredients": [
+      {
+        "name": "Kartoffeln",
+        "quantity": 700,
+        "unit": "g",
+        "category": "Gemüse"
+      },
+      {
+        "name": "Lauch",
+        "quantity": 2,
+        "unit": "Stück",
+        "category": "Gemüse"
+      },
+      {
+        "name": "Zwiebeln",
+        "quantity": 1,
+        "unit": "Stück",
+        "category": "Gemüse"
+      },
+      {
+        "name": "Butter",
+        "quantity": 30,
+        "unit": "g",
+        "category": "Milchprodukte"
+      },
+      {
+        "name": "Gemüsebrühe",
+        "quantity": 1000,
+        "unit": "ml",
+        "category": "Konserven"
+      },
+      {
+        "name": "Brot (altbacken)",
+        "quantity": 4,
+        "unit": "Scheiben",
+        "category": "Getreide"
+      },
+      {
+        "name": "Gouda",
+        "quantity": 100,
+        "unit": "g",
+        "category": "Milchprodukte"
+      },
+      {
+        "name": "Sahne",
+        "quantity": 150,
+        "unit": "ml",
+        "category": "Milchprodukte"
+      },
+      {
+        "name": "Rapsöl",
+        "quantity": 2,
+        "unit": "EL",
+        "category": "Soßen & Öle"
+      },
+      {
+        "name": "Muskat (gemahlen)",
+        "quantity": 1,
+        "unit": "Prise",
+        "category": "Gewürze"
+      }
+    ]
+  },
+  {
+    "title": "Ofengemüse mit Feta und Kräuterkartoffeln",
+    "description": "Kartoffeln, Möhren und Pastinaken werden mit Feta und Kürbiskernen auf dem Blech geröstet – wenig Aufwand, viel Ofenkaramell. Die Reste werden am nächsten Tag mit Nudeln zum Auflauf.",
+    "servings": 4,
+    "prep_time_minutes": 10,
+    "cook_time_minutes": 20,
+    "difficulty": "easy",
+    "recipe_role": "main",
+    "is_public": true,
+    "cook_once_eat_twice": true,
+    "leftover_recipe_title": "Ofengemüse-Nudelauflauf mit Feta",
+    "tags": [
+      "deutsch",
+      "vegetarisch",
+      "veggie",
+      "schnell",
+      "cook_once",
+      "winter",
+      "ofengericht",
+      "kartoffeln",
+      "laktose"
+    ],
+    "allergens": [
+      "milch"
+    ],
+    "kid_friendly_tip": "Die Kinder können Kartoffelwürfel und Feta-Stücke auf dem Blech verteilen und die Kräuter darüberstreuen. Das heiße Blech hebt ein Erwachsener aus dem Ofen.",
+    "instructions": "1. Den Ofen auf 220 °C Ober-/Unterhitze vorheizen. 600 g Kartoffeln waschen und ungeschält in 2 cm große Würfel schneiden.\n2. 3 Möhren, 2 Pastinaken und 2 rote Zwiebeln putzen und in ähnlich große Stücke schneiden.\n3. Alles auf einem Blech mit 3 EL Olivenöl, 1 TL Salz, 1 TL Paprikapulver und 1 TL getrocknetem Oregano vermengen.\n4. Das Gemüse 12 Min. auf mittlerer Schiene rösten.\n5. In der Zwischenzeit 200 g Feta in Würfel schneiden und 2 EL Kürbiskerne abmessen.\n6. Das Blech herausnehmen, Feta und Kerne zwischen das Gemüse streuen und weitere 8 Min. backen, bis der Käse weich ist.\n7. Mit 1 EL Zitronensaft beträufeln. Die Hälfte abfüllen und für den Folgetag kalt stellen, den Rest direkt servieren.",
+    "source": "Sprossa-Redaktion (eigene Rezeptentwicklung)",
+    "ingredients": [
+      {
+        "name": "Kartoffeln",
+        "quantity": 600,
+        "unit": "g",
+        "category": "Gemüse"
+      },
+      {
+        "name": "Möhren",
+        "quantity": 3,
+        "unit": "Stück",
+        "category": "Gemüse"
+      },
+      {
+        "name": "Pastinaken",
+        "quantity": 2,
+        "unit": "Stück",
+        "category": "Gemüse"
+      },
+      {
+        "name": "Rote Zwiebeln",
+        "quantity": 2,
+        "unit": "Stück",
+        "category": "Gemüse"
+      },
+      {
+        "name": "Feta",
+        "quantity": 200,
+        "unit": "g",
+        "category": "Milchprodukte"
+      },
+      {
+        "name": "Kürbiskerne",
+        "quantity": 2,
+        "unit": "EL",
+        "category": "Nüsse & Kerne"
+      },
+      {
+        "name": "Olivenöl",
+        "quantity": 3,
+        "unit": "EL",
+        "category": "Soßen & Öle"
+      },
+      {
+        "name": "Paprikapulver (edelsüß)",
+        "quantity": 1,
+        "unit": "TL",
+        "category": "Gewürze"
+      },
+      {
+        "name": "Oregano (getrocknet)",
+        "quantity": 1,
+        "unit": "TL",
+        "category": "Gewürze"
+      },
+      {
+        "name": "Zitronensaft",
+        "quantity": 1,
+        "unit": "EL",
+        "category": "Soßen & Öle"
+      },
+      {
+        "name": "Salz",
+        "quantity": 1,
+        "unit": "TL",
+        "category": "Gewürze"
+      }
+    ]
+  },
+  {
+    "title": "Kraut-Kartoffel-Pfanne mit Kümmel und Apfel",
+    "description": "Weißkohl und Kartoffeln braten in einer Pfanne zu einem deftigen Wintergericht mit Apfel und Kümmel. Am nächsten Tag wird daraus ein überbackener Krautauflauf.",
+    "servings": 4,
+    "prep_time_minutes": 10,
+    "cook_time_minutes": 20,
+    "difficulty": "easy",
+    "recipe_role": "main",
+    "is_public": true,
+    "cook_once_eat_twice": true,
+    "leftover_recipe_title": "Kraut-Kartoffel-Auflauf mit Käse",
+    "tags": [
+      "deutsch",
+      "vegetarisch",
+      "vegan",
+      "veggie",
+      "schnell",
+      "cook_once",
+      "winter",
+      "pfanne",
+      "kartoffeln"
+    ],
+    "allergens": [],
+    "kid_friendly_tip": "Die Kinder können die Kohlstreifen mit den Händen in eine Schüssel zupfen und die Apfelwürfel mit einem Plastikmesser schneiden.",
+    "instructions": "1. 600 g festkochende Kartoffeln schälen, in 1 cm große Würfel schneiden und in Salzwasser 6 Min. vorkochen, dann abgießen.\n2. 500 g Weißkohl putzen, vierteln, den Strunk entfernen und den Kohl in 1 cm breite Streifen schneiden.\n3. 1 Zwiebel würfeln, 1 Apfel schälen und in 1 cm große Würfel schneiden.\n4. 3 EL Rapsöl in einer großen Pfanne erhitzen, die Zwiebel 2 Min. andünsten, die Kartoffeln zugeben und 4 Min. goldbraun braten.\n5. Kohl und Apfel zugeben, 1 TL Kümmel und 1 TL Salz einstreuen und alles 5 Min. bei großer Hitze wenden.\n6. Mit 100 ml Wasser ablöschen und 3 Min. zugedeckt garen, bis der Kohl bissfest weich ist.\n7. Mit Pfeffer und 1 EL Zitronensaft abschmecken. Die Hälfte für den Folgetag beiseitestellen.",
+    "source": "Sprossa-Redaktion (eigene Rezeptentwicklung)",
+    "ingredients": [
+      {
+        "name": "Kartoffeln",
+        "quantity": 600,
+        "unit": "g",
+        "category": "Gemüse"
+      },
+      {
+        "name": "Weißkohl",
+        "quantity": 500,
+        "unit": "g",
+        "category": "Gemüse"
+      },
+      {
+        "name": "Zwiebeln",
+        "quantity": 1,
+        "unit": "Stück",
+        "category": "Gemüse"
+      },
+      {
+        "name": "Apfel",
+        "quantity": 1,
+        "unit": "Stück",
+        "category": "Obst"
+      },
+      {
+        "name": "Rapsöl",
+        "quantity": 3,
+        "unit": "EL",
+        "category": "Soßen & Öle"
+      },
+      {
+        "name": "Kümmel (gemahlen)",
+        "quantity": 1,
+        "unit": "TL",
+        "category": "Gewürze"
+      },
+      {
+        "name": "Zitronensaft",
+        "quantity": 1,
+        "unit": "EL",
+        "category": "Soßen & Öle"
+      },
+      {
+        "name": "Salz",
+        "quantity": 1,
+        "unit": "TL",
+        "category": "Gewürze"
+      }
+    ]
+  },
+  {
+    "title": "Linsen-Bolognese mit Spaghetti",
+    "description": "Rote Linsen und passierte Tomaten kochen in 20 Minuten zu einer dichten Bolognese, die Kindern optisch und geschmacklich vertraut ist. Die Reste werden am Folgetag zum Auflauf mit Mozzarella.",
+    "servings": 4,
+    "prep_time_minutes": 10,
+    "cook_time_minutes": 20,
+    "difficulty": "easy",
+    "recipe_role": "main",
+    "is_public": true,
+    "cook_once_eat_twice": true,
+    "leftover_recipe_title": "Linsen-Bolognese-Auflauf mit Mozzarella",
+    "tags": [
+      "italienisch",
+      "vegetarisch",
+      "veggie",
+      "schnell",
+      "cook_once",
+      "herbst",
+      "nudeln",
+      "hülsenfrüchte",
+      "laktose",
+      "gluten"
+    ],
+    "allergens": [
+      "gluten",
+      "milch",
+      "sellerie"
+    ],
+    "kid_friendly_tip": "Die Kinder können die Linsen in den Topf rieseln lassen und die Spaghetti mit einer Zange aus dem Wasser heben. Das heiße Wasser bleibt am Herd.",
+    "instructions": "1. 1 Zwiebel, 1 Karotte und 1 Stange Sellerie fein würfeln, 2 Knoblauchzehen hacken – das ist das Soffritto.\n2. 2 EL Olivenöl in einem weiten Topf erhitzen und das Gemüse 4 Min. glasig dünsten.\n3. 2 EL Tomatenmark und 1 TL Oregano einrühren und 1 Min. anrösten.\n4. 700 g passierte Tomaten und 200 ml Wasser angießen, dann 200 g rote Linsen einstreuen.\n5. Alles 14 Min. offen köcheln lassen, bis die Linsen weich sind, und mit Salz, Pfeffer und 1 Prise Zucker abschmecken.\n6. Parallel 400 g Spaghetti in Salzwasser nach Packungsangabe kochen (ca. 9 Min.) und abgießen.\n7. Die Spaghetti mit der Hälfte der Sauce mischen und mit 40 g geriebenem Parmesan servieren.\n8. Die restliche Sauce abkühlen lassen und für den Folgetag in den Kühlschrank stellen.",
+    "source": "Sprossa-Redaktion (eigene Rezeptentwicklung)",
+    "ingredients": [
+      {
+        "name": "Zwiebeln",
+        "quantity": 1,
+        "unit": "Stück",
+        "category": "Gemüse"
+      },
+      {
+        "name": "Karotten",
+        "quantity": 1,
+        "unit": "Stück",
+        "category": "Gemüse"
+      },
+      {
+        "name": "Sellerie",
+        "quantity": 1,
+        "unit": "Stange",
+        "category": "Gemüse"
+      },
+      {
+        "name": "Knoblauchzehen",
+        "quantity": 2,
+        "unit": "Zehe",
+        "category": "Gemüse"
+      },
+      {
+        "name": "Olivenöl",
+        "quantity": 2,
+        "unit": "EL",
+        "category": "Soßen & Öle"
+      },
+      {
+        "name": "Tomatenmark",
+        "quantity": 2,
+        "unit": "EL",
+        "category": "Konserven"
+      },
+      {
+        "name": "Passierte Tomaten",
+        "quantity": 700,
+        "unit": "g",
+        "category": "Konserven"
+      },
+      {
+        "name": "Rote Linsen",
+        "quantity": 200,
+        "unit": "g",
+        "category": "Hülsenfrüchte"
+      },
+      {
+        "name": "Spaghetti",
+        "quantity": 400,
+        "unit": "g",
+        "category": "Getreide"
+      },
+      {
+        "name": "Parmesan",
+        "quantity": 40,
+        "unit": "g",
+        "category": "Milchprodukte"
+      },
+      {
+        "name": "Oregano (getrocknet)",
+        "quantity": 1,
+        "unit": "TL",
+        "category": "Gewürze"
+      }
+    ]
+  },
+  {
+    "title": "Kürbis-Risotto mit Salbei und Parmesan",
+    "description": "Risotto mit Butternusskürbis, Weißwein und Salbei, cremig gerührt und mit Parmesan abgeschlossen. Die zweite Portion wird am nächsten Tag als Risotto-Auflauf mit Käsekruste gebacken.",
+    "servings": 4,
+    "prep_time_minutes": 10,
+    "cook_time_minutes": 20,
+    "difficulty": "medium",
+    "recipe_role": "main",
+    "is_public": true,
+    "cook_once_eat_twice": true,
+    "leftover_recipe_title": "Risotto-Auflauf mit Käsekruste",
+    "tags": [
+      "italienisch",
+      "vegetarisch",
+      "veggie",
+      "schnell",
+      "cook_once",
+      "herbst",
+      "reis",
+      "risotto",
+      "laktose"
+    ],
+    "allergens": [
+      "milch",
+      "sulfite"
+    ],
+    "kid_friendly_tip": "Die Kinder können die Salbeiblätter in den Topf legen und dem Reis beim Quellen zusehen. Umrühren übernimmt ein Erwachsener, weil der Topf heiß ist.",
+    "instructions": "1. 500 g Butternut-Kürbis schälen, entkernen und in 1 cm große Würfel schneiden. 1 Zwiebel fein würfeln.\n2. 2 EL Butter in einem breiten Topf schmelzen, die Zwiebel 2 Min. andünsten und die Kürbiswürfel 3 Min. mitbraten.\n3. 320 g Risottoreis einrühren und 2 Min. glasig rösten.\n4. Mit 100 ml Weißwein ablöschen und vollständig einkochen lassen.\n5. 600 ml heiße Gemüsebrühe nach und nach angießen und 12 Min. rühren, bis der Reis cremig und bissfest ist.\n6. Den Topf vom Herd nehmen, 30 g Butter und 60 g Parmesan unterrühren und mit 8 Salbeiblättern und Pfeffer abschmecken.\n7. Die Hälfte in eine Auflaufform füllen und abkühlen lassen – daraus wird am Folgetag ein Risotto-Auflauf.",
+    "source": "Sprossa-Redaktion (eigene Rezeptentwicklung)",
+    "ingredients": [
+      {
+        "name": "Butternut-Kürbis",
+        "quantity": 500,
+        "unit": "g",
+        "category": "Gemüse"
+      },
+      {
+        "name": "Zwiebeln",
+        "quantity": 1,
+        "unit": "Stück",
+        "category": "Gemüse"
+      },
+      {
+        "name": "Butter",
+        "quantity": 60,
+        "unit": "g",
+        "category": "Milchprodukte"
+      },
+      {
+        "name": "Risottoreis",
+        "quantity": 320,
+        "unit": "g",
+        "category": "Getreide"
+      },
+      {
+        "name": "Weißwein",
+        "quantity": 100,
+        "unit": "ml",
+        "category": "Getränke"
+      },
+      {
+        "name": "Gemüsebrühe",
+        "quantity": 600,
+        "unit": "ml",
+        "category": "Konserven"
+      },
+      {
+        "name": "Parmesan",
+        "quantity": 60,
+        "unit": "g",
+        "category": "Milchprodukte"
+      },
+      {
+        "name": "Salbei",
+        "quantity": 8,
+        "unit": "Blätter",
+        "category": "Gemüse"
+      }
+    ]
+  },
+  {
+    "title": "Spinat-Feta-Frittata mit Ofenkartoffeln",
+    "description": "Eine dicke Frittata aus acht Eiern mit Spinat und Feta, dazu knusprige Ofenkartoffeln. Sie schmeckt warm wie kalt und ist am Folgetag ein fertiges Mittagessen.",
+    "servings": 4,
+    "prep_time_minutes": 10,
+    "cook_time_minutes": 20,
+    "difficulty": "easy",
+    "recipe_role": "main",
+    "is_public": true,
+    "cook_once_eat_twice": true,
+    "leftover_recipe_title": "Frittata-Sandwich mit Tomaten",
+    "tags": [
+      "italienisch",
+      "vegetarisch",
+      "veggie",
+      "schnell",
+      "cook_once",
+      "winter",
+      "ei",
+      "laktose"
+    ],
+    "allergens": [
+      "ei",
+      "milch"
+    ],
+    "kid_friendly_tip": "Die Kinder können die Eier mit einer Gabel verquirlen und den Feta mit den Fingern bröseln. Die Pfanne bleibt beim Stocken unter Aufsicht.",
+    "instructions": "1. Den Ofen auf 220 °C vorheizen. 600 g Kartoffeln in 2 cm große Würfel schneiden, mit 2 EL Olivenöl, Salz und Paprikapulver mischen und auf ein Blech geben.\n2. Die Kartoffeln 18 Min. rösten und nach 9 Min. einmal wenden.\n3. 300 g TK-Spinat in einer Pfanne bei mittlerer Hitze 5 Min. auftauen und die Flüssigkeit gut ausdrücken.\n4. 8 Eier mit 3 EL Wasser, Salz, Pfeffer und 1 Prise Muskat verquirlen.\n5. Spinat und 150 g zerbröselten Feta in eine ofenfeste Pfanne geben und die Eimasse darübergießen.\n6. Die Frittata bei kleiner Hitze 6 Min. stocken lassen, dann unter dem Grill 3 Min. goldbraun überbacken.\n7. Mit den Ofenkartoffeln servieren. Die Hälfte der Frittata abkühlen lassen und für den Folgetag kalt stellen.",
+    "source": "Sprossa-Redaktion (eigene Rezeptentwicklung)",
+    "ingredients": [
+      {
+        "name": "Kartoffeln",
+        "quantity": 600,
+        "unit": "g",
+        "category": "Gemüse"
+      },
+      {
+        "name": "Spinat (TK)",
+        "quantity": 300,
+        "unit": "g",
+        "category": "Tiefkühl"
+      },
+      {
+        "name": "Eier",
+        "quantity": 8,
+        "unit": "Stück",
+        "category": "Dairy & Eggs"
+      },
+      {
+        "name": "Feta",
+        "quantity": 150,
+        "unit": "g",
+        "category": "Milchprodukte"
+      },
+      {
+        "name": "Olivenöl",
+        "quantity": 2,
+        "unit": "EL",
+        "category": "Soßen & Öle"
+      },
+      {
+        "name": "Paprikapulver (edelsüß)",
+        "quantity": 1,
+        "unit": "TL",
+        "category": "Gewürze"
+      },
+      {
+        "name": "Muskat (gemahlen)",
+        "quantity": 1,
+        "unit": "Prise",
+        "category": "Gewürze"
+      }
+    ]
+  },
+  {
+    "title": "Gnocchi-Pfanne mit Spinat und Kirschtomaten",
+    "description": "Gnocchi werden in der Pfanne außen knusprig, innen weich; Spinat, Kirschtomaten und Mozzarella binden alles zu einem schnellen Pfannengericht. Die Reste lassen sich am Folgetag mit etwas Sahne aufwärmen.",
+    "servings": 4,
+    "prep_time_minutes": 10,
+    "cook_time_minutes": 20,
+    "difficulty": "easy",
+    "recipe_role": "main",
+    "is_public": true,
+    "cook_once_eat_twice": true,
+    "leftover_recipe_title": "Gnocchi-Auflauf mit Mozzarella",
+    "tags": [
+      "italienisch",
+      "vegetarisch",
+      "veggie",
+      "schnell",
+      "cook_once",
+      "winter",
+      "pfanne",
+      "nudeln",
+      "laktose",
+      "gluten"
+    ],
+    "allergens": [
+      "gluten",
+      "milch"
+    ],
+    "kid_friendly_tip": "Die Kinder können die Kirschtomaten halbieren und die Gnocchi mit einem Schaumlöffel aus dem Wasser heben.",
+    "instructions": "1. 400 g Gnocchi nach Packungsangabe in Salzwasser garen (ca. 2 Min.) und abtropfen lassen.\n2. 1 Zwiebel und 2 Knoblauchzehen fein hacken, 250 g Kirschtomaten halbieren.\n3. 2 EL Olivenöl in einer großen Pfanne erhitzen und Zwiebel und Knoblauch 2 Min. andünsten.\n4. Die Gnocchi zugeben und 5 Min. bei mittlerer Hitze goldbraun braten.\n5. Tomaten und 200 g Babyspinat zugeben und 3 Min. zusammenfallen lassen.\n6. 150 ml Sahne angießen, 1 TL italienische Kräuter und 100 g Mozzarella in Stücken einrühren und 3 Min. schmelzen lassen.\n7. Mit Salz und Pfeffer abschmecken. Die Hälfte abfüllen, den Rest mit Basilikum servieren.",
+    "source": "Sprossa-Redaktion (eigene Rezeptentwicklung)",
+    "ingredients": [
+      {
+        "name": "Gnocchi",
+        "quantity": 400,
+        "unit": "g",
+        "category": "Getreide"
+      },
+      {
+        "name": "Zwiebeln",
+        "quantity": 1,
+        "unit": "Stück",
+        "category": "Gemüse"
+      },
+      {
+        "name": "Knoblauchzehen",
+        "quantity": 2,
+        "unit": "Zehe",
+        "category": "Gemüse"
+      },
+      {
+        "name": "Kirschtomaten",
+        "quantity": 250,
+        "unit": "g",
+        "category": "Gemüse"
+      },
+      {
+        "name": "Babyspinat",
+        "quantity": 200,
+        "unit": "g",
+        "category": "Gemüse"
+      },
+      {
+        "name": "Sahne",
+        "quantity": 150,
+        "unit": "ml",
+        "category": "Milchprodukte"
+      },
+      {
+        "name": "Mozzarella",
+        "quantity": 100,
+        "unit": "g",
+        "category": "Milchprodukte"
+      },
+      {
+        "name": "Olivenöl",
+        "quantity": 2,
+        "unit": "EL",
+        "category": "Soßen & Öle"
+      },
+      {
+        "name": "Italienische Kräuter",
+        "quantity": 1,
+        "unit": "TL",
+        "category": "Gewürze"
+      }
+    ]
+  },
+  {
+    "title": "Kichererbsen-Kokos-Curry mit Süßkartoffel",
+    "description": "Mildes Curry mit Süßkartoffel, Kichererbsen und Spinat in Kokosmilch – ohne Chili, damit Kinder mitessen. Die Reste sind am nächsten Tag eine fertige Curry-Bowl mit Reis.",
+    "servings": 4,
+    "prep_time_minutes": 15,
+    "cook_time_minutes": 15,
+    "difficulty": "easy",
+    "recipe_role": "main",
+    "is_public": true,
+    "cook_once_eat_twice": true,
+    "leftover_recipe_title": "Curry-Bowl mit gerösteten Kichererbsen",
+    "tags": [
+      "asiatisch",
+      "vegetarisch",
+      "vegan",
+      "veggie",
+      "schnell",
+      "cook_once",
+      "winter",
+      "curry",
+      "reis",
+      "hülsenfrüchte"
+    ],
+    "allergens": [],
+    "kid_friendly_tip": "Die Kinder können die Kichererbsen im Sieb abspülen und die Süßkartoffelwürfel zählen. Das Curry rührt ein Erwachsener, weil es spritzt.",
+    "instructions": "1. 300 g Basmatireis nach Packungsangabe aufsetzen (ca. 12 Min. Quellzeit).\n2. 1 Zwiebel, 2 Knoblauchzehen und 20 g Ingwer fein hacken. 400 g Süßkartoffel in 1,5 cm große Würfel schneiden.\n3. 2 EL Rapsöl im Topf erhitzen und Zwiebel, Knoblauch und Ingwer 3 Min. andünsten.\n4. 2 EL Currypulver und 1 TL Kurkuma einrühren, 1 Min. anrösten, dann 400 ml Kokosmilch und 200 ml Wasser angießen.\n5. Süßkartoffel und 2 Dosen Kichererbsen (480 g abgetropft) zugeben und 10 Min. köcheln lassen.\n6. 150 g Spinat unterheben, 2 Min. zusammenfallen lassen und mit Salz, 1 EL Limettensaft und Pfeffer abschmecken.\n7. Das Curry mit Reis servieren und die Hälfte mit etwas Reis für den Folgetag abfüllen.",
+    "source": "Sprossa-Redaktion (eigene Rezeptentwicklung)",
+    "ingredients": [
+      {
+        "name": "Basmatireis",
+        "quantity": 300,
+        "unit": "g",
+        "category": "Getreide"
+      },
+      {
+        "name": "Zwiebeln",
+        "quantity": 1,
+        "unit": "Stück",
+        "category": "Gemüse"
+      },
+      {
+        "name": "Knoblauchzehen",
+        "quantity": 2,
+        "unit": "Zehe",
+        "category": "Gemüse"
+      },
+      {
+        "name": "Ingwer",
+        "quantity": 20,
+        "unit": "g",
+        "category": "Gemüse"
+      },
+      {
+        "name": "Süßkartoffel",
+        "quantity": 400,
+        "unit": "g",
+        "category": "Gemüse"
+      },
+      {
+        "name": "Kichererbsen (Dose)",
+        "quantity": 480,
+        "unit": "g",
+        "category": "Konserven"
+      },
+      {
+        "name": "Kokosmilch (Dose)",
+        "quantity": 400,
+        "unit": "ml",
+        "category": "Konserven"
+      },
+      {
+        "name": "Spinat",
+        "quantity": 150,
+        "unit": "g",
+        "category": "Gemüse"
+      },
+      {
+        "name": "Currypulver (mild)",
+        "quantity": 2,
+        "unit": "EL",
+        "category": "Gewürze"
+      },
+      {
+        "name": "Kurkuma (gemahlen)",
+        "quantity": 1,
+        "unit": "TL",
+        "category": "Gewürze"
+      },
+      {
+        "name": "Rapsöl",
+        "quantity": 2,
+        "unit": "EL",
+        "category": "Soßen & Öle"
+      },
+      {
+        "name": "Limettensaft",
+        "quantity": 1,
+        "unit": "EL",
+        "category": "Obst"
+      }
+    ]
+  },
+  {
+    "title": "Tofu-Brokkoli-Pfanne mit Reis und Sesam",
+    "description": "Knusprig gebratener Tofu, bissfester Brokkoli und eine Tamari-Glasur auf Reis. Am Folgetag schmeckt die Pfanne kalt als Bowl oder kurz aufgewärmt.",
+    "servings": 4,
+    "prep_time_minutes": 15,
+    "cook_time_minutes": 15,
+    "difficulty": "easy",
+    "recipe_role": "main",
+    "is_public": true,
+    "cook_once_eat_twice": true,
+    "leftover_recipe_title": "Tofu-Reis-Bowl mit Gurke",
+    "tags": [
+      "asiatisch",
+      "vegetarisch",
+      "vegan",
+      "veggie",
+      "schnell",
+      "cook_once",
+      "herbst",
+      "pfanne",
+      "reis",
+      "soja"
+    ],
+    "allergens": [
+      "sesam",
+      "soja"
+    ],
+    "kid_friendly_tip": "Die Kinder können die Brokkoliröschen mit den Händen teilen und den Sesam über die Pfanne streuen.",
+    "instructions": "1. 300 g Basmatireis nach Packungsangabe aufsetzen (ca. 12 Min. Quellzeit).\n2. 400 g Tofu trocken tupfen und in 2 cm große Würfel schneiden. 500 g Brokkoli in kleine Röschen teilen, 2 Karotten in dünne Scheiben hobeln.\n3. 2 EL Rapsöl in einer großen Pfanne stark erhitzen und den Tofu 5 Min. rundum goldbraun braten, dann herausnehmen.\n4. Brokkoli und Karotten in die Pfanne geben, 4 Min. braten, 50 ml Wasser angießen und 3 Min. zugedeckt dämpfen.\n5. 3 EL Tamari, 1 TL Ahornsirup und 1 TL geriebenen Ingwer verrühren und in die Pfanne geben.\n6. Den Tofu zurückgeben und alles 2 Min. schwenken, bis die Sauce glasiert.\n7. Mit Reis anrichten, 2 EL Sesam darüberstreuen und die Hälfte für den Folgetag abfüllen.",
+    "source": "Sprossa-Redaktion (eigene Rezeptentwicklung)",
+    "ingredients": [
+      {
+        "name": "Basmatireis",
+        "quantity": 300,
+        "unit": "g",
+        "category": "Getreide"
+      },
+      {
+        "name": "Tofu",
+        "quantity": 400,
+        "unit": "g",
+        "category": "Tofu"
+      },
+      {
+        "name": "Brokkoli",
+        "quantity": 500,
+        "unit": "g",
+        "category": "Gemüse"
+      },
+      {
+        "name": "Karotten",
+        "quantity": 2,
+        "unit": "Stück",
+        "category": "Gemüse"
+      },
+      {
+        "name": "Tamari",
+        "quantity": 3,
+        "unit": "EL",
+        "category": "Soßen & Öle"
+      },
+      {
+        "name": "Ahornsirup",
+        "quantity": 1,
+        "unit": "TL",
+        "category": "Backzutaten"
+      },
+      {
+        "name": "Ingwer",
+        "quantity": 1,
+        "unit": "TL",
+        "category": "Gewürze"
+      },
+      {
+        "name": "Sesam",
+        "quantity": 2,
+        "unit": "EL",
+        "category": "Nüsse & Kerne"
+      },
+      {
+        "name": "Rapsöl",
+        "quantity": 2,
+        "unit": "EL",
+        "category": "Soßen & Öle"
+      }
+    ]
+  },
+  {
+    "title": "Miso-Nudelsuppe mit Pilzen und Pak Choi",
+    "description": "Klare Miso-Brühe mit gebratenen Champignons, Mie-Nudeln und Pak Choi – in 25 Minuten auf dem Tisch. Die Brühe für den Folgetag wird separat aufbewahrt, damit die Nudeln nicht aufweichen.",
+    "servings": 4,
+    "prep_time_minutes": 10,
+    "cook_time_minutes": 15,
+    "difficulty": "easy",
+    "recipe_role": "main",
+    "is_public": true,
+    "cook_once_eat_twice": true,
+    "leftover_recipe_title": "Miso-Reis-Suppe mit Mais",
+    "tags": [
+      "asiatisch",
+      "vegetarisch",
+      "vegan",
+      "veggie",
+      "schnell",
+      "cook_once",
+      "winter",
+      "suppe",
+      "nudeln",
+      "soja",
+      "gluten"
+    ],
+    "allergens": [
+      "gluten",
+      "sesam",
+      "soja"
+    ],
+    "kid_friendly_tip": "Die Kinder können die Pilzscheiben in die Pfanne legen und die Frühlingszwiebeln mit der Schere in Ringe schneiden.",
+    "instructions": "1. 1 l Gemüsebrühe in einem Topf erhitzen und knapp unter dem Siedepunkt halten.\n2. 300 g braune Champignons putzen und in Scheiben schneiden, 2 Pak Choi längs halbieren und waschen.\n3. 1 EL Rapsöl in einer Pfanne erhitzen und die Pilze 4 Min. kräftig braten, bis sie Farbe haben.\n4. 200 g Mie-Nudeln in der Brühe 4 Min. garen und mit einer Zange in Schalen verteilen.\n5. Den Pak Choi 2 Min. in der Brühe blanchieren und mit den Pilzen auf die Nudeln legen.\n6. 3 EL Miso mit einer Kelle heißer Brühe glatt rühren und erst jetzt in den Topf geben – so bleiben die Aromen erhalten.\n7. Mit 2 Frühlingszwiebeln in Ringen, 1 TL Sesamöl und Chiliflocken bestreuen. Die Hälfte der Brühe und Nudeln separat abfüllen.",
+    "source": "Sprossa-Redaktion (eigene Rezeptentwicklung)",
+    "ingredients": [
+      {
+        "name": "Gemüsebrühe",
+        "quantity": 1000,
+        "unit": "ml",
+        "category": "Konserven"
+      },
+      {
+        "name": "Champignons",
+        "quantity": 300,
+        "unit": "g",
+        "category": "Gemüse"
+      },
+      {
+        "name": "Pak Choi",
+        "quantity": 2,
+        "unit": "Stück",
+        "category": "Gemüse"
+      },
+      {
+        "name": "Mie-Nudeln",
+        "quantity": 200,
+        "unit": "g",
+        "category": "Getreide"
+      },
+      {
+        "name": "Miso-Paste",
+        "quantity": 3,
+        "unit": "EL",
+        "category": "Konserven"
+      },
+      {
+        "name": "Frühlingszwiebeln",
+        "quantity": 2,
+        "unit": "Stück",
+        "category": "Gemüse"
+      },
+      {
+        "name": "Sesamöl",
+        "quantity": 1,
+        "unit": "TL",
+        "category": "Soßen & Öle"
+      },
+      {
+        "name": "Rapsöl",
+        "quantity": 1,
+        "unit": "EL",
+        "category": "Soßen & Öle"
+      },
+      {
+        "name": "Chiliflocken",
+        "quantity": 1,
+        "unit": "Prise",
+        "category": "Gewürze"
+      }
+    ]
+  },
+  {
+    "title": "Gebratener Reis mit Ei und Erbsen",
+    "description": "Klassischer gebratener Reis mit Karotten, Erbsen und Rührei – gemacht aus einer großen Portion Reis vom Vortag. Am Kochtag bleibt die Hälfte plain und wird am Folgetag frisch gebraten.",
+    "servings": 4,
+    "prep_time_minutes": 10,
+    "cook_time_minutes": 10,
+    "difficulty": "easy",
+    "recipe_role": "main",
+    "is_public": true,
+    "cook_once_eat_twice": true,
+    "leftover_recipe_title": "Reis-Pfanne mit Pak Choi",
+    "tags": [
+      "asiatisch",
+      "vegetarisch",
+      "veggie",
+      "schnell",
+      "cook_once",
+      "herbst",
+      "reis",
+      "ei",
+      "soja"
+    ],
+    "allergens": [
+      "ei",
+      "sesam",
+      "soja"
+    ],
+    "kid_friendly_tip": "Die Kinder können die Erbsen abzählen und die Frühlingszwiebeln schneiden. Das Rühren in der heißen Pfanne macht ein Erwachsener.",
+    "instructions": "1. 400 g gekochten Reis (am Vortag gekocht und kalt) mit den Fingern auflockern.\n2. 2 Karotten in feine Würfel schneiden, 1 Zwiebel und 2 Knoblauchzehen fein hacken, 3 Frühlingszwiebeln in Ringe schneiden.\n3. 3 Eier mit 1 Prise Salz verquirlen und in 1 EL Öl in einer großen Pfanne zu Rührei stocken lassen, dann herausnehmen.\n4. 2 EL Öl erhitzen, Zwiebel und Karotten 3 Min. braten und 150 g TK-Erbsen 2 Min. mitbraten.\n5. Den Reis zugeben und 4 Min. bei großer Hitze unter Wenden braten, bis er heiß ist und leicht knuspert.\n6. 3 EL Tamari und 1 TL Sesamöl unterrühren, das Rührei zurückgeben und 1 Min. untermischen.\n7. Mit den Frühlingszwiebeln bestreuen. Die Hälfte abfüllen und am Folgetag kurz in der Pfanne aufwärmen.",
+    "source": "Sprossa-Redaktion (eigene Rezeptentwicklung)",
+    "ingredients": [
+      {
+        "name": "Gekochter Reis",
+        "quantity": 400,
+        "unit": "g",
+        "category": "Getreide"
+      },
+      {
+        "name": "Karotten",
+        "quantity": 2,
+        "unit": "Stück",
+        "category": "Gemüse"
+      },
+      {
+        "name": "Zwiebeln",
+        "quantity": 1,
+        "unit": "Stück",
+        "category": "Gemüse"
+      },
+      {
+        "name": "Knoblauchzehen",
+        "quantity": 2,
+        "unit": "Zehe",
+        "category": "Gemüse"
+      },
+      {
+        "name": "Frühlingszwiebeln",
+        "quantity": 3,
+        "unit": "Stück",
+        "category": "Gemüse"
+      },
+      {
+        "name": "Eier",
+        "quantity": 3,
+        "unit": "Stück",
+        "category": "Dairy & Eggs"
+      },
+      {
+        "name": "Erbsen (TK)",
+        "quantity": 150,
+        "unit": "g",
+        "category": "Tiefkühl"
+      },
+      {
+        "name": "Tamari",
+        "quantity": 3,
+        "unit": "EL",
+        "category": "Soßen & Öle"
+      },
+      {
+        "name": "Sesamöl",
+        "quantity": 1,
+        "unit": "TL",
+        "category": "Soßen & Öle"
+      },
+      {
+        "name": "Rapsöl",
+        "quantity": 3,
+        "unit": "EL",
+        "category": "Soßen & Öle"
+      }
+    ]
+  },
+  {
+    "title": "Kichererbsen-Tomaten-Eintopf mit Couscous",
+    "description": "Würziger Eintopf mit Kichererbsen, Paprika und Tomaten, dazu lockerer Couscous. Am Folgetag wird der Eintopf mit Feta überbacken.",
+    "servings": 4,
+    "prep_time_minutes": 10,
+    "cook_time_minutes": 20,
+    "difficulty": "easy",
+    "recipe_role": "main",
+    "is_public": true,
+    "cook_once_eat_twice": true,
+    "leftover_recipe_title": "Kichererbsen-Eintopf mit Feta überbacken",
+    "tags": [
+      "orientalisch",
+      "vegetarisch",
+      "vegan",
+      "veggie",
+      "schnell",
+      "cook_once",
+      "herbst",
+      "eintopf",
+      "hülsenfrüchte",
+      "gluten"
+    ],
+    "allergens": [
+      "gluten"
+    ],
+    "kid_friendly_tip": "Die Kinder können den Couscous mit der Gabel auflockern und die Petersilie zupfen.",
+    "instructions": "1. 2 Zwiebeln und 3 Knoblauchzehen fein würfeln, 2 rote Paprika in 1,5 cm große Stücke schneiden.\n2. 2 EL Olivenöl in einem Topf erhitzen, die Zwiebeln 3 Min. andünsten und die Paprika 3 Min. mitbraten.\n3. 2 TL Kreuzkümmel, 1 TL Zimt und 1 TL Paprikapulver einrühren und 1 Min. rösten.\n4. 2 Dosen stückige Tomaten (800 g) und 2 Dosen Kichererbsen (480 g abgetropft) zugeben.\n5. Alles 12 Min. offen köcheln lassen und mit Salz, Pfeffer und 1 TL Zucker abschmecken.\n6. 250 g Couscous mit 300 ml kochendem Wasser übergießen, 5 Min. quellen lassen und mit einer Gabel auflockern.\n7. Den Eintopf auf dem Couscous anrichten, mit 1 Bund gehackter Petersilie bestreuen und die Hälfte für den Folgetag abfüllen.",
+    "source": "Sprossa-Redaktion (eigene Rezeptentwicklung)",
+    "ingredients": [
+      {
+        "name": "Zwiebeln",
+        "quantity": 2,
+        "unit": "Stück",
+        "category": "Gemüse"
+      },
+      {
+        "name": "Knoblauchzehen",
+        "quantity": 3,
+        "unit": "Zehe",
+        "category": "Gemüse"
+      },
+      {
+        "name": "Rote Paprika",
+        "quantity": 2,
+        "unit": "Stück",
+        "category": "Gemüse"
+      },
+      {
+        "name": "Stückige Tomaten (Dose)",
+        "quantity": 800,
+        "unit": "g",
+        "category": "Konserven"
+      },
+      {
+        "name": "Kichererbsen (Dose)",
+        "quantity": 480,
+        "unit": "g",
+        "category": "Konserven"
+      },
+      {
+        "name": "Couscous",
+        "quantity": 250,
+        "unit": "g",
+        "category": "Getreide"
+      },
+      {
+        "name": "Olivenöl",
+        "quantity": 2,
+        "unit": "EL",
+        "category": "Soßen & Öle"
+      },
+      {
+        "name": "Kreuzkümmel (gemahlen)",
+        "quantity": 2,
+        "unit": "TL",
+        "category": "Gewürze"
+      },
+      {
+        "name": "Zimt (gemahlen)",
+        "quantity": 1,
+        "unit": "TL",
+        "category": "Gewürze"
+      },
+      {
+        "name": "Paprikapulver (edelsüß)",
+        "quantity": 1,
+        "unit": "TL",
+        "category": "Gewürze"
+      },
+      {
+        "name": "Petersilie",
+        "quantity": 1,
+        "unit": "Bund",
+        "category": "Gemüse"
+      }
+    ]
+  },
+  {
+    "title": "Shakshuka mit Feta und Fladenbrot",
+    "description": "Eier werden in einer würzigen Paprika-Tomaten-Sauce gegart und mit Feta bestreut. Die Sauce lässt sich doppelt kochen und am Folgetag mit Reis oder Brot essen.",
+    "servings": 4,
+    "prep_time_minutes": 10,
+    "cook_time_minutes": 20,
+    "difficulty": "easy",
+    "recipe_role": "main",
+    "is_public": true,
+    "cook_once_eat_twice": true,
+    "leftover_recipe_title": "Shakshuka-Sauce mit Reis",
+    "tags": [
+      "orientalisch",
+      "vegetarisch",
+      "veggie",
+      "schnell",
+      "cook_once",
+      "winter",
+      "pfanne",
+      "ei",
+      "laktose",
+      "gluten"
+    ],
+    "allergens": [
+      "ei",
+      "gluten",
+      "milch"
+    ],
+    "kid_friendly_tip": "Die Kinder können mit einem Esslöffel die Mulden in die Sauce drücken und die Fladenbrotecken auf einem Teller legen.",
+    "instructions": "1. 2 Zwiebeln in Streifen und 2 rote Paprika in 1 cm große Würfel schneiden, 3 Knoblauchzehen hacken.\n2. 3 EL Olivenöl in einer großen Pfanne erhitzen, die Zwiebeln 3 Min. andünsten und die Paprika 4 Min. mitbraten.\n3. 2 TL Kreuzkümmel, 1 TL Paprikapulver und 1 TL Chiliflocken einrühren.\n4. 2 Dosen stückige Tomaten (800 g) angießen und 5 Min. einkochen lassen.\n5. Mit dem Löffel 6 Mulden in die Sauce drücken, je 1 Ei hineinschlagen und leicht salzen.\n6. Zugedeckt 6 Min. bei kleiner Hitze garen, bis das Eiweiß fest und das Eigelb noch weich ist.\n7. 150 g Feta darüberbröseln und mit 4 erwärmten Fladenbrotecken servieren. Die Hälfte der Sauce ohne Ei für den Folgetag abfüllen.",
+    "source": "Sprossa-Redaktion (eigene Rezeptentwicklung)",
+    "ingredients": [
+      {
+        "name": "Zwiebeln",
+        "quantity": 2,
+        "unit": "Stück",
+        "category": "Gemüse"
+      },
+      {
+        "name": "Rote Paprika",
+        "quantity": 2,
+        "unit": "Stück",
+        "category": "Gemüse"
+      },
+      {
+        "name": "Knoblauchzehen",
+        "quantity": 3,
+        "unit": "Zehe",
+        "category": "Gemüse"
+      },
+      {
+        "name": "Stückige Tomaten (Dose)",
+        "quantity": 800,
+        "unit": "g",
+        "category": "Konserven"
+      },
+      {
+        "name": "Eier",
+        "quantity": 6,
+        "unit": "Stück",
+        "category": "Dairy & Eggs"
+      },
+      {
+        "name": "Feta",
+        "quantity": 150,
+        "unit": "g",
+        "category": "Milchprodukte"
+      },
+      {
+        "name": "Fladenbrot",
+        "quantity": 4,
+        "unit": "Stück",
+        "category": "Getreide"
+      },
+      {
+        "name": "Olivenöl",
+        "quantity": 3,
+        "unit": "EL",
+        "category": "Soßen & Öle"
+      },
+      {
+        "name": "Kreuzkümmel (gemahlen)",
+        "quantity": 2,
+        "unit": "TL",
+        "category": "Gewürze"
+      },
+      {
+        "name": "Chiliflocken",
+        "quantity": 1,
+        "unit": "TL",
+        "category": "Gewürze"
+      }
+    ]
+  },
+  {
+    "title": "Ofenblumenkohl mit Tahini-Joghurt und Couscous",
+    "description": "Blumenkohlröschen werden im Ofen dunkel und knusprig, dazu kommt eine cremige Tahini-Joghurt-Sauce auf Couscous. Die Sauce wird separat aufbewahrt, damit der Blumenkohl am Folgetag knusprig bleibt.",
+    "servings": 4,
+    "prep_time_minutes": 5,
+    "cook_time_minutes": 25,
+    "difficulty": "easy",
+    "recipe_role": "main",
+    "is_public": true,
+    "cook_once_eat_twice": true,
+    "leftover_recipe_title": "Blumenkohl-Couscous-Salat",
+    "tags": [
+      "orientalisch",
+      "vegetarisch",
+      "veggie",
+      "schnell",
+      "cook_once",
+      "winter",
+      "sesam",
+      "laktose",
+      "gluten",
+      "ofengericht"
+    ],
+    "allergens": [
+      "gluten",
+      "milch",
+      "sesam"
+    ],
+    "kid_friendly_tip": "Die Kinder können die Blumenkohlröschen in der Schüssel mit Öl und Gewürzen schwenken und die Petersilie hacken.",
+    "instructions": "1. Den Ofen auf 220 °C vorheizen. 1 Blumenkohl (ca. 900 g) in daumengroße Röschen teilen.\n2. Die Röschen mit 3 EL Olivenöl, 1 TL Kreuzkümmel, 1 TL Paprikapulver und 1 TL Salz mischen und auf ein Blech geben.\n3. 25 Min. rösten und nach 12 Min. einmal wenden, bis die Ränder dunkel und knusprig sind.\n4. 150 g Joghurt mit 2 EL Tahini, 1 EL Zitronensaft, 1 geriebenen Knoblauchzehe und Salz verrühren.\n5. 250 g Couscous mit 300 ml kochendem Wasser übergießen und 5 Min. quellen lassen.\n6. Den Couscous mit einer Gabel auflockern und auf Teller verteilen.\n7. Den Blumenkohl daraufsetzen, mit der Tahini-Joghurt-Sauce beträufeln und 2 EL gehackte Petersilie darüberstreuen. Die Hälfte für den Folgetag abfüllen, die Sauce getrennt lagern.",
+    "source": "Sprossa-Redaktion (eigene Rezeptentwicklung)",
+    "ingredients": [
+      {
+        "name": "Blumenkohl",
+        "quantity": 900,
+        "unit": "g",
+        "category": "Gemüse"
+      },
+      {
+        "name": "Joghurt",
+        "quantity": 150,
+        "unit": "g",
+        "category": "Milchprodukte"
+      },
+      {
+        "name": "Tahini",
+        "quantity": 2,
+        "unit": "EL",
+        "category": "Konserven"
+      },
+      {
+        "name": "Couscous",
+        "quantity": 250,
+        "unit": "g",
+        "category": "Getreide"
+      },
+      {
+        "name": "Olivenöl",
+        "quantity": 3,
+        "unit": "EL",
+        "category": "Soßen & Öle"
+      },
+      {
+        "name": "Kreuzkümmel (gemahlen)",
+        "quantity": 1,
+        "unit": "TL",
+        "category": "Gewürze"
+      },
+      {
+        "name": "Paprikapulver (edelsüß)",
+        "quantity": 1,
+        "unit": "TL",
+        "category": "Gewürze"
+      },
+      {
+        "name": "Zitronensaft",
+        "quantity": 1,
+        "unit": "EL",
+        "category": "Soßen & Öle"
+      },
+      {
+        "name": "Knoblauchzehen",
+        "quantity": 1,
+        "unit": "Zehe",
+        "category": "Gemüse"
+      },
+      {
+        "name": "Petersilie",
+        "quantity": 2,
+        "unit": "EL",
+        "category": "Gemüse"
+      }
+    ]
+  },
+  {
+    "title": "Chili sin Carne mit Kidneybohnen und Mais",
+    "description": "Rauchig-würziges Chili aus Kidneybohnen, Mais und Paprika, mit Reis serviert. Am Folgetag wird daraus ein Chili-Käse-Auflauf oder eine Nachos-Platte.",
+    "servings": 4,
+    "prep_time_minutes": 10,
+    "cook_time_minutes": 20,
+    "difficulty": "easy",
+    "recipe_role": "main",
+    "is_public": true,
+    "cook_once_eat_twice": true,
+    "leftover_recipe_title": "Chili-Kartoffel-Auflauf mit Paprika",
+    "tags": [
+      "mexikanisch",
+      "vegetarisch",
+      "vegan",
+      "veggie",
+      "schnell",
+      "cook_once",
+      "winter",
+      "eintopf",
+      "hülsenfrüchte",
+      "reis"
+    ],
+    "allergens": [],
+    "kid_friendly_tip": "Die Kinder können den Mais im Sieb abspülen und die Bohnen mit einem Löffel in den Topf geben. Chiliflocken kommen nur nach Erwachsenenmaß dazu.",
+    "instructions": "1. 2 Zwiebeln, 3 Knoblauchzehen und 2 rote Paprika in kleine Würfel schneiden.\n2. 2 EL Rapsöl in einem Topf erhitzen, die Zwiebeln 3 Min. andünsten und die Paprika 3 Min. mitbraten.\n3. 2 TL Kreuzkümmel, 1 TL geräuchertes Paprikapulver, 1 TL Oregano und 1 TL Chiliflocken einrühren.\n4. 2 EL Tomatenmark 1 Min. mitrösten, dann 2 Dosen stückige Tomaten (800 g) und 200 ml Wasser angießen.\n5. 2 Dosen Kidneybohnen (480 g abgetropft) und 1 Dose Mais (280 g abgetropft) zugeben und 10 Min. köcheln lassen.\n6. Mit Salz, 1 TL Zucker und 1 EL Limettensaft abschmecken.\n7. Parallel 300 g Reis 12 Min. quellen lassen. Das Chili mit Reis servieren und die Hälfte für den Folgetag abfüllen.",
+    "source": "Sprossa-Redaktion (eigene Rezeptentwicklung)",
+    "ingredients": [
+      {
+        "name": "Zwiebeln",
+        "quantity": 2,
+        "unit": "Stück",
+        "category": "Gemüse"
+      },
+      {
+        "name": "Knoblauchzehen",
+        "quantity": 3,
+        "unit": "Zehe",
+        "category": "Gemüse"
+      },
+      {
+        "name": "Rote Paprika",
+        "quantity": 2,
+        "unit": "Stück",
+        "category": "Gemüse"
+      },
+      {
+        "name": "Stückige Tomaten (Dose)",
+        "quantity": 800,
+        "unit": "g",
+        "category": "Konserven"
+      },
+      {
+        "name": "Kidneybohnen (Dose)",
+        "quantity": 480,
+        "unit": "g",
+        "category": "Konserven"
+      },
+      {
+        "name": "Mais (Dose)",
+        "quantity": 280,
+        "unit": "g",
+        "category": "Konserven"
+      },
+      {
+        "name": "Reis",
+        "quantity": 300,
+        "unit": "g",
+        "category": "Getreide"
+      },
+      {
+        "name": "Tomatenmark",
+        "quantity": 2,
+        "unit": "EL",
+        "category": "Konserven"
+      },
+      {
+        "name": "Rapsöl",
+        "quantity": 2,
+        "unit": "EL",
+        "category": "Soßen & Öle"
+      },
+      {
+        "name": "Kreuzkümmel (gemahlen)",
+        "quantity": 2,
+        "unit": "TL",
+        "category": "Gewürze"
+      },
+      {
+        "name": "Limettensaft",
+        "quantity": 1,
+        "unit": "EL",
+        "category": "Obst"
+      }
+    ]
+  },
+  {
+    "title": "Bohnen-Quesadillas mit Paprika und Käse",
+    "description": "Gefüllte Tortillas mit Bohnenmus, gebratener Paprika und geschmolzenem Käse – knusprig aus der Pfanne. Am Folgetag werden die Reste kurz aufgebacken.",
+    "servings": 4,
+    "prep_time_minutes": 15,
+    "cook_time_minutes": 15,
+    "difficulty": "easy",
+    "recipe_role": "main",
+    "is_public": true,
+    "cook_once_eat_twice": true,
+    "leftover_recipe_title": "Quesadilla-Auflauf mit Salsa",
+    "tags": [
+      "mexikanisch",
+      "vegetarisch",
+      "veggie",
+      "schnell",
+      "cook_once",
+      "herbst",
+      "pfanne",
+      "gluten",
+      "laktose"
+    ],
+    "allergens": [
+      "gluten",
+      "milch"
+    ],
+    "kid_friendly_tip": "Die Kinder können den Käse auf die Tortillahälften streuen und die Quesadillas mit einem Holzspatel zuklappen – die Pfanne bleibt Sache der Erwachsenen.",
+    "instructions": "1. 1 Dose Kidneybohnen (240 g abgetropft) mit einer Gabel grob zerdrücken und mit 1 TL Kreuzkümmel, Salz und 1 EL Limettensaft mischen.\n2. 2 rote Paprika in feine Streifen und 4 Frühlingszwiebeln in Ringe schneiden, 200 g Gouda reiben.\n3. 1 EL Öl in einer Pfanne erhitzen, die Paprika 4 Min. braten und die Frühlingszwiebeln 1 Min. mitbraten.\n4. 8 Weizentortillas bereitlegen und Bohnenmus, Paprika und Käse auf je einer Hälfte verteilen, dann zuklappen.\n5. Die Pfanne mit 1 TL Öl erhitzen und die Quesadillas nacheinander je 2 Min. pro Seite goldbraun braten.\n6. Auf Küchenpapier kurz abtropfen lassen und in Keile schneiden.\n7. Mit Salsa und Limettenspalten servieren. Die Hälfte kalt stellen und am Folgetag in der Pfanne aufbacken.",
+    "source": "Sprossa-Redaktion (eigene Rezeptentwicklung)",
+    "ingredients": [
+      {
+        "name": "Weizentortillas",
+        "quantity": 8,
+        "unit": "Stück",
+        "category": "Getreide"
+      },
+      {
+        "name": "Kidneybohnen (Dose)",
+        "quantity": 240,
+        "unit": "g",
+        "category": "Konserven"
+      },
+      {
+        "name": "Rote Paprika",
+        "quantity": 2,
+        "unit": "Stück",
+        "category": "Gemüse"
+      },
+      {
+        "name": "Frühlingszwiebeln",
+        "quantity": 4,
+        "unit": "Stück",
+        "category": "Gemüse"
+      },
+      {
+        "name": "Gouda",
+        "quantity": 200,
+        "unit": "g",
+        "category": "Milchprodukte"
+      },
+      {
+        "name": "Salsa",
+        "quantity": 1,
+        "unit": "Becher",
+        "category": "Konserven"
+      },
+      {
+        "name": "Rapsöl",
+        "quantity": 2,
+        "unit": "EL",
+        "category": "Soßen & Öle"
+      },
+      {
+        "name": "Kreuzkümmel (gemahlen)",
+        "quantity": 1,
+        "unit": "TL",
+        "category": "Gewürze"
+      },
+      {
+        "name": "Limettensaft",
+        "quantity": 1,
+        "unit": "EL",
+        "category": "Obst"
+      }
+    ]
+  },
+  {
+    "title": "Spinat-Bohnen-Enchiladas mit Käse",
+    "description": "Rollte Tortillas mit schwarzen Bohnen, Spinat und Mais unter einer Tomatensauce, überbacken mit Käse. Die zweite Hälfte bleibt in der Form und wird am Folgetag portioniert aufgewärmt.",
+    "servings": 4,
+    "prep_time_minutes": 15,
+    "cook_time_minutes": 15,
+    "difficulty": "easy",
+    "recipe_role": "main",
+    "is_public": true,
+    "cook_once_eat_twice": true,
+    "leftover_recipe_title": "Enchilada-Pfanne mit Reis",
+    "tags": [
+      "mexikanisch",
+      "vegetarisch",
+      "veggie",
+      "schnell",
+      "cook_once",
+      "winter",
+      "auflauf",
+      "gluten",
+      "laktose"
+    ],
+    "allergens": [
+      "gluten",
+      "milch"
+    ],
+    "kid_friendly_tip": "Die Kinder können die Tortillas mit der Füllung belegen und beim Aufrollen helfen. Die Auflaufform kommt erst abgekühlt in den Kühlschrank.",
+    "instructions": "1. Den Ofen auf 200 °C vorheizen. 300 g TK-Spinat 5 Min. auftauen und die Flüssigkeit gut ausdrücken.\n2. 1 Zwiebel und 2 Knoblauchzehen hacken und in 1 EL Öl 3 Min. andünsten.\n3. 2 Dosen schwarze Bohnen (480 g abgetropft), 1 Dose Mais (280 g) und den Spinat zugeben und mit 1 TL Kreuzkümmel, Salz und Pfeffer abschmecken.\n4. 8 Weizentortillas kurz in der Pfanne erwärmen, damit sie sich rollen lassen.\n5. Die Füllung auf die Tortillas verteilen, aufrollen und dicht in eine Auflaufform legen.\n6. 400 g passierte Tomaten mit 1 TL Oregano und 1 TL Zucker mischen und über die Rollen gießen.\n7. 150 g geriebenen Gouda darüberstreuen und 15 Min. überbacken.\n8. Mit 1 EL Limettensaft beträufeln. Die Hälfte in der Form abkühlen lassen und für den Folgetag kühlen.",
+    "source": "Sprossa-Redaktion (eigene Rezeptentwicklung)",
+    "ingredients": [
+      {
+        "name": "Weizentortillas",
+        "quantity": 8,
+        "unit": "Stück",
+        "category": "Getreide"
+      },
+      {
+        "name": "Schwarze Bohnen (Dose)",
+        "quantity": 480,
+        "unit": "g",
+        "category": "Konserven"
+      },
+      {
+        "name": "Mais (Dose)",
+        "quantity": 280,
+        "unit": "g",
+        "category": "Konserven"
+      },
+      {
+        "name": "Spinat (TK)",
+        "quantity": 300,
+        "unit": "g",
+        "category": "Tiefkühl"
+      },
+      {
+        "name": "Passierte Tomaten",
+        "quantity": 400,
+        "unit": "g",
+        "category": "Konserven"
+      },
+      {
+        "name": "Gouda",
+        "quantity": 150,
+        "unit": "g",
+        "category": "Milchprodukte"
+      },
+      {
+        "name": "Zwiebeln",
+        "quantity": 1,
+        "unit": "Stück",
+        "category": "Gemüse"
+      },
+      {
+        "name": "Knoblauchzehen",
+        "quantity": 2,
+        "unit": "Zehe",
+        "category": "Gemüse"
+      },
+      {
+        "name": "Rapsöl",
+        "quantity": 1,
+        "unit": "EL",
+        "category": "Soßen & Öle"
+      },
+      {
+        "name": "Kreuzkümmel (gemahlen)",
+        "quantity": 1,
+        "unit": "TL",
+        "category": "Gewürze"
+      },
+      {
+        "name": "Oregano (getrocknet)",
+        "quantity": 1,
+        "unit": "TL",
+        "category": "Gewürze"
+      }
+    ]
+  }
+]

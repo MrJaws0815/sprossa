@@ -40,7 +40,10 @@ def test_group_key_kartoffel_varianten():
     # Süsskartoffeln sind eine eigene Gruppe
     assert _group_key("Süsskartoffeln", "Gemüse") == "Süsskartoffeln"
     # Vorrat-Kartoffelprodukte bleiben eigenständig (kein Match → Originalname)
-    assert _group_key("Kartoffelklöße (halb)", "Vorrat & Konserven") == "Kartoffelklöße (halb)"
+    # S-06: Zubereitungs-/Zustandszusatz wandert in den Varianten-Hinweis,
+    # der Artikelname bleibt sauber ("Kartoffelklöße" statt
+    # "Kartoffelklöße (halb)").
+    assert _group_key("Kartoffelklöße (halb)", "Vorrat & Konserven") == "Kartoffelklöße"
 
 
 def test_zwei_rezepte_kartoffel_varianten_ergeben_eine_zeile():
