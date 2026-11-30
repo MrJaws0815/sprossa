@@ -23,7 +23,18 @@ export default function LoginPage() {
       });
       if (!r.ok) {
         const d = await r.json().catch(() => ({}));
-        setMsg("❌ E-Mail oder Passwort stimmen nicht.");
+        // Nicht jeder Fehler ist ein falsches Passwort. Vorher stand hier
+        // pauschal "E-Mail oder Passwort stimmen nicht" - auch bei der
+        // 15-Minuten-Sperre nach zu vielen Versuchen. Wer sich dann
+        // mehrfach neu anmeldet, verlaengert die Sperre und sucht den
+        // Fehler beim Passwort.
+        if (r.status === 429) {
+          setMsg("⏳ " + (d.detail || "Zu viele Versuche. Bitte in 15 Minuten erneut versuchen."));
+        } else if (r.status >= 500) {
+          setMsg("⚠️ Der Server hat gerade ein Problem. Bitte in ein paar Minuten erneut versuchen.");
+        } else {
+          setMsg("❌ E-Mail oder Passwort stimmen nicht.");
+        }
         return; // ← setLoading(false) in finally
       }
       const d = await r.json();
