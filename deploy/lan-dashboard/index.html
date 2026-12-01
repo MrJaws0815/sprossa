@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Sprossa · Monitoring</title>
+<style>
+  :root {
+    --green: #3A7D44; --green-dark: #2C5F35; --green-soft: #E8F0E9;
+    --terra: #D96B4A; --ink: #26302B; --paper: #FAF6EF; --line: #DED8CC;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--paper); color: var(--ink);
+    font-family: "Nunito", -apple-system, "Segoe UI", sans-serif;
+    padding: 32px 24px 64px;
+  }
+  h1 { font-family: Georgia, "Times New Roman", serif; font-size: 30px; margin: 0 0 4px; color: var(--green-dark); }
+  .sub { color: #6B7A70; font-size: 14px; margin-bottom: 20px; }
+  .toolbar { display: flex; gap: 8px; align-items: center; margin-bottom: 24px; flex-wrap: wrap; }
+  .toolbar button {
+    background: #fff; border: 1px solid var(--line); border-radius: 999px;
+    padding: 7px 16px; font-size: 13px; font-weight: 700; color: var(--green-dark);
+    cursor: pointer; font-family: inherit;
+  }
+  .toolbar button.active { background: var(--green); border-color: var(--green); color: #fff; }
+  .toolbar .stamp { margin-left: auto; font-size: 12px; color: #9AA69C; }
+  .section { font-family: Georgia, serif; font-size: 19px; color: var(--green-dark); margin: 34px 0 12px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 16px; margin-bottom: 26px; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 20px 22px; }
+  .card .label { font-size: 12px; text-transform: uppercase; letter-spacing: 1.2px; color: #6B7A70; font-weight: 800; }
+  .card .value { font-family: Georgia, serif; font-size: 34px; font-weight: 700; color: var(--green-dark); margin-top: 6px; }
+  .card .hint { font-size: 12px; color: #8A968D; margin-top: 2px; }
+  .panel { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 22px; margin-bottom: 20px; }
+  .panel h2 { font-size: 15px; text-transform: uppercase; letter-spacing: 1.2px; color: var(--green); margin: 0 0 14px; font-weight: 800; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: #6B7A70; padding: 8px 10px; border-bottom: 2px solid var(--line); }
+  td { padding: 9px 10px; border-bottom: 1px solid #EFEBE3; }
+  tr:last-child td { border-bottom: none; }
+  .bar { height: 8px; background: var(--green-soft); border-radius: 4px; overflow: hidden; min-width: 60px; }
+  .bar > span { display: block; height: 100%; background: var(--green); border-radius: 4px; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .empty { color: #9AA69C; font-style: italic; padding: 12px 0; }
+  .ok { color: var(--green); font-weight: 700; }
+  .pending { color: var(--terra); font-weight: 700; }
+  .err { background: #FBE9E4; border: 1px solid #E8B6A7; color: #8C3A22; border-radius: 12px; padding: 14px 18px; margin-bottom: 20px; font-size: 14px; }
+  .funnel-step { display: grid; grid-template-columns: 190px 1fr 130px; gap: 12px; align-items: center; margin-bottom: 10px; }
+  .funnel-step .name { font-size: 13px; font-weight: 700; }
+  .funnel-step .track { height: 18px; background: var(--green-soft); border-radius: 6px; overflow: hidden; }
+  .funnel-step .fill { height: 100%; background: var(--green); border-radius: 6px; }
+  .funnel-step .val { text-align: right; font-variant-numeric: tabular-nums; font-size: 14px; font-weight: 700; }
+  .funnel-step .val small { display: block; font-weight: 400; color: #8A968D; font-size: 11px; }
+  footer { color: #9AA69C; font-size: 12px; margin-top: 28px; }
+  @media (max-width: 640px) {
+    .funnel-step { grid-template-columns: 120px 1fr 90px; }
+    body { padding: 20px 14px 48px; }
+  }
+</style>
+</head>
+<body>
+<h1>Sprossa · Monitoring</h1>
+<div class="sub">sprossa.de · nur im lokalen Netzwerk · eigene Tabellen, keine IP-Adressen, keine Cookies</div>
+
+<div class="toolbar">
+  <button data-days="7">7 Tage</button>
+  <button data-days="14" class="active">14 Tage</button>
+  <button data-days="30">30 Tage</button>
+  <button data-days="90">90 Tage</button>
+  <span class="stamp" id="stamp"></span>
+</div>
+
+<div id="error"></div>
+
+<div class="section">Nutzer &amp; Aktivität</div>
+<div class="cards" id="cards"></div>
+
+<div class="panel">
+  <h2>Trichter: Besucher → Nutzer → Plan</h2>
+  <div id="funnel"></div>
+</div>
+
+<div class="panel">
+  <h2>Logins nach Tag</h2>
+  <div id="logins"></div>
+</div>
+
+<div class="panel">
+  <h2>Produkt-Events (Zeitraum)</h2>
+  <div id="events"></div>
+</div>
+
+<div class="panel">
+  <h2>Feedback-Board</h2>
+  <div id="feedback"></div>
+</div>
+
+<div class="section">Website</div>
+
+<div class="panel">
+  <h2>Zugriffe nach Tag</h2>
+  <div id="days"></div>
+</div>
+
+<div class="panel">
+  <h2>Zugriffe nach Quelle</h2>
+  <div id="sources"></div>
+</div>
+
+<div class="panel">
+  <h2>Kampagnen</h2>
+  <div id="campaigns"></div>
+</div>
+
+<div class="panel">
+  <h2>Geräte</h2>
+  <div id="devices"></div>
+</div>
+
+<div class="panel">
+  <h2>Waitlist</h2>
+  <div id="waitlist"></div>
+</div>
+
+<div class="panel">
+  <h2>Top-Referrer</h2>
+  <div id="referrers"></div>
+</div>
+
+<footer>Auto-Refresh alle 60 s · Zeitraum über die Schaltflächen wählbar</footer>
+
+<script>
+const fmt = (n) => new Intl.NumberFormat('de-DE').format(n ?? 0);
+const pct = (v) => (v === null || v === undefined) ? '–' : v + ' %';
+let days = 14;
+
+function table(rows, cols, render) {
+  if (!rows || !rows.length) return '<div class="empty">Noch keine Daten.</div>';
+  const head = cols.map(c => `<th>${c}</th>`).join('');
+  const body = rows.map(render).join('');
+  return `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
+}
+
+async function load() {
+  const errBox = document.getElementById('error');
+  try {
+    const res = await fetch(`/api/stats?days=${days}`, { cache: 'no-store' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const d = await res.json();
+    errBox.innerHTML = '';
+    const p = d.product || {};
+
+    // ── Nutzer & Aktivität ──────────────────────────────────────────────
+    document.getElementById('cards').innerHTML = `
+      <div class="card"><div class="label">Registrierte Nutzer</div><div class="value">${fmt(p.users_total)}</div>
+        <div class="hint">gesamt · ${fmt(p.users_new)} neu in ${d.range_days} Tagen</div></div>
+      <div class="card"><div class="label">Registrierungen heute</div><div class="value">${fmt(p.users_new_today)}</div>
+        <div class="hint">seit Mitternacht</div></div>
+      <div class="card"><div class="label">Logins</div><div class="value">${fmt(p.logins)}</div>
+        <div class="hint">${d.range_days} Tage · ${fmt(p.logins_today)} heute · ${fmt(p.logins_total)} gesamt</div></div>
+      <div class="card"><div class="label">Aktive Nutzer</div><div class="value">${fmt(p.active_users_today)}</div>
+        <div class="hint">heute · 7 T: ${fmt(p.active_users_7d)} · 30 T: ${fmt(p.active_users_30d)}</div></div>
+      <div class="card"><div class="label">Haushalte</div><div class="value">${fmt(p.households_total)}</div>
+        <div class="hint">${fmt(p.households_new)} neu im Zeitraum</div></div>
+      <div class="card"><div class="label">Pläne erzeugt</div><div class="value">${fmt(p.plans_generated)}</div>
+        <div class="hint">${d.range_days} Tage · ${fmt(p.plans_total)} gesamt · ${fmt(p.users_with_plan)} Nutzer mit Plan</div></div>
+      <div class="card"><div class="label">Besucher → Registrierung</div><div class="value">${pct(p.conversion_signup)}</div>
+        <div class="hint">${fmt(d.traffic.unique_visitors)} Besucher · ${pct(p.conversion_plan)} bis zum Plan${p.tracking_plausibel === false ? ' · Tracking hier inaktiv' : ''}</div></div>
+      <div class="card"><div class="label">Waitlist</div><div class="value">${fmt(d.waitlist.total)}</div>
+        <div class="hint">${fmt(d.waitlist.confirmed)} bestätigt</div></div>
+    `;
+
+    const besteht = p.funnel && p.funnel.length;
+    const maxF = besteht ? Math.max(1, ...p.funnel.map(f => f.wert)) : 1;
+    document.getElementById('funnel').innerHTML = besteht ? p.funnel.map((f, i) => `
+      <div class="funnel-step">
+        <div class="name">${f.stufe}</div>
+        <div class="track"><div class="fill" style="width:${(f.wert / maxF * 100).toFixed(0)}%"></div></div>
+        <div class="val">${fmt(f.wert)}<small>${i === 0 ? 'Basis' : fmt(f.anteil_besucher) + ' % der Besucher'}</small></div>
+      </div>`).join('') : '<div class="empty">Noch keine Daten.</div>';
+
+    const maxL = Math.max(1, ...(p.logins_by_day || []).map(x => x.logins));
+    document.getElementById('logins').innerHTML = table(p.logins_by_day, ['Tag', 'Logins', 'Nutzer', ''], r => `
+      <tr><td>${r.day}</td><td class="num">${fmt(r.logins)}</td><td class="num">${fmt(r.users)}</td>
+      <td><div class="bar"><span style="width:${(r.logins / maxL * 100).toFixed(0)}%"></span></div></td></tr>`);
+
+    document.getElementById('events').innerHTML = table(p.events, ['Ereignis', 'Anzahl', ''], r => `
+      <tr><td>${r.event}</td><td class="num">${fmt(r.count)}</td><td></td></tr>`);
+
+    document.getElementById('feedback').innerHTML = table(p.feedback, ['Status', 'Einträge', ''], r => `
+      <tr><td>${r.status}</td><td class="num">${fmt(r.count)}</td><td></td></tr>`);
+
+    // ── Website ─────────────────────────────────────────────────────────
+    const maxD = Math.max(1, ...d.by_day.map(x => x.visits));
+    document.getElementById('days').innerHTML = table(d.by_day, ['Tag','Zugriffe','Besucher',''], r => `
+      <tr><td>${r.day}</td><td class="num">${fmt(r.visits)}</td><td class="num">${fmt(r.unique_visitors)}</td>
+      <td><div class="bar"><span style="width:${(r.visits/maxD*100).toFixed(0)}%"></span></div></td></tr>`);
+
+    const maxV = Math.max(1, ...d.by_source.map(s => s.visits));
+    document.getElementById('sources').innerHTML = table(d.by_source, ['Quelle','Zugriffe','Besucher',''], r => `
+      <tr><td><strong>${r.source}</strong></td><td class="num">${fmt(r.visits)}</td><td class="num">${fmt(r.unique_visitors)}</td>
+      <td><div class="bar"><span style="width:${(r.visits/maxV*100).toFixed(0)}%"></span></div></td></tr>`);
+
+    const maxC = Math.max(1, ...(d.by_campaign || []).map(c => c.visits));
+    document.getElementById('campaigns').innerHTML = table(d.by_campaign, ['Kampagne','Zugriffe',''], r => `
+      <tr><td><strong>${r.campaign || '–'}</strong></td><td class="num">${fmt(r.visits)}</td>
+      <td><div class="bar"><span style="width:${(r.visits/maxC*100).toFixed(0)}%"></span></div></td></tr>`);
+
+    const devTotal = (d.by_device || []).reduce((a, x) => a + x.visits, 0) || 1;
+    document.getElementById('devices').innerHTML = table(d.by_device, ['Gerät','Zugriffe','Anteil'], r => `
+      <tr><td><strong>${r.device || 'unbekannt'}</strong></td><td class="num">${fmt(r.visits)}</td>
+      <td class="num">${(r.visits/devTotal*100).toFixed(0)} %</td></tr>`);
+
+    document.getElementById('waitlist').innerHTML =
+      table(d.waitlist.by_source, ['Quelle','Einträge',''], r => `
+        <tr><td><strong>${r.source}</strong></td><td class="num">${fmt(r.entries)}</td><td></td></tr>`) +
+      '<h2 style="margin-top:22px">Letzte Einträge</h2>' +
+      table(d.waitlist.recent, ['E-Mail','Quelle','Kampagne','Status','Datum'], r => `
+        <tr><td>${r.email}</td><td>${r.source || '–'}</td><td>${r.utm_campaign || '–'}</td>
+        <td class="${r.confirmed ? 'ok' : 'pending'}">${r.confirmed ? 'bestätigt' : 'offen'}</td>
+        <td>${r.created_at ? new Date(r.created_at).toLocaleString('de-DE') : '–'}</td></tr>`);
+
+    document.getElementById('referrers').innerHTML =
+      table(d.top_referrers, ['Referrer','Zugriffe'], r => `<tr><td>${r.referrer}</td><td class="num">${fmt(r.visits)}</td></tr>`);
+
+    document.getElementById('stamp').textContent = 'Stand: ' + new Date().toLocaleTimeString('de-DE');
+  } catch (e) {
+    errBox.innerHTML = `<div class="err">Daten konnten nicht geladen werden (${e.message}). Läuft der Tunnel auf dem Server?</div>`;
+  }
+}
+
+document.querySelectorAll('.toolbar button').forEach(b => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('.toolbar button').forEach(x => x.classList.remove('active'));
+    b.classList.add('active');
+    days = parseInt(b.dataset.days, 10);
+    load();
+  });
+});
+
+load();
+setInterval(load, 60000);
+</script>
+</body>
+</html>

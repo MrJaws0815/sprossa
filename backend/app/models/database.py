@@ -65,6 +65,8 @@ class User(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
     # Nachweis der Zustimmung zu AGB und Datenschutz bei der Registrierung.
     terms_accepted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Letzter erfolgreicher Login (KPI "aktive Nutzer", schnelle Abfrage ohne Join).
+    last_login_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 
     households: Mapped[list["Household"]] = relationship("Household", back_populates="owner")
 
@@ -325,6 +327,25 @@ class RecipeRating(Base):
     recipe_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("recipes.id"), nullable=False, index=True)
     rating: Mapped[int] = mapped_column(Integer, nullable=False)  # +1 = mag ich, -1 = mag ich nicht
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
+
+
+class LoginEvent(Base):
+    """Ein erfolgreicher Login (KPI-Zaehlung, ausser Betriebsdaten kein Inhalt).
+
+    Bewusst minimal: nur Nutzer und Zeitpunkt - keine IP, kein User-Agent.
+    Grundlage fuer "Logins", "aktive Nutzer" und die Tagesverteilung im
+    internen Dashboard. Aufbewahrung: 12 Monate (app/jobs/purge_login_events.py).
+    """
+
+    __tablename__ = "login_event"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), index=True
+    )
 
 
 class ProductEvent(Base):

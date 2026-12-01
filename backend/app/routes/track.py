@@ -30,7 +30,16 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.models.database import PageviewModel, WaitlistEntryModel
+from app.models.database import (
+    FeedbackItem,
+    Household,
+    LoginEvent,
+    MonthlyPlan,
+    PageviewModel,
+    ProductEvent,
+    User as UserModel,
+    WaitlistEntryModel,
+)
 
 logger = logging.getLogger("sprossa.track")
 router = APIRouter(tags=["tracking"])
@@ -247,9 +256,143 @@ async def dashboard_data(days: int = 14, db: AsyncSession = Depends(get_db)):
         local, _, domain = email.partition("@")
         return f"{local[:2]}***@{domain}" if domain else "***"
 
+    # ── Produkt-KPIs (Beta-Betrieb) ──────────────────────────────────────
+    # Alle Zahlen kommen aus eigenen Tabellen; "Zeitraum" = `since`.
+    tagesbeginn = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+
+    users_total = await db.scalar(select(func.count()).select_from(UserModel)) or 0
+    users_new = await db.scalar(
+        select(func.count()).select_from(UserModel).where(UserModel.created_at >= since)
+    ) or 0
+    users_new_heute = await db.scalar(
+        select(func.count()).select_from(UserModel).where(UserModel.created_at >= tagesbeginn)
+    ) or 0
+
+    logins_total = await db.scalar(select(func.count()).select_from(LoginEvent)) or 0
+    logins_range = await db.scalar(
+        select(func.count()).select_from(LoginEvent).where(LoginEvent.created_at >= since)
+    ) or 0
+    logins_heute = await db.scalar(
+        select(func.count()).select_from(LoginEvent).where(LoginEvent.created_at >= tagesbeginn)
+    ) or 0
+    aktive_users_range = await db.scalar(
+        select(func.count(func.distinct(LoginEvent.user_id)))
+        .where(LoginEvent.created_at >= since)
+    ) or 0
+    aktive_users_heute = await db.scalar(
+        select(func.count(func.distinct(LoginEvent.user_id)))
+        .where(LoginEvent.created_at >= tagesbeginn)
+    ) or 0
+    aktive_users_7d = await db.scalar(
+        select(func.count(func.distinct(LoginEvent.user_id)))
+        .where(LoginEvent.created_at >= datetime.now(UTC) - timedelta(days=7))
+    ) or 0
+    aktive_users_30d = await db.scalar(
+        select(func.count(func.distinct(LoginEvent.user_id)))
+        .where(LoginEvent.created_at >= datetime.now(UTC) - timedelta(days=30))
+    ) or 0
+    logins_by_day = (await db.execute(
+        select(
+            func.date_trunc("day", LoginEvent.created_at).label("day"),
+            func.count().label("logins"),
+            func.count(func.distinct(LoginEvent.user_id)).label("users"),
+        )
+        .where(LoginEvent.created_at >= since)
+        .group_by("day")
+        .order_by("day")
+    )).all()
+
+    households_total = await db.scalar(select(func.count()).select_from(Household)) or 0
+    households_new = await db.scalar(
+        select(func.count()).select_from(Household).where(Household.created_at >= since)
+    ) or 0
+    households_mit_neuem_plan = await db.scalar(
+        select(func.count(func.distinct(MonthlyPlan.household_id)))
+        .where(MonthlyPlan.generated_at >= since)
+    ) or 0
+    plans_total = await db.scalar(select(func.count()).select_from(MonthlyPlan)) or 0
+    plans_range = await db.scalar(
+        select(func.count()).select_from(MonthlyPlan).where(MonthlyPlan.generated_at >= since)
+    ) or 0
+    users_mit_plan = await db.scalar(
+        select(func.count(func.distinct(Household.user_id)))
+        .select_from(MonthlyPlan)
+        .join(Household, Household.id == MonthlyPlan.household_id)
+    ) or 0
+
+    events_by_name = (await db.execute(
+        select(ProductEvent.event.label("event"), func.count().label("n"))
+        .where(ProductEvent.created_at >= since)
+        .group_by(ProductEvent.event)
+        .order_by(func.count().desc())
+    )).all()
+    events = {r.event: r.n for r in events_by_name}
+
+    feedback_by_status = (await db.execute(
+        select(FeedbackItem.status.label("status"), func.count().label("n"))
+        .group_by(FeedbackItem.status)
+        .order_by(func.count().desc())
+    )).all()
+
+    # Trichter: Besucher → Registrierung → Haushalt angelegt → Plan erzeugt.
+    # Bewusst aus den Fachtabellen (users, households, monthly_plan) statt aus
+    # Events: so ist die Reihenfolge immer schluessig (jede Stufe hoechstens so
+    # gross wie die vorherige). Events stehen separat im Panel "Produkt-Events".
+    signups = users_new
+    trichter = [
+        {"stufe": "Eindeutige Besucher", "wert": uniques},
+        {"stufe": "Registrierungen", "wert": signups},
+        {"stufe": "Haushalt angelegt", "wert": households_new},
+        {"stufe": "Plan erzeugt", "wert": households_mit_neuem_plan},
+    ]
+    trichter_out = []
+    for i, stufe in enumerate(trichter):
+        basis = trichter[0]["wert"] or 0
+        vor = trichter[i - 1]["wert"] if i else None
+        trichter_out.append({
+            **stufe,
+            "anteil_besucher": round(stufe["wert"] / basis * 100, 1) if basis else 0.0,
+            "anteil_vorstufe": round(stufe["wert"] / vor * 100, 1) if vor else None,
+        })
+
     return {
         "range_days": days,
         "generated_at": datetime.now(UTC).isoformat(),
+        "product": {
+            "users_total": users_total,
+            "users_new": users_new,
+            "users_new_today": users_new_heute,
+            "logins_total": logins_total,
+            "logins": logins_range,
+            "logins_today": logins_heute,
+            "active_users": aktive_users_range,
+            "active_users_today": aktive_users_heute,
+            "active_users_7d": aktive_users_7d,
+            "active_users_30d": aktive_users_30d,
+            "households_total": households_total,
+            "households_new": households_new,
+            "plans_total": plans_total,
+            "plans_generated": plans_range,
+            "users_with_plan": users_mit_plan,
+            "logins_by_day": [
+                {"day": r.day.date().isoformat(), "logins": r.logins, "users": r.users}
+                for r in logins_by_day
+            ],
+            "events": [{"event": r.event, "count": r.n} for r in events_by_name],
+            "feedback": [{"status": r.status, "count": r.n} for r in feedback_by_status],
+            "funnel": trichter_out,
+            # Conversion nur, wenn das Besucher-Tracking plausibel ist. In der
+            # Testinstanz werden keine Pageviews gezaehlt - dort waeren
+            # Prozentwerte wie "18525 %" Unsinn, deshalb null (Anzeige: "–").
+            "conversion_signup": (
+                round(signups / uniques * 100, 1) if uniques and uniques >= signups else None
+            ),
+            "conversion_plan": (
+                round(households_mit_neuem_plan / uniques * 100, 1)
+                if uniques and uniques >= signups else None
+            ),
+            "tracking_plausibel": bool(uniques and uniques >= signups)
+        },
         "traffic": {
             "visits": total,
             "unique_visitors": uniques,
@@ -325,13 +468,48 @@ DASHBOARD_HTML = """<!DOCTYPE html>
   .ok { color: var(--green); font-weight: 700; }
   .pending { color: var(--terra); font-weight: 700; }
   footer { color: #9AA69C; font-size: 12px; margin-top: 28px; }
+  .range { display: flex; gap: 8px; margin-bottom: 20px; flex-wrap: wrap; }
+  .range button {
+    font: inherit; font-size: 13px; font-weight: 800; cursor: pointer;
+    padding: 7px 14px; border-radius: 999px; border: 1px solid var(--line);
+    background: #fff; color: var(--ink);
+  }
+  .range button[aria-pressed="true"] { background: var(--green); border-color: var(--green); color: #fff; }
+  .funnel-step { display: grid; grid-template-columns: 200px 1fr 120px; gap: 12px; align-items: center; margin-bottom: 10px; }
+  .funnel-step .name { font-size: 13px; font-weight: 700; }
+  .funnel-step .track { height: 18px; background: var(--green-soft); border-radius: 6px; overflow: hidden; }
+  .funnel-step .fill { height: 100%; background: var(--green); border-radius: 6px; }
+  .funnel-step .val { text-align: right; font-variant-numeric: tabular-nums; font-size: 14px; font-weight: 700; }
+  .funnel-step .val small { display: block; font-weight: 400; color: #8A968D; font-size: 11px; }
 </style>
 </head>
 <body>
-<h1>Traffic-Dashboard</h1>
-<div class="sub">sprossa.de · nur intern · Datenquelle: eigene Pageview-Tabelle (keine IP, kein Cookie)</div>
+<h1>Sprossa · Monitoring</h1>
+<div class="sub">sprossa.de · nur intern · eigene Tabellen, keine IP-Adressen, keine Cookies · Zeitraum wählbar</div>
+
+<div class="range" id="range"></div>
 
 <div class="cards" id="cards"></div>
+
+<div class="panel">
+  <h2>Trichter: Besucher → Nutzer</h2>
+  <div id="funnel"></div>
+</div>
+
+<div class="panel">
+  <h2>Logins nach Tag</h2>
+  <div id="logins"></div>
+</div>
+
+<div class="panel">
+  <h2>Produkt-Events (Zeitraum)</h2>
+  <div id="events"></div>
+</div>
+
+<div class="panel">
+  <h2>Feedback-Board</h2>
+  <div id="feedback"></div>
+</div>
 
 <div class="panel">
   <h2>Zugriffe nach Quelle</h2>
@@ -353,7 +531,7 @@ DASHBOARD_HTML = """<!DOCTYPE html>
   <div id="referrers"></div>
 </div>
 
-<footer>Auto-Refresh alle 60 s · Zeitraum: letzte 14 Tage</footer>
+<footer>Auto-Refresh alle 60 s · Zeitraum über die Schaltflächen wählbar · Quelle: pageview, login_event, product_event, users, monthly_plan, feedback_items</footer>
 
 <script>
 const fmt = (n) => new Intl.NumberFormat('de-DE').format(n);
@@ -365,17 +543,52 @@ function table(rows, cols, render) {
   return `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
 }
 
+let tage = 14;
+
+function rangeSchalter() {
+  const optionen = [7, 14, 30, 90];
+  document.getElementById('range').innerHTML = optionen.map(t =>
+    `<button type="button" data-tage="${t}" aria-pressed="${t === tage}">${t} Tage</button>`).join('');
+  document.querySelectorAll('#range button').forEach(b =>
+    b.addEventListener('click', () => { tage = Number(b.dataset.tage); load(); }));
+}
+
 async function load() {
-  const res = await fetch('/api/v1/track/dashboard?days=14');
+  rangeSchalter();
+  const res = await fetch('/api/v1/track/dashboard?days=' + tage);
   if (!res.ok) { document.body.innerHTML = '<p style="padding:40px">Nicht autorisiert oder Backend nicht erreichbar.</p>'; return; }
   const d = await res.json();
+  const p = d.product;
 
   document.getElementById('cards').innerHTML = `
+    <div class="card"><div class="label">Registrierte Nutzer</div><div class="value">${fmt(p.users_total)}</div><div class="hint">gesamt · ${fmt(p.users_new)} neu in ${d.range_days} Tagen</div></div>
+    <div class="card"><div class="label">Registrierungen heute</div><div class="value">${fmt(p.users_new_today)}</div><div class="hint">seit Mitternacht</div></div>
+    <div class="card"><div class="label">Logins</div><div class="value">${fmt(p.logins)}</div><div class="hint">${d.range_days} Tage · ${fmt(p.logins_today)} heute · ${fmt(p.logins_total)} gesamt</div></div>
+    <div class="card"><div class="label">Aktive Nutzer</div><div class="value">${fmt(p.active_users_today)}</div><div class="hint">heute · 7 T: ${fmt(p.active_users_7d)} · 30 T: ${fmt(p.active_users_30d)}</div></div>
+    <div class="card"><div class="label">Pläne erzeugt</div><div class="value">${fmt(p.plans_generated)}</div><div class="hint">${d.range_days} Tage · ${fmt(p.plans_total)} gesamt · ${fmt(p.users_with_plan)} Nutzer mit Plan</div></div>
+    <div class="card"><div class="label">Besucher → Registrierung</div><div class="value">${p.conversion_signup === null ? '–' : p.conversion_signup + ' %'}</div><div class="hint">${fmt(d.traffic.unique_visitors)} Besucher · ${p.conversion_plan === null ? '–' : p.conversion_plan + ' %'} bis zum Plan${p.tracking_plausibel ? '' : ' · Besucher-Tracking hier inaktiv'}</div></div>
     <div class="card"><div class="label">Zugriffe</div><div class="value">${fmt(d.traffic.visits)}</div><div class="hint">letzte ${d.range_days} Tage</div></div>
-    <div class="card"><div class="label">Eindeutige Besucher</div><div class="value">${fmt(d.traffic.unique_visitors)}</div><div class="hint">täglich gehashter Zähler</div></div>
-    <div class="card"><div class="label">Waitlist gesamt</div><div class="value">${fmt(d.waitlist.total)}</div><div class="hint">${fmt(d.waitlist.confirmed)} bestätigt</div></div>
-    <div class="card"><div class="label">Conversion</div><div class="value">${d.traffic.unique_visitors ? ((d.waitlist.total / d.traffic.unique_visitors) * 100).toFixed(1) : '0'} %</div><div class="hint">Waitlist / Besucher</div></div>
+    <div class="card"><div class="label">Waitlist</div><div class="value">${fmt(d.waitlist.total)}</div><div class="hint">${fmt(d.waitlist.confirmed)} bestätigt</div></div>
   `;
+
+  const maxF = Math.max(...(p.funnel.map(f => f.wert) || [1]), 1);
+  document.getElementById('funnel').innerHTML = p.funnel.map((f, i) => `
+    <div class="funnel-step">
+      <div class="name">${f.stufe}</div>
+      <div class="track"><div class="fill" style="width:${(f.wert / maxF * 100).toFixed(0)}%"></div></div>
+      <div class="val">${fmt(f.wert)}<small>${i === 0 ? 'Basis' : f.anteil_besucher + ' % der Besucher'}</small></div>
+    </div>`).join('') || '<div class="empty">Noch keine Daten.</div>';
+
+  const maxL = Math.max(...(p.logins_by_day.map(x => x.logins) || [1]), 1);
+  document.getElementById('logins').innerHTML = table(p.logins_by_day, ['Tag', 'Logins', 'Nutzer', ''], r => `
+    <tr><td>${r.day}</td><td class="num">${fmt(r.logins)}</td><td class="num">${fmt(r.users)}</td>
+    <td><div class="bar"><span style="width:${(r.logins / maxL * 100).toFixed(0)}%"></span></div></td></tr>`);
+
+  document.getElementById('events').innerHTML = table(p.events, ['Ereignis', 'Anzahl', ''], r => `
+    <tr><td>${r.event}</td><td class="num">${fmt(r.count)}</td><td></td></tr>`);
+
+  document.getElementById('feedback').innerHTML = table(p.feedback, ['Status', 'Einträge', ''], r => `
+    <tr><td>${r.status}</td><td class="num">${fmt(r.count)}</td><td></td></tr>`);
 
   const maxV = Math.max(...(d.by_source.map(s => s.visits) || [1]), 1);
   document.getElementById('sources').innerHTML = table(d.by_source, ['Quelle','Zugriffe','Besucher',''], r => `

@@ -343,6 +343,17 @@ async def login(body: LoginRequest, response: Response, request: Request,
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid credentials",
         )
+    # KPI: Login mitschreiben (ohne IP/User-Agent) und am Nutzer vermerken.
+    from app.models.database import LoginEvent
+    try:
+        jetzt = datetime.now(UTC)
+        db.add(LoginEvent(user_id=user.id, created_at=jetzt))
+        user.last_login_at = jetzt
+        await db.commit()
+    except Exception as exc:  # Login darf daran nie scheitern
+        logger.warning("Login-Event nicht gespeichert: %s", exc)
+        await db.rollback()
+
     token = create_access_token(subject=str(user.id))
     response.set_cookie(
         key="sprossa_token",
