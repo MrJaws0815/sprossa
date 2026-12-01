@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import SprossMark from "./SprossMark";
 import FeedbackLink from "./FeedbackLink";
+import CtaStart from "./CtaStart";
 
 /**
  * Sprossa – Globaler Header (erscheint auf allen Seiten via Layout).
@@ -31,13 +32,20 @@ export default function SprossaHeader() {
               <SprossMark size={20} />
             </span>
             Sprossa
+            <span className="rounded-full bg-sprossa-sage px-2 py-0.5 text-[11px] font-extrabold uppercase tracking-[.08em] text-sprossa-dark">
+              Beta
+            </span>
             <span className="ml-[6px] hidden text-sm font-normal text-sprossa-muted sm:inline">
               · einmal geplant, ein Monat versorgt
             </span>
           </Link>
 
           <div className="flex items-center gap-3">
-            <FeedbackLink kontext={inApp ? "App" : "Landingpage"} variante="header" />
+            {/* LP-02: Auf 390 px bleibt nur Logo + Primaer-Button - sonst
+                laeuft der Header 2 px ueber und die Seite scrollt waagerecht. */}
+            <span className="hidden sm:inline-flex">
+              <FeedbackLink kontext={inApp ? "App" : "Landingpage"} variante="header" />
+            </span>
             {inApp ? (
               <Link
                 href="/dashboard"
@@ -49,16 +57,13 @@ export default function SprossaHeader() {
               <>
                 <Link
                   href="/login"
-                  className="font-bold text-sm text-sprossa-ink no-underline hover:text-sprossa-green"
+                  className="hidden font-bold text-sm text-sprossa-ink no-underline hover:text-sprossa-green sm:inline"
                 >
-                  Beta-Login
+                  Anmelden
                 </Link>
-                <Link
-                  href="/#early-access"
-                  className="inline-flex min-h-11 items-center font-bold text-sm text-sprossa-green no-underline"
-                >
-                  Early Access
-                </Link>
+                <CtaStart position="header" kompakt>
+                    Starten
+                  </CtaStart>
               </>
             )}
           </div>

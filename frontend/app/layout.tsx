@@ -6,13 +6,15 @@ import ServiceWorker from "./ServiceWorker";
 import EinkaufErinnerung from "./EinkaufErinnerung";
 
 const SITE_URL = "https://sprossa.de";
+// LP-09: Titel und Beschreibung nennen den Nutzen und die Kostenfreiheit
+// ("kostenlos in der Beta") - vorher fehlten beide im Snippet.
 const DESCRIPTION =
-  "Sprossa plant euren ganzen Monat: Rezepte für jeden Tag, Cook-Once-Eat-Twice-Strategie und eine Einkaufsliste, sortiert nach dem Weg durch den Supermarkt. Für Familien.";
+  "Familien-Essensplaner für den ganzen Monat: Abendessen für jeden Tag, Rezepte mit Kinder-Tipps und eine sortierte Einkaufsliste. In 3 Minuten eingerichtet – in der offenen Beta kostenlos.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: "Sprossa – Familien-Monatsplaner",
+    default: "Sprossa – Familien-Essensplaner: Monatsplan & Einkaufsliste",
     template: "%s · Sprossa",
   },
   description: DESCRIPTION,
@@ -29,7 +31,7 @@ export const metadata: Metadata = {
     locale: "de_DE",
     url: SITE_URL,
     siteName: "Sprossa",
-    title: "Sprossa – Einmal geplant, ein Monat versorgt.",
+    title: "Einmal geplant, ein Monat versorgt – Sprossa",
     description: DESCRIPTION,
     images: [
       {
@@ -42,7 +44,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Sprossa – Einmal geplant, ein Monat versorgt.",
+    title: "Einmal geplant, ein Monat versorgt – Sprossa",
     description: DESCRIPTION,
     images: ["/og-image.png"],
   },

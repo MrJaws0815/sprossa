@@ -1,13 +1,24 @@
-"use client";
-
-import { useRef, useState } from "react";
+import Link from "next/link";
+import CtaStart from "./CtaStart";
+import FeedbackLink from "./FeedbackLink";
 
 /* ─── Icon-Sprache (statt Emoji) ─────────────────────────────────────────── */
-function IconCalendar() {
+function IconClock() {
   return (
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#3A7D44" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <rect x="3" y="4" width="18" height="17" rx="3" />
-      <path d="M3 9h18M8 2v4M16 2v4M8 14h3M8 17h6" />
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v5l3 2" />
+    </svg>
+  );
+}
+
+function IconRepeat() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#3A7D44" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M17 2l4 4-4 4" />
+      <path d="M3 11V9a4 4 0 0 1 4-4h14" />
+      <path d="M7 22l-4-4 4-4" />
+      <path d="M21 13v2a4 4 0 0 1-4 4H3" />
     </svg>
   );
 }
@@ -50,81 +61,88 @@ const WEEK = [
   ["So", "Kürbissuppe mit Brot", "Sonntag"],
 ] as const;
 
+const NUTZEN = [
+  {
+    icon: <IconClock />,
+    title: "Werktags in 30 Minuten",
+    desc: "Ihr sagt uns, wie viel Zeit am Abend bleibt – werktags landen nur Gerichte im Plan, die in euer Budget passen.",
+  },
+  {
+    icon: <IconRepeat />,
+    title: "Einmal kochen, zweimal essen",
+    desc: "Cook once, eat twice: zwei Kochtage pro Woche bringen automatisch einen Reste-Tag. Das spart Zeit und Geld.",
+  },
+  {
+    icon: <IconFamily />,
+    title: "Kinder-Tipps in jedem Rezept",
+    desc: "Jedes Gericht kommt mit einem Hinweis, wie es auch den Kleinen schmeckt – ohne Extra-Gericht.",
+  },
+  {
+    icon: <IconBasket />,
+    title: "Allergien zuverlässig gefiltert",
+    desc: "Alle 14 EU-Allergene sind pro Rezept hinterlegt. Was ihr ausschließt, taucht im Plan nicht auf.",
+  },
+];
+
+const SCHRITTE = [
+  {
+    num: "1",
+    title: "Sagt uns, wer mitisst",
+    desc: "Personen, Ess-Typ, Allergien, Küchen-Vorlieben und euer Zeitbudget am Abend. In 3 Minuten erledigt.",
+  },
+  {
+    num: "2",
+    title: "Sprossa plant euren Monat",
+    desc: "Rezepte für jeden Tag, mit Cook-once-Paaren, Reste-Tagen und passenden Portionen für eure Familie.",
+  },
+  {
+    num: "3",
+    title: "Einmal einkaufen, sortiert",
+    desc: "Eine Einkaufsliste nach dem Weg durch euren Supermarkt – Rewe, Edeka, Aldi oder Lidl.",
+  },
+];
+
+const FAQ: [string, string][] = [
+  [
+    "Für wen ist Sprossa gedacht?",
+    "Für Familien und Paare, die abends nicht jede Woche neu überlegen wollen, was gekocht wird. Sprossa plant einen ganzen Monat und passt Portionen, Zeitbudget und Vorlieben an.",
+  ],
+  [
+    "Was kostet Sprossa?",
+    "In der offenen Beta ist alles kostenlos – ohne Kreditkarte. Danach bleibt ein Monatsplan pro Monat dauerhaft frei; mehr Pläne und Extras gibt es in einem optionalen Abo. Nichts wird automatisch kostenpflichtig.",
+  ],
+  [
+    "Welche Supermärkte werden unterstützt?",
+    "Rewe, Edeka, Aldi und Lidl. Die Einkaufsliste ist nach dem typischen Weg durch den Markt sortiert, damit ihr nicht doppelt laufen müsst.",
+  ],
+  [
+    "Wie sicher ist der Allergie-Filter?",
+    "Alle 14 EU-Hauptallergene sind pro Rezept hinterlegt, und der Filter greift schon bei der Planung – nicht erst bei der Einkaufsliste. Allergieangaben sind Gesundheitsdaten und werden nur mit ausdrücklicher Einwilligung verarbeitet; ohne Einwilligung bleibt die App sonst voll nutzbar.",
+  ],
+  [
+    "Können wir Gerichte tauschen?",
+    "Ja. Jedes Gericht lässt sich tauschen – ihr bekommt Vorschläge in derselben Zeitklasse und könnt den Tausch rückgängig machen.",
+  ],
+  [
+    "Was passiert mit unseren Daten?",
+    "Sie liegen auf Servern in Deutschland, es gibt kein Tracking durch Werbenetzwerke. Ihr könnt eure Daten exportieren und das Konto jederzeit löschen.",
+  ],
+];
+
+/** LP-06: FAQPage-Schema für Suchmaschinen. */
+function faqSchema() {
+  return {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: FAQ.map(([frage, antwort]) => ({
+      "@type": "Question",
+      name: frage,
+      acceptedAnswer: { "@type": "Answer", text: antwort },
+    })),
+  };
+}
+
 export default function HomePage() {
-  const [email, setEmail] = useState("");
-  const [consent, setConsent] = useState(false);
-  const [statusMsg, setStatusMsg] = useState("");
-  const [statusOk, setStatusOk] = useState<boolean | null>(null);
-  const [sending, setSending] = useState(false);
-  const [emailError, setEmailError] = useState(false);
-  const [consentError, setConsentError] = useState(false);
-  const emailRef = useRef<HTMLInputElement>(null);
-
-  function focusEmail() {
-    emailRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-    emailRef.current?.focus({ preventScroll: true });
-  }
-
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setStatusMsg("");
-    setStatusOk(null);
-    setEmailError(false);
-    setConsentError(false);
-
-    const emailOk = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(email.trim());
-    if (!emailOk) {
-      setEmailError(true);
-      setStatusMsg("Bitte prüft eure E-Mail-Adresse – dann sind wir startklar.");
-      setStatusOk(false);
-      emailRef.current?.focus();
-      return;
-    }
-    if (!consent) {
-      setConsentError(true);
-      setStatusMsg("Bitte stimme der Verarbeitung deiner E-Mail-Adresse zu.");
-      setStatusOk(false);
-      return;
-    }
-
-    setSending(true);
-    try {
-      const params = new URLSearchParams(window.location.search);
-      const utmSource = params.get("utm_source") || "organic";
-      const utmCampaign = params.get("utm_campaign");
-      const res = await fetch("/api/v1/waitlist/signup", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          email: email.trim(),
-          source: utmSource,
-          utm_campaign: utmCampaign,
-        }),
-      });
-      const json = await res.json().catch(() => ({}));
-      // Ohne diese Pruefung sah man auch bei 400/409/429 (schon eingetragen,
-      // Rate-Limit) eine Erfolgsmeldung und verlor die Eingabe.
-      if (!res.ok) {
-        setStatusMsg(
-          (json as any)?.detail
-            ? String((json as any).detail)
-            : "Das hat nicht geklappt – bitte später erneut versuchen.",
-        );
-        setStatusOk(false);
-        return;
-      }
-      setStatusMsg(json.message || "✅ Danke – du bist auf der Liste!");
-      setStatusOk(true);
-      setEmail("");
-      setConsent(false);
-    } catch {
-      setStatusMsg("Ups, das hat nicht geklappt. Probier es gleich nochmal.");
-      setStatusOk(false);
-    } finally {
-      setSending(false);
-    }
-  }
-
   return (
     <>
       <a
@@ -134,136 +152,60 @@ export default function HomePage() {
         Zum Inhalt springen
       </a>
 
+      <script
+        type="application/ld+json"
+        // Statisches Schema aus eigenen Texten – kein Nutzer-Input.
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema()) }}
+      />
+
       <div className="mx-auto max-w-[1080px] px-6">
         <main id="main">
           {/* ═══ HERO ═══ */}
           <section className="grid grid-cols-1 items-center gap-9 pt-11 pb-16 lg:grid-cols-[1.05fr_.95fr] lg:gap-14">
             <div>
               <span className="mb-5 inline-block rounded-full bg-sprossa-sage px-3 py-1.5 text-xs font-extrabold uppercase tracking-[1.4px] text-sprossa-dark">
-                Familien-Monatsplaner
+                Offene Beta · kostenlos
               </span>
 
               <h1 className="mb-5 font-display text-[clamp(34px,5.2vw,56px)] font-semibold leading-[1.06] tracking-[-1px] text-balance text-sprossa-ink">
                 Einmal geplant.
                 <br />
-                <span className="text-sprossa-green">
-                  Ein Monat versorgt.
-                </span>
+                <span className="text-sprossa-green">Ein Monat versorgt.</span>
               </h1>
 
-              <p className="mb-3 max-w-[34em] text-[20px] text-sprossa-muted-strong">
-                Wochenende. Kühlschrank leer. „Was kochen wir?“ – dieselbe Frage in
-                Millionen Küchen.
-              </p>
-              <p className="mb-7 max-w-[32em] text-[20px] font-semibold leading-[1.5] text-sprossa-ink">
-                Sprossa pflanzt euren ganzen Monat: Rezepte für jeden Tag, die
-                mitwachsen – passend zu eurem Kühlschrank, euren Kindern, eurem
-                Budget.
+              <p className="mb-7 max-w-[34em] text-[20px] leading-[1.55] text-sprossa-muted-strong">
+                Sprossa plant euren Familien-Monat: Abendessen für jeden Tag,
+                Rezepte mit Kinder-Tipps und eine sortierte Einkaufsliste.{" "}
+                <strong className="font-bold text-sprossa-ink">
+                  In 3 Minuten eingerichtet.
+                </strong>
               </p>
 
-              {/* ═══ Waitlist-Formular (DSGVO-konform) ═══ */}
-              <form
-                id="early-access"
-                onSubmit={handleSubmit}
-                className="flex max-w-[480px] flex-col gap-3 sm:flex-row sm:items-end sm:gap-3"
-                noValidate
-              >
-                <div className="flex flex-1 flex-col gap-1.5">
-                  <label
-                    htmlFor="early-email"
-                    className="text-[13px] font-extrabold tracking-[.02em] text-sprossa-dark"
-                  >
-                    E-Mail für Early Access
-                  </label>
-                  <input
-                    ref={emailRef}
-                    id="early-email"
-                    type="email"
-                    value={email}
-                    onChange={(e) => {
-                      setEmail(e.target.value);
-                      setEmailError(false);
-                    }}
-                    placeholder="name@beispiel.de"
-                    aria-label="E-Mail-Adresse"
-                    aria-invalid={emailError || undefined}
-                    aria-describedby="early-status"
-                    autoComplete="email"
-                    inputMode="email"
-                    required
-                    className={`w-full rounded-[14px] border-[1.5px] bg-white px-4 py-[15px] text-base text-sprossa-ink transition placeholder:text-[#8a938c] focus:outline-none focus:ring-4 ${
-                      emailError
-                        ? "border-sprossa-error focus:border-sprossa-error focus:ring-sprossa-error/15"
-                        : "border-sprossa-ink/12 focus:border-sprossa-green focus:ring-sprossa-green/15"
-                    }`}
-                  />
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={sending}
-                  className="rounded-[14px] bg-sprossa-green px-[22px] py-[15px] text-base font-extrabold whitespace-nowrap text-white transition hover:bg-sprossa-dark active:translate-y-px disabled:cursor-progress disabled:bg-[#9db3a1] sm:w-auto w-full"
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                <CtaStart position="hero">
+                  Kostenlos starten – ohne Kreditkarte
+                </CtaStart>
+                <Link
+                  href="/login"
+                  className="inline-flex items-center justify-center rounded-[14px] border-[1.5px] border-sprossa-green px-[22px] py-[15px] text-base font-extrabold text-sprossa-green no-underline transition hover:bg-sprossa-sage"
                 >
-                  {sending ? "Wird gesendet …" : "Early Access sichern"}
-                </button>
-              </form>
+                  Ich habe schon ein Konto
+                </Link>
+              </div>
 
-              {/* DSGVO: Einwilligung, NICHT vorbelegt */}
-              <label
-                className={`mt-3 flex max-w-[480px] items-start gap-3 text-[13px] leading-normal ${
-                  consentError ? "text-sprossa-error" : "text-sprossa-muted-strong"
-                }`}
-              >
-                <input
-                  type="checkbox"
-                  checked={consent}
-                  onChange={(e) => {
-                    setConsent(e.target.checked);
-                    setConsentError(false);
-                  }}
-                  className="mt-0.5 h-4 w-4 shrink-0"
-                />
-                <span>
-                  Ich möchte per E-Mail über den Beta-Start von Sprossa informiert
-                  werden und bin mit der Verarbeitung meiner E-Mail-Adresse zu diesem
-                  Zweck gemäß der{" "}
-                  <a
-                    href="/datenschutz"
-                    target="_blank"
-                    rel="noopener"
-                    className="font-semibold text-sprossa-green underline"
-                  >
-                    Datenschutzerklärung
-                  </a>{" "}
-                  einverstanden.
-                </span>
-              </label>
-
-              {/* Status */}
-              <p
-                id="early-status"
-                role={statusOk ? "status" : "alert"}
-                aria-live={statusOk ? "polite" : "assertive"}
-                className={`mt-2.5 min-h-[20px] text-[13px] leading-[1.5] ${
-                  statusOk === true
-                    ? "font-extrabold text-sprossa-dark"
-                    : statusMsg
-                      ? "font-bold text-sprossa-error"
-                      : "text-sprossa-muted-strong"
-                }`}
-              >
-                {statusMsg || "In der Beta kostenlos · Danach ein Plan pro Monat frei · Kein Spam"}
+              <p className="mt-3 text-[13px] leading-[1.5] text-sprossa-muted-strong">
+                Offene Beta · kostenlos · jederzeit löschbar
               </p>
             </div>
 
-            {/* ═══ Wochenplan-Beispiel ═══ */}
+            {/* ═══ Beispiel-Woche ═══ */}
             <div
               className="overflow-hidden rounded-[22px] border border-sprossa-ink/12 bg-white shadow-[0_18px_40px_rgba(38,48,43,.08)]"
-              aria-label="Beispiel: Wochenplan, Woche 1 von 4"
+              aria-label="Beispiel: Wochenplan einer Familie"
             >
               <div className="flex items-center justify-between gap-2.5 border-b border-sprossa-ink/12 px-[22px] py-[18px]">
                 <div className="text-[16px] font-extrabold text-sprossa-ink">
-                  Beispiel-Wochenplan · Woche 1 von 4
+                  Beispielwoche
                 </div>
                 <div className="rounded-full bg-sprossa-sage px-2.5 py-1 text-[13px] font-extrabold whitespace-nowrap text-sprossa-dark">
                   2 Kinder · Flexitarisch
@@ -294,77 +236,43 @@ export default function HomePage() {
             </div>
           </section>
 
-          {/* ═══ Kern-Value ═══ */}
-          <section className="grid grid-cols-1 gap-8 py-16 sm:grid-cols-3">
-            {[
-              {
-                icon: <IconCalendar />,
-                title: "Ein Monat, nicht eine Woche",
-                desc: "Effiziente Monatspläne statt Kurzfrist-Denken. Cook-once-eat-twice spart Zeit und Geld.",
-              },
-              {
-                icon: <IconFamily />,
-                title: "Genau für eure Familie",
-                desc: "Allergien, Vorlieben der Kinder, Zeit am Abend – jeder Tag passt zu euren Bedürfnissen.",
-              },
-              {
-                icon: <IconBasket />,
-                title: "Einkauf in einem Rutsch",
-                desc: "Eine sortierte Einkaufsliste. Kein doppeltes Einkaufen, kein vergessenes Gemüse.",
-              },
-            ].map(({ icon, title, desc }) => (
+          {/* ═══ Nutzen ═══ */}
+          <section className="grid grid-cols-1 gap-8 pb-16 sm:grid-cols-2 lg:grid-cols-4">
+            {NUTZEN.map(({ icon, title, desc }) => (
               <div key={title}>
                 <div className="mb-3.5 grid size-11 place-items-center rounded-xl bg-sprossa-sage">
                   {icon}
                 </div>
-                <h3 className="mb-1.5 font-display text-xl font-semibold text-sprossa-ink">
+                <h2 className="mb-1.5 font-display text-lg font-semibold text-sprossa-ink">
                   {title}
-                </h3>
-                <p className="text-[16px] text-sprossa-muted-strong">{desc}</p>
+                </h2>
+                <p className="text-[15px] leading-[1.6] text-sprossa-muted-strong">{desc}</p>
               </div>
             ))}
           </section>
         </main>
       </div>
 
-      {/* ═══ So einfach ═══ */}
+      {/* ═══ So funktioniert's ═══ */}
       <section className="border-y border-sprossa-ink/12 bg-white py-16">
         <div className="mx-auto max-w-[1080px] px-6">
           <div className="mb-2.5 text-center">
             <div className="text-xs font-extrabold uppercase tracking-[1.4px] text-sprossa-dark">
-              So einfach
+              So funktioniert&apos;s
             </div>
             <h2 className="mx-auto mt-2.5 mb-7 font-display text-[clamp(26px,3.4vw,34px)] font-semibold leading-[1.15] text-balance text-sprossa-ink">
               Drei Schritte zu mehr Ruhe in der Küche
             </h2>
           </div>
           <div className="grid grid-cols-1 gap-[26px] sm:grid-cols-3 sm:gap-10">
-            {[
-              {
-                num: "1",
-                title: "Euer Profil",
-                desc: "Wer kocht mit? Allergien? Wie viel Zeit am Abend? Einmal ausfüllen.",
-              },
-              {
-                num: "2",
-                title: "Monat wird geplant",
-                desc: "Rezepte, Zubereitung, Kinder-Tipps und saisonale Zutaten – automatisch.",
-              },
-              {
-                num: "3",
-                title: "Einkaufsliste fertig",
-                desc: "Sortiert nach dem Weg durch euren Supermarkt – Rewe, Aldi, Edeka oder Lidl. Ihr lauft einmal durch und habt alles.",
-              },
-            ].map(({ num, title, desc }, i, arr) => (
+            {SCHRITTE.map(({ num, title, desc }, i) => (
               <div key={num} className="relative pt-1.5">
                 <div className="mb-1.5 font-display text-[48px] leading-none text-sprossa-green/45">
                   {num}
                 </div>
-                <h3 className="mb-1.5 text-[20px] font-extrabold text-sprossa-ink">
-                  {title}
-                </h3>
-                <p className="text-[14px] text-sprossa-muted-strong">{desc}</p>
-                {i < arr.length - 1 && (
+                <h3 className="mb-1.5 text-[20px] font-extrabold text-sprossa-ink">{title}</h3>
+                <p className="text-[15px] leading-[1.6] text-sprossa-muted-strong">{desc}</p>
+                {i < SCHRITTE.length - 1 && (
                   <div
                     aria-hidden="true"
                     className="absolute right-[-16px] top-[26px] hidden h-px w-[calc(100%-48px)] bg-[repeating-linear-gradient(90deg,rgba(38,48,43,.12)_0_6px,transparent_6px_12px)] sm:block"
@@ -376,110 +284,97 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* ═══ CTA ═══ */}
       <div className="mx-auto max-w-[1080px] px-6">
+        {/* ═══ Beta ehrlich erklärt ═══ */}
+        <section className="pt-16" aria-labelledby="beta-titel">
+          <div className="rounded-[22px] border border-sprossa-green/25 bg-sprossa-sage/60 p-6 sm:p-8">
+            <h2 id="beta-titel" className="mb-3 font-display text-[clamp(22px,3vw,28px)] font-semibold text-sprossa-ink">
+              Sprossa ist in der offenen Beta
+            </h2>
+            <p className="max-w-[46em] text-[16px] leading-[1.65] text-sprossa-muted-strong">
+              Alles ist kostenlos, ohne Kreditkarte. Später gibt es eine dauerhaft
+              kostenlose Version und ein optionales Abo – wir sagen euch rechtzeitig
+              Bescheid, nichts wird automatisch kostenpflichtig. Ihr könnt jederzeit
+              Feedback geben (Button oben rechts) und euer Konto löschen.
+            </p>
+          </div>
+        </section>
+
+        {/* ═══ Vertrauen ═══ */}
+        <section
+          className="mt-10 grid gap-4 rounded-[22px] border border-sprossa-ink/12 bg-white p-6 sm:grid-cols-2 lg:grid-cols-4"
+          aria-label="Warum ihr Sprossa vertrauen könnt"
+        >
+          {[
+            ["Server in Deutschland", "Eure Daten bleiben in der EU. Kein Transfer in Drittländer."],
+            ["Kein Tracking, keine Werbung", "Keine Werbenetzwerke, keine Cookies von Dritten, keine Profilbildung."],
+            ["Gesundheitsdaten nur mit Einwilligung", "Allergieangaben verarbeiten wir ausschließlich mit ausdrücklicher Zustimmung."],
+            ["Export und Löschung jederzeit", "Eigene Daten herunterladen, Konto im Profil löschen – ohne Rückfrage per E-Mail."],
+          ].map(([titel, text]) => (
+            <div key={titel}>
+              <p className="mb-1 text-[13px] font-extrabold uppercase tracking-wide text-sprossa-green">
+                {titel}
+              </p>
+              <p className="text-[14px] leading-[1.6] text-sprossa-muted-strong">{text}</p>
+            </div>
+          ))}
+        </section>
+
+        {/* ═══ Abschluss-CTA ═══ */}
         <section className="py-16 text-center">
           <div className="rounded-[22px] bg-sprossa-sage px-5 py-11">
             <h2 className="mx-auto mb-3 max-w-[18em] font-display text-[clamp(26px,3.6vw,36px)] font-semibold leading-[1.15] text-balance text-sprossa-ink">
               Schluss mit der „Was-kochen-wir“-Frage.
             </h2>
             <p className="mx-auto mb-6 max-w-[36em] text-sprossa-muted-strong">
-              Seid unter den Ersten – sichert euch Early Access und spart euch ab dem
-              Launch jede Woche die Planung.
+              In 3 Minuten eingerichtet – danach steht euer Monat.
             </p>
-            <button
-              type="button"
-              onClick={focusEmail}
-              className="rounded-[14px] bg-sprossa-green px-8 py-4 text-[20px] font-extrabold text-white transition hover:bg-sprossa-dark active:translate-y-px"
-            >
-              Early Access sichern
-            </button>
+            <CtaStart position="ende">Kostenlos starten</CtaStart>
             <p className="mt-3 text-[13px] text-sprossa-muted-strong">
-              Beta kostenlos · Danach ein Monatsplan dauerhaft frei · Jederzeit abbestellbar
+              Offene Beta · ohne Kreditkarte · jederzeit löschbar
             </p>
           </div>
-
-          {/* ═══ Vertrauen ═══ */}
-          <section
-            className="mt-10 grid gap-4 rounded-[22px] border border-sprossa-ink/12 bg-sprossa-sage/40 p-6 sm:grid-cols-3"
-            aria-label="Warum ihr Sprossa vertrauen könnt"
-          >
-            <div>
-              <p className="mb-1 text-[13px] font-extrabold uppercase tracking-wide text-sprossa-green">
-                Server in Deutschland
-              </p>
-              <p className="text-[14px] leading-[1.6] text-sprossa-muted-strong">
-                Eure Daten bleiben in der EU. Kein Transfer in Drittländer.
-              </p>
-            </div>
-            <div>
-              <p className="mb-1 text-[13px] font-extrabold uppercase tracking-wide text-sprossa-green">
-                Kein Tracking
-              </p>
-              <p className="text-[14px] leading-[1.6] text-sprossa-muted-strong">
-                Keine Werbenetzwerke, keine Cookies von Dritten, keine
-                Profilbildung.
-              </p>
-            </div>
-            <div>
-              <p className="mb-1 text-[13px] font-extrabold uppercase tracking-wide text-sprossa-green">
-                Allergien nur mit Einwilligung
-              </p>
-              <p className="text-[14px] leading-[1.6] text-sprossa-muted-strong">
-                Allergieangaben sind Gesundheitsdaten – wir verarbeiten sie nur,
-                wenn ihr ausdrücklich zustimmt.
-              </p>
-            </div>
-          </section>
-
-          {/* ═══ FAQ ═══ */}
-          <section className="mt-10" aria-labelledby="faq-titel">
-            <h2 id="faq-titel" className="mb-5 font-display text-[28px] font-bold text-sprossa-ink">
-              Häufige Fragen
-            </h2>
-            <div className="space-y-3">
-              {[
-                ["Was kostet Sprossa?", "In der Beta ist alles kostenlos. Danach bleibt ein Monatsplan pro Monat dauerhaft frei; mehr Pläne und Extras gibt es im Abo."],
-                ["Brauche ich eine Kreditkarte?", "Nein. Für die Beta reicht die E-Mail-Adresse."],
-                ["Wie lange dauert das?", "Registrierung und Onboarding zusammen unter fünf Minuten – danach steht der Plan mit Einkaufsliste."],
-                ["Kann ich Allergien angeben?", "Ja, alle 14 EU-Hauptallergene – aber nur mit ausdrücklicher Einwilligung, weil das Gesundheitsdaten sind."],
-                ["Was passiert mit meinen Daten?", "Sie bleiben auf Servern in Deutschland. Kein Tracking, keine Weitergabe an Werbenetzwerke. Löschung jederzeit im Profil möglich."],
-                ["Was, wenn der Plan nicht passt?", "Jedes Gericht lässt sich tauschen – mit Vorschlägen in derselben Zeitklasse und einem Knopf zum Rückgängigmachen."],
-              ].map(([frage, antwort]) => (
-                <details
-                  key={frage}
-                  className="rounded-xl border border-sprossa-ink/12 bg-white p-4"
-                >
-                  <summary className="cursor-pointer font-bold text-sprossa-ink">
-                    {frage}
-                  </summary>
-                  <p className="mt-2 text-[14px] leading-[1.6] text-sprossa-muted-strong">
-                    {antwort}
-                  </p>
-                </details>
-              ))}
-            </div>
-          </section>
-
-          {/* ═══ Footer ═══ */}
-          <footer className="mt-0 flex flex-col justify-between gap-3 border-t border-sprossa-ink/12 pt-6 pb-9 text-[13px] text-sprossa-muted-strong sm:flex-row sm:flex-wrap">
-            <span>Sprossa · einmal geplant, ein Monat versorgt</span>
-            <nav className="flex flex-wrap gap-[18px]" aria-label="Rechtliches">
-              <a href="/impressum" className="inline-flex min-h-11 items-center font-bold text-sprossa-dark no-underline hover:underline">
-                Impressum
-              </a>
-              <a href="/datenschutz" className="inline-flex min-h-11 items-center font-bold text-sprossa-dark no-underline hover:underline">
-                Datenschutz
-              </a>
-              <a href="/agb" className="inline-flex min-h-11 items-center font-bold text-sprossa-dark no-underline hover:underline">
-                AGB
-              </a>
-              <a href="/bildnachweis" className="inline-flex min-h-11 items-center font-bold text-sprossa-dark no-underline hover:underline">
-                Bildnachweis
-              </a>
-            </nav>
-          </footer>
         </section>
+
+        {/* ═══ FAQ ═══ */}
+        <section className="pb-16" aria-labelledby="faq-titel">
+          <h2 id="faq-titel" className="mb-5 font-display text-[28px] font-bold text-sprossa-ink">
+            Häufige Fragen
+          </h2>
+          <div className="space-y-3">
+            {FAQ.map(([frage, antwort]) => (
+              <details key={frage} className="rounded-xl border border-sprossa-ink/12 bg-white p-4">
+                <summary className="cursor-pointer font-bold text-sprossa-ink">{frage}</summary>
+                <p className="mt-2 text-[15px] leading-[1.65] text-sprossa-muted-strong">
+                  {antwort}
+                </p>
+              </details>
+            ))}
+          </div>
+        </section>
+
+        {/* ═══ Footer ═══ */}
+        <footer className="mt-0 flex flex-col justify-between gap-3 border-t border-sprossa-ink/12 pt-6 pb-9 text-[13px] text-sprossa-muted-strong sm:flex-row sm:flex-wrap">
+          <span>Sprossa · einmal geplant, ein Monat versorgt</span>
+          <nav className="flex flex-wrap gap-[18px]" aria-label="Rechtliches">
+            <a href="/impressum" className="inline-flex min-h-11 items-center font-bold text-sprossa-dark no-underline hover:underline">
+              Impressum
+            </a>
+            <a href="/datenschutz" className="inline-flex min-h-11 items-center font-bold text-sprossa-dark no-underline hover:underline">
+              Datenschutz
+            </a>
+            <a href="/agb" className="inline-flex min-h-11 items-center font-bold text-sprossa-dark no-underline hover:underline">
+              AGB
+            </a>
+            <a href="/bildnachweis" className="inline-flex min-h-11 items-center font-bold text-sprossa-dark no-underline hover:underline">
+              Bildnachweis
+            </a>
+            <a href="mailto:hallo@sprossa.de" className="inline-flex min-h-11 items-center font-bold text-sprossa-dark no-underline hover:underline">
+              Kontakt
+            </a>
+            <FeedbackLink kontext="Landingpage" variante="inline" />
+          </nav>
+        </footer>
       </div>
     </>
   );
