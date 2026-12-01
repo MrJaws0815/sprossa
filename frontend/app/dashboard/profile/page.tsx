@@ -143,10 +143,15 @@ export default function ProfilePage() {
         if (mRes.ok) {
           const mList = await mRes.json();
           setMembers(mList);
-          // Initialize portion factors
+          // Initialize portion factors: gespeicherten Wert bevorzugen,
+          // sonst Altersschätzung (bis der Nutzer den Regler bewegt).
           const pf: Record<string, number> = {};
           for (const m of mList) {
-            pf[m.id] = ageBasedPortionFactor(m.age);
+            const gespeichert = m?.dietary_goals?.portion_factor;
+            pf[m.id] =
+              typeof gespeichert === "number" && gespeichert >= 0
+                ? gespeichert
+                : ageBasedPortionFactor(m.age);
           }
           setPortionFactors(pf);
         }
@@ -200,6 +205,41 @@ export default function ProfilePage() {
     setDeleteStep(0);
   }
 
+  /** Portions-Faktoren der Mitglieder speichern (nur geänderte). */
+  async function savePortionFactors(): Promise<boolean> {
+    if (!householdId) return true;
+    let alleOk = true;
+    for (const m of members) {
+      const wert = portionFactors[m.id];
+      if (typeof wert !== "number") continue;
+      const gespeichert =
+        typeof m?.dietary_goals?.portion_factor === "number"
+          ? (m.dietary_goals.portion_factor as number)
+          : null;
+      const automatisch = ageBasedPortionFactor(m.age);
+      // Nichts geändert? Dann bleibt es bei "automatisch" bzw. beim alten Wert.
+      const unveraendert =
+        gespeichert === null
+          ? Math.abs(wert - automatisch) < 0.005
+          : Math.abs(wert - gespeichert) < 0.005;
+      if (unveraendert) continue;
+      try {
+        const res = await fetch(
+          `${getApiBase()}/households/${householdId}/members/${m.id}`,
+          {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json", ...authHeaders() },
+            body: JSON.stringify({ dietary_goals: { portion_factor: wert } }),
+          },
+        );
+        if (!res.ok) alleOk = false;
+      } catch {
+        alleOk = false;
+      }
+    }
+    return alleOk;
+  }
+
   async function saveHousehold() {
     if (!householdId) return;
     setSaveMsg("");
@@ -238,8 +278,16 @@ export default function ProfilePage() {
         }),
       });
       if (res.ok) {
-        setSaveMsg("✅ Gespeichert!");
-        setTimeout(() => setSaveMsg(""), 3000);
+        // Portions-Faktoren je Mitglied speichern (Befund 01.12.2026: der
+        // Regler wurde nie persistiert und sprang beim Neuladen zurück).
+        const alleFaktorenOk = await savePortionFactors();
+        if (alleFaktorenOk) {
+          setSaveMsg("✅ Gespeichert!");
+        } else {
+          setSaveMsg("⚠️ Profil gespeichert, Portionen konnten nicht gespeichert werden");
+        }
+        setTimeout(() => setSaveMsg(""), 4000);
+        await loadHousehold();
       } else {
         setSaveMsg("❌ Fehler beim Speichern");
       }

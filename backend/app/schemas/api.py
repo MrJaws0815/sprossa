@@ -82,6 +82,22 @@ class MemberCreate(BaseModel):
     is_active: bool = True
 
 
+class MemberUpdate(BaseModel):
+    """Teil-Update eines Mitglieds (u. a. Portions-Faktor).
+
+    `dietary_goals` wird zusammengefuehrt, nicht ersetzt: so kann die App einen
+    einzelnen Schluessel (z. B. portion_factor) setzen, ohne andere Angaben
+    desselben Mitglieds zu loeschen.
+    """
+
+    name: Optional[str] = Field(default=None, max_length=100)
+    age: Optional[int] = Field(default=None, ge=0, le=120)
+    weight_kg: Optional[float] = None
+    dislikes: Optional[list[str]] = None
+    dietary_goals: Optional[dict] = None
+    is_active: Optional[bool] = None
+
+
 class MemberOut(BaseModel):
     id: UUID
     household_id: UUID

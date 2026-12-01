@@ -1008,11 +1008,20 @@ def _select_cook_once_for_week(
     if not cook_once_ids or count <= 0:
         return []
     verwendet = schon_verwendet or set()
-    pool = [r for r in cook_once_ids if r not in verwendet]
-    if len(pool) < count:
-        # Vorrat aufgebraucht (kleiner Cook-Once-Pool, z.B. vegetarisch):
-        # alle Rezepte zulassen, aber die bisher seltensten bevorzugen.
-        pool = list(cook_once_ids)
+    unbenutzt = [r for r in cook_once_ids if r not in verwendet]
+    if len(unbenutzt) >= count:
+        pool = unbenutzt
+    else:
+        # Vorrat fast aufgebraucht: ALLE unbenutzten zuerst, danach nur so
+        # viele Wiederholungen wie noetig - und dabei die am seltensten
+        # eingeplanten. Vorher fiel hier der komplette Pool zurueck, dadurch
+        # standen in jeder Woche dieselben zwei Gerichte im Plan (Befund
+        # 01.12.2026: Wuerstchen-Eintopf an jedem Mi+Do im Dezember).
+        wiederholung = sorted(
+            [r for r in cook_once_ids if r in verwendet],
+            key=lambda r: ((einsaetze or {}).get(r, 0), str(r)),
+        )
+        pool = unbenutzt + wiederholung[: max(count - len(unbenutzt), 1)]
     rng = random.Random(_week_seed(week_number, start_date) + 9173)
     k = min(count, len(pool))
     if einsaetze and len(pool) > k:
@@ -1094,7 +1103,9 @@ def generate_balanced_weekly_slots(
                     rid for rid in cook_once_pool
                     if rid in recipe_map and _diet_klasse(recipe_map[rid]) == co_wunsch
                 ]
-                if len(co_gefiltert) >= max(n, 2):
+                # S-12: Nur verengen, wenn genug Auswahl bleibt. Mit zwei
+                # Kandidaten wiederholten sich die Kochtage zwangslaeufig.
+                if len(co_gefiltert) >= max(n, 2) * 3:
                     co_pool = co_gefiltert
         selected_cook_once = _select_cook_once_for_week(
             co_pool, week_number, start_date, max(n, 2),

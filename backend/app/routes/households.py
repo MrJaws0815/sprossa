@@ -12,7 +12,14 @@ from app.core.dependencies import get_current_user_id
 from app.core.ownership import require_household, get_user_households
 from app.repositories.household import HouseholdRepository
 from app.repositories.member import MemberRepository
-from app.schemas.api import HouseholdCreate, HouseholdOut, HouseholdUpdate, MemberCreate, MemberOut
+from app.schemas.api import (
+    HouseholdCreate,
+    HouseholdOut,
+    HouseholdUpdate,
+    MemberCreate,
+    MemberOut,
+    MemberUpdate,
+)
 
 # Kein router-level dependency: sync-Dep vor async DB-Writes verursacht MissingGreenlet.
 # Jede Route deklariert get_current_user_id selbst.
@@ -171,6 +178,64 @@ async def create_member(
         age=member.age,
         weight_kg=member.weight_kg,
         allergies=member.allergies or [],
+        dietary_goals=member.dietary_goals or {},
+        notes=member.notes,
+        is_active=member.is_active,
+    )
+
+
+@router.patch("/households/{hid}/members/{mid}", response_model=MemberOut)
+async def update_member(
+    hid: UUID,
+    mid: UUID,
+    body: MemberUpdate,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """Mitglied aendern - u. a. den Portions-Faktor.
+
+    Befund 01.12.2026: Der Regler "Portions-Faktoren" im Profil hielt seinen
+    Wert nur im Browser-State; beim Speichern ging er verloren, weil es keinen
+    Endpunkt dafuer gab. Der Faktor liegt in `dietary_goals["portion_factor"]`
+    und wird vom Generator (`calculate_total_portions`) ausgewertet.
+    """
+    await require_household(db, user_id, hid)  # IDOR-Schutz
+
+    mrepo = MemberRepository(db)
+    member = await mrepo.get(mid)
+    if member is None or member.household_id != hid:
+        raise HTTPException(status_code=404, detail="Mitglied nicht gefunden")
+
+    if body.name is not None:
+        member.name = body.name
+    if body.age is not None:
+        member.age = body.age
+    if body.weight_kg is not None:
+        member.weight_kg = body.weight_kg
+    if body.dislikes is not None:
+        member.dislikes = body.dislikes
+    if body.is_active is not None:
+        member.is_active = body.is_active
+    if body.dietary_goals is not None:
+        # Zusammenfuehren, damit ein einzelner Schluessel nichts anderes loescht.
+        zusammen = dict(member.dietary_goals or {})
+        for schluessel, wert in body.dietary_goals.items():
+            if wert is None:
+                zusammen.pop(schluessel, None)
+            else:
+                zusammen[schluessel] = wert
+        member.dietary_goals = zusammen
+
+    await db.commit()
+    await db.refresh(member)
+    return MemberOut(
+        id=member.id,
+        household_id=member.household_id,
+        name=member.name,
+        age=member.age,
+        weight_kg=member.weight_kg,
+        allergies=member.allergies or [],
+        dislikes=member.dislikes or [],
         dietary_goals=member.dietary_goals or {},
         notes=member.notes,
         is_active=member.is_active,
