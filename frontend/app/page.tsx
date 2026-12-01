@@ -1,6 +1,5 @@
 import Link from "next/link";
 import CtaStart from "./CtaStart";
-import FeedbackLink from "./FeedbackLink";
 
 /* ─── Icon-Sprache (statt Emoji) ─────────────────────────────────────────── */
 function IconClock() {
@@ -376,7 +375,6 @@ export default function HomePage() {
             <a href="mailto:hallo@sprossa.de" className="inline-flex min-h-11 items-center font-bold text-sprossa-dark no-underline hover:underline">
               Kontakt
             </a>
-            <FeedbackLink kontext="Landingpage" variante="inline" />
           </nav>
         </footer>
       </div>
