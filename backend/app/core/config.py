@@ -26,6 +26,9 @@ class Settings(BaseSettings):
     # Aufbewahrung der Pageview-Daten. Die Datenschutzerklaerung nennt 90 Tage;
     # app/jobs/purge_pageviews.py setzt das technisch durch.
     pageview_retention_days: int = 90
+    # Feedback-Board: neue Eintraege pro Stunde und IP-Hash. In Tests hochsetzen
+    # (MM_FEEDBACK_BOARD_MAX_PRO_STUNDE=500), damit die Suite nicht ins Limit laeuft.
+    feedback_board_max_pro_stunde: int = 3
 
     # Stripe
     stripe_api_key: Optional[str] = None

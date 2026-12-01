@@ -178,6 +178,7 @@ export default function DatenschutzPage() {
         <li><strong>Rezepte:</strong> Titel, Beschreibung, Zutaten, Zubereitung, Portionen, Tags, Bild- und Quellenangaben</li>
         <li><strong>Pläne:</strong> Monats- und Wochenpläne, Mahlzeiten an Wochentagen, Portionsfaktoren, Wiederholungen, Notizen</li>
         <li><strong>Einkaufslisten:</strong> Zutaten, Mengen, Kategorien, abgehakte Positionen, Notizen</li>
+        <li><strong>Feedback-Board:</strong> Titel und Beschreibung eures Eintrags, optional Name; zur Spam-Abwehr und damit jede Stimme einmal zählt, zusätzlich ein Hash eurer IP-Adresse (kein Konto nötig)</li>
       </ul>
       <p className="mt-2">
         Zweck ist ausschließlich die Erstellung, Anzeige und Verwaltung Ihrer
@@ -342,6 +343,7 @@ export default function DatenschutzPage() {
       <ul className="list-disc pl-5 space-y-1 mt-2">
         <li><strong>Server-Logfiles:</strong> nur so lange, wie es für Betrieb, Fehleranalyse und Angriffabwehr erforderlich ist – längstens 14 Tage, danach automatische Löschung</li>
         <li><strong>Warteliste:</strong> bis zum Widerruf; ohne Einladung in die Beta löschen wir den Eintrag spätestens 12 Monate nach Ende der Beta-Phase</li>
+        <li><strong>Feedback-Board:</strong> Einträge bleiben sichtbar, solange sie für die Produktplanung relevant sind; auf Wunsch löschen wir sie früher (E-Mail an hallo@sprossa.de). IP-Hashes zu Stimmen löschen wir nach 90 Tagen</li>
         <li><strong>Bestätigungs- und Reset-Token:</strong> 48 Stunden bzw. eine Stunde, danach ungültig</li>
         <li><strong>Konto, Haushalts- und Plandaten:</strong> bis zur Löschung des Kontos; danach Löschung innerhalb von 30 Tagen</li>
         <li><strong>Sicherungskopien:</strong> rollierend, Löschung spätestens nach 30 Tagen</li>

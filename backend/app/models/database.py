@@ -384,3 +384,79 @@ class FeedbackMessage(Base):
     context: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
     ip_hash: Mapped[Optional[str]] = mapped_column(String(64), nullable=True, index=True)
     status: Mapped[str] = mapped_column(String(20), default="neu")
+
+
+# ─── Feedback-Board (Kanban mit Up-/Downvotes) ──────────────────────────────
+
+FEEDBACK_STATUSES = (
+    "waitlist",     # gesammelt, noch nicht bewertet
+    "backlog",      # angenommen, noch nicht geplant
+    "design",
+    "development",
+    "test",
+    "ready",        # Ready for Deploy
+    "released",
+)
+
+FEEDBACK_TYPES = ("idee", "feature", "bug", "lob", "sonstiges")
+
+
+class FeedbackItem(Base):
+    """Ein Eintrag auf dem oeffentlichen Feedback-Board.
+
+    Zaehler (votes_up/votes_down) werden bei jede Stimme mitgeschrieben, damit
+    die Liste ohne Aggregation ueber alle Stimmen sortiert werden kann. Die
+    Wahrheit bleibt die Tabelle feedback_votes - sie kann jederzeit neu
+    gezaehlt werden (siehe scripts/feedback_recount.py).
+
+    Personenbezug: Es gibt keinen Account-Zwang. Zur Missbrauchsbremse wird
+    wie beim Kontaktformular nur ein Hash gespeichert (IP bzw. Sitzung).
+    """
+
+    __tablename__ = "feedback_items"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, index=True
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, onupdate=_utcnow
+    )
+    title: Mapped[str] = mapped_column(String(160), nullable=False)
+    description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    type: Mapped[str] = mapped_column(String(20), default="idee", index=True)
+    status: Mapped[str] = mapped_column(String(20), default="waitlist", index=True)
+    author_name: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    author_email: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    ip_hash: Mapped[Optional[str]] = mapped_column(String(64), nullable=True, index=True)
+    votes_up: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    votes_down: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    released_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    votes: Mapped[list["FeedbackVote"]] = relationship(
+        "FeedbackVote", back_populates="item", cascade="all, delete-orphan"
+    )
+
+
+class FeedbackVote(Base):
+    """Eine Stimme pro Item und Waehler (unique) - umschaltbar, nie doppelt."""
+
+    __tablename__ = "feedback_votes"
+    __table_args__ = (
+        UniqueConstraint("item_id", "voter_hash", name="uq_feedback_vote_item_voter"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    item_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("feedback_items.id", ondelete="CASCADE"), nullable=False,
+        index=True,
+    )
+    voter_hash: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    direction: Mapped[int] = mapped_column(Integer, nullable=False)  # 1 oder -1
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow
+    )
+
+    item: Mapped["FeedbackItem"] = relationship("FeedbackItem", back_populates="votes")

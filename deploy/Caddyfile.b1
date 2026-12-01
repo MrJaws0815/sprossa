@@ -68,7 +68,7 @@ sprossa.de {
 
 	# ── 2) App-Seiten -> Next.js-Container ──
 	# Nur echte App-Routen. / und /features bleiben Landingpage.
-	@app path /login* /register* /forgot-password* /reset-password* /onboarding* /dashboard* /sw.js /manifest.webmanifest /icon-192.png /icon-512.png /apple-touch-icon.png
+	@app path /login* /register* /forgot-password* /reset-password* /onboarding* /dashboard* /feedback* /sw.js /manifest.webmanifest /icon-192.png /icon-512.png /apple-touch-icon.png
 	handle @app {
 		reverse_proxy 127.0.0.1:3000
 	}

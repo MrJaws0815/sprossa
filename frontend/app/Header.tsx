@@ -56,6 +56,12 @@ export default function SprossaHeader() {
             ) : (
               <>
                 <Link
+                  href="/feedback"
+                  className="hidden font-bold text-sm text-sprossa-ink no-underline hover:text-sprossa-green sm:inline"
+                >
+                  Wunschliste
+                </Link>
+                <Link
                   href="/login"
                   className="hidden font-bold text-sm text-sprossa-ink no-underline hover:text-sprossa-green sm:inline"
                 >

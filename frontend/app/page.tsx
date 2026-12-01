@@ -370,6 +370,9 @@ export default function HomePage() {
             <a href="/bildnachweis" className="inline-flex min-h-11 items-center font-bold text-sprossa-dark no-underline hover:underline">
               Bildnachweis
             </a>
+            <a href="/feedback" className="inline-flex min-h-11 items-center font-bold text-sprossa-dark no-underline hover:underline">
+              Wunschliste
+            </a>
             <a href="mailto:hallo@sprossa.de" className="inline-flex min-h-11 items-center font-bold text-sprossa-dark no-underline hover:underline">
               Kontakt
             </a>
