@@ -13,6 +13,11 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 # App-Code
 COPY app/ ./app/
+# Alembic mit ins Image: sonst sind Migrationen im Container nicht lauffähig
+# (Befund 01.12.2026: "No config file 'alembic.ini' found" -- die Dateien
+# mussten erst per docker cp hineinkopiert werden).
+COPY alembic.ini ./
+COPY alembic/ ./alembic/
 
 # Port für uvicorn
 EXPOSE 8000
