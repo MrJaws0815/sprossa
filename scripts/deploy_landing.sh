@@ -32,7 +32,8 @@ CSS="$(grep -o '/_next/static/css/[^"?]*' /tmp/landing_live.html | head -1)"
 curl -s -m 20 "https://sprossa.de$CSS" | grep -q Fraunces && echo "  ✓ Fraunces im Live-CSS" || { echo "  ✗ Fraunces fehlt im Live-CSS" >&2; exit 1; }
 # LP-01: Das Wartelisten-Formular ist weg - geprueft wird jetzt der
 # Primaer-CTA, der in die App fuehrt (und der Beta-Hinweis im Hero).
-grep -q 'Kostenlos starten' /tmp/landing_live.html && echo "  ✓ Primaer-CTA live" || { echo "  ✗ Primaer-CTA fehlt live" >&2; exit 1; }
+grep -qi 'in der Beta starten' /tmp/landing_live.html && echo "  ✓ Primaer-CTA live" || { echo "  ✗ Primaer-CTA fehlt live" >&2; exit 1; }
+grep -qi 'kreditkarte' /tmp/landing_live.html && { echo "  ✗ Kreditkarten-Verweis noch live" >&2; exit 1; } || echo "  ✓ Kein Kreditkarten-Verweis"
 grep -q 'Offene Beta' /tmp/landing_live.html && echo "  ✓ Beta-Hinweis live" || echo "  ! Beta-Hinweis nicht gefunden"
 grep -q '#early-email' /tmp/landing_live.html && { echo "  ✗ Altes Wartelisten-Formular noch live" >&2; exit 1; } || echo "  ✓ Kein Wartelisten-Formular mehr"
 echo "[landing-deploy] OK – Backup: /root/landing_backup_${TS}.tgz"

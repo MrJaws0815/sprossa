@@ -109,7 +109,7 @@ const FAQ: [string, string][] = [
   ],
   [
     "Was kostet Sprossa?",
-    "In der offenen Beta ist alles kostenlos – ohne Kreditkarte. Danach bleibt ein Monatsplan pro Monat dauerhaft frei; mehr Pläne und Extras gibt es in einem optionalen Abo. Nichts wird automatisch kostenpflichtig.",
+    "In der offenen Beta ist alles kostenlos – einfach ausprobieren. Danach bleibt ein Monatsplan pro Monat dauerhaft frei; mehr Pläne und Extras gibt es in einem optionalen Abo. Nichts wird automatisch kostenpflichtig.",
   ],
   [
     "Welche Supermärkte werden unterstützt?",
@@ -183,7 +183,7 @@ export default function HomePage() {
 
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
                 <CtaStart position="hero">
-                  Kostenlos starten – ohne Kreditkarte
+                  Jetzt kostenlos in der Beta starten
                 </CtaStart>
                 <Link
                   href="/login"
@@ -292,10 +292,11 @@ export default function HomePage() {
               Sprossa ist in der offenen Beta
             </h2>
             <p className="max-w-[46em] text-[16px] leading-[1.65] text-sprossa-muted-strong">
-              Alles ist kostenlos, ohne Kreditkarte. Später gibt es eine dauerhaft
-              kostenlose Version und ein optionales Abo – wir sagen euch rechtzeitig
-              Bescheid, nichts wird automatisch kostenpflichtig. Ihr könnt jederzeit
-              Feedback geben (Button oben rechts) und euer Konto löschen.
+              In der offenen Beta ist alles kostenlos – ihr könnt sie einfach
+              ausprobieren. Später gibt es eine dauerhaft kostenlose Version und ein
+              optionales Abo; wir sagen euch rechtzeitig Bescheid, nichts wird
+              automatisch kostenpflichtig. Ihr könnt jederzeit Feedback geben (Button
+              oben rechts) und euer Konto löschen.
             </p>
           </div>
         </section>
@@ -329,9 +330,9 @@ export default function HomePage() {
             <p className="mx-auto mb-6 max-w-[36em] text-sprossa-muted-strong">
               In 3 Minuten eingerichtet – danach steht euer Monat.
             </p>
-            <CtaStart position="ende">Kostenlos starten</CtaStart>
+            <CtaStart position="ende">Kostenlos in der Beta starten</CtaStart>
             <p className="mt-3 text-[13px] text-sprossa-muted-strong">
-              Offene Beta · ohne Kreditkarte · jederzeit löschbar
+              Offene Beta · kostenlos · jederzeit löschbar
             </p>
           </div>
         </section>
