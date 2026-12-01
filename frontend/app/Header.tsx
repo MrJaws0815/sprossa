@@ -42,10 +42,14 @@ export default function SprossaHeader() {
 
           <div className="flex items-center gap-3">
             {/* LP-02: Auf 390 px bleibt nur Logo + Primaer-Button - sonst
-                laeuft der Header 2 px ueber und die Seite scrollt waagerecht. */}
-            <span className="hidden sm:inline-flex">
-              <FeedbackLink kontext={inApp ? "App" : "Landingpage"} variante="header" />
-            </span>
+                laeuft der Header 2 px ueber und die Seite scrollt waagerecht.
+                Auf der Landingpage zeigt der Header aufs oeffentliche Board
+                (statt des Feedback-Formulars) - dort ist das der richtige Ort. */}
+            {inApp && (
+              <span className="hidden sm:inline-flex">
+                <FeedbackLink kontext="App" variante="header" />
+              </span>
+            )}
             {inApp ? (
               <Link
                 href="/dashboard"

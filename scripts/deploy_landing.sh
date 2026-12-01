@@ -34,6 +34,8 @@ curl -s -m 20 "https://sprossa.de$CSS" | grep -q Fraunces && echo "  ✓ Fraunce
 # Primaer-CTA, der in die App fuehrt (und der Beta-Hinweis im Hero).
 grep -qi 'in der Beta starten' /tmp/landing_live.html && echo "  ✓ Primaer-CTA live" || { echo "  ✗ Primaer-CTA fehlt live" >&2; exit 1; }
 grep -qi 'kreditkarte' /tmp/landing_live.html && { echo "  ✗ Kreditkarten-Verweis noch live" >&2; exit 1; } || echo "  ✓ Kein Kreditkarten-Verweis"
+# Feedback-Board muss von der Landingpage erreichbar sein (Header + Footer)
+grep -q 'href="/feedback"' /tmp/landing_live.html && echo "  ✓ Link zum Feedback-Board live" || { echo "  ✗ Link zum Feedback-Board fehlt live" >&2; exit 1; }
 grep -q 'Offene Beta' /tmp/landing_live.html && echo "  ✓ Beta-Hinweis live" || echo "  ! Beta-Hinweis nicht gefunden"
 grep -q '#early-email' /tmp/landing_live.html && { echo "  ✗ Altes Wartelisten-Formular noch live" >&2; exit 1; } || echo "  ✓ Kein Wartelisten-Formular mehr"
 echo "[landing-deploy] OK – Backup: /root/landing_backup_${TS}.tgz"
