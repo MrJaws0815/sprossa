@@ -294,8 +294,12 @@ export default function HomePage() {
               In der offenen Beta ist alles kostenlos – ihr könnt sie einfach
               ausprobieren. Später gibt es eine dauerhaft kostenlose Version und ein
               optionales Abo; wir sagen euch rechtzeitig Bescheid, nichts wird
-              automatisch kostenpflichtig. Ihr könnt jederzeit Feedback geben (Button
-              oben rechts) und euer Konto löschen.
+              automatisch kostenpflichtig. Wünsche und Kritik könnt ihr jederzeit auf
+              der{" "}
+              <a href="/feedback" className="font-bold text-sprossa-green underline">
+                Wunschliste
+              </a>{" "}
+              loswerden, euer Konto jederzeit löschen.
             </p>
           </div>
         </section>

@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import SprossMark from "./SprossMark";
-import FeedbackLink from "./FeedbackLink";
 import CtaStart from "./CtaStart";
 
 /**
@@ -43,13 +42,14 @@ export default function SprossaHeader() {
           <div className="flex items-center gap-3">
             {/* LP-02: Auf 390 px bleibt nur Logo + Primaer-Button - sonst
                 laeuft der Header 2 px ueber und die Seite scrollt waagerecht.
-                Auf der Landingpage zeigt der Header aufs oeffentliche Board
-                (statt des Feedback-Formulars) - dort ist das der richtige Ort. */}
-            {inApp && (
-              <span className="hidden sm:inline-flex">
-                <FeedbackLink kontext="App" variante="header" />
-              </span>
-            )}
+                Der Weg fuer Rueckmeldungen ist ueberall die Wunschliste -
+                das fruehere Feedback-Formular gibt es nicht mehr. */}
+            <Link
+              href="/feedback"
+              className="hidden font-bold text-sm text-sprossa-ink no-underline hover:text-sprossa-green sm:inline"
+            >
+              Wunschliste
+            </Link>
             {inApp ? (
               <Link
                 href="/dashboard"
@@ -59,12 +59,6 @@ export default function SprossaHeader() {
               </Link>
             ) : (
               <>
-                <Link
-                  href="/feedback"
-                  className="hidden font-bold text-sm text-sprossa-ink no-underline hover:text-sprossa-green sm:inline"
-                >
-                  Wunschliste
-                </Link>
                 <Link
                   href="/login"
                   className="hidden font-bold text-sm text-sprossa-ink no-underline hover:text-sprossa-green sm:inline"
