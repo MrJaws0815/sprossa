@@ -21,6 +21,16 @@ API_BASE = os.environ.get("MM_API_BASE", "http://localhost:8100/api/v1")
 PASSWORT = "BetaGatePass!99"
 
 
+def _monat() -> tuple[int, int]:
+    """Aktueller Monat als (Monat, Jahr).
+
+    Die API erlaubt nur den aktuellen oder naechsten Monat - ein hartkodierter
+    Monat laesst die Tests mit dem Kalender verrotten (Befund 01.12.2026).
+    """
+    heute = date.today()
+    return heute.month, heute.year
+
+
 def _client() -> httpx.Client:
     return httpx.Client(base_url=API_BASE, timeout=90.0)
 
@@ -71,9 +81,9 @@ def _konto_mit_profil(
 def test_g1_registrierung_bis_plan():
     """G1: Registrierung -> Onboarding -> Plan ohne Zwischenstopp."""
     with _client() as c:
-        h, hh_id, _ = _konto_mit_profil(c, monat=11, jahr=2026, shopping_days=[6])
+        h, hh_id, _ = _konto_mit_profil(c, monat=_monat()[0], jahr=_monat()[1], shopping_days=[6])
 
-        r = c.post("/plans/generate", json={"month": 11, "year": 2026}, headers=h)
+        r = c.post("/plans/generate", json={"month": _monat()[0], "year": _monat()[1]}, headers=h)
         assert r.status_code == 201, r.text
         plan = r.json()
         assert plan["plan_id"]
@@ -88,8 +98,8 @@ def test_g1_registrierung_bis_plan():
 def test_g2_monatsgrenze_und_eindeutige_tage():
     """G1/S-08: Der Plan enthaelt nur Tage seines Monats, jeden genau einmal."""
     with _client() as c:
-        h, hh_id, _ = _konto_mit_profil(c, monat=11, jahr=2026, shopping_days=[6])
-        r = c.post("/plans/generate", json={"month": 11, "year": 2026}, headers=h)
+        h, hh_id, _ = _konto_mit_profil(c, monat=_monat()[0], jahr=_monat()[1], shopping_days=[6])
+        r = c.post("/plans/generate", json={"month": _monat()[0], "year": _monat()[1]}, headers=h)
         assert r.status_code == 201, r.text
         plan_id = r.json()["plan_id"]
 
@@ -97,9 +107,11 @@ def test_g2_monatsgrenze_und_eindeutige_tage():
         assert r.status_code == 200, r.text
         tage = [s["date"] for w in r.json() for s in w["meal_slots"]]
 
+        monat, jahr = _monat()
         assert tage, "Plan ohne Slots"
         daten = [date.fromisoformat(t) for t in tage]
-        fremd = [d for d in daten if d.month != 11 or d.year != 2026]
+        monat, jahr = _monat()
+        fremd = [d for d in daten if d.month != monat or d.year != jahr]
         assert not fremd, f"Slots ausserhalb des Monats: {sorted(fremd)[:5]}"
         assert len(set(daten)) == len(daten), "Doppelte Tage im Plan"
 
@@ -107,8 +119,8 @@ def test_g2_monatsgrenze_und_eindeutige_tage():
 def test_s06_einkaufsliste_ohne_artefakte():
     """S-06: Einkaufsliste ohne Reste-Artefakte, Wasser und Klammer-Zusaetze."""
     with _client() as c:
-        h, hh_id, _ = _konto_mit_profil(c, monat=11, jahr=2026, shopping_days=[6])
-        r = c.post("/plans/generate", json={"month": 11, "year": 2026}, headers=h)
+        h, hh_id, _ = _konto_mit_profil(c, monat=_monat()[0], jahr=_monat()[1], shopping_days=[6])
+        r = c.post("/plans/generate", json={"month": _monat()[0], "year": _monat()[1]}, headers=h)
         assert r.status_code == 201, r.text
         plan_id = r.json()["plan_id"]
 
@@ -138,7 +150,7 @@ def test_s06_einkaufsliste_ohne_artefakte():
 def test_s08_einkaufstag_pflicht_bei_rhythmus():
     """S-08: 2x_woche ohne Einkaufstag wird mit 422 abgelehnt (Onboarding-Falle)."""
     with _client() as c:
-        h, hh_id, _ = _konto_mit_profil(c, monat=11, jahr=2026, shopping_days=[6])
+        h, hh_id, _ = _konto_mit_profil(c, monat=_monat()[0], jahr=_monat()[1], shopping_days=[6])
         r = c.put(
             f"/households/{hh_id}",
             json={

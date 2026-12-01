@@ -1,7 +1,7 @@
 """FastAPI-Hauptanwendung"""
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
@@ -59,6 +59,30 @@ app.add_middleware(
 @app.get("/health")
 async def health():
     return {"status": "ok", "app": settings.app_name}
+
+
+@app.get("/healthz")
+async def healthz():
+    """Uptime-Endpoint fuer den Watchdog - prueft auch die Datenbank.
+
+    T-03: Der Watchdog fragte bisher /healthz ab, das es nie gab. Wegen des
+    Caddy-Fallbacks auf die Startseite antwortete die Adresse trotzdem mit
+    200 (Fehlalarm-Gruen). Jetzt gibt es einen echten Endpoint, der bei
+    fehlender DB-Verbindung 503 liefert.
+    """
+    from sqlalchemy import text as _sql_text
+
+    from app.core.database import async_session_factory
+
+    try:
+        async with async_session_factory() as session:
+            await session.execute(_sql_text("SELECT 1"))
+    except Exception as exc:  # noqa: BLE001 - jede Ursache ist ein Befund
+        raise HTTPException(
+            status_code=503,
+            detail=f"database unavailable: {type(exc).__name__}",
+        ) from exc
+    return {"status": "ok", "app": settings.app_name, "database": "ok"}
 
 
 # ─── Routen ────────────────────────────────────────────────────────────────

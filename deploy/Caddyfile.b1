@@ -59,6 +59,13 @@ sprossa.de {
 		reverse_proxy 127.0.0.1:8000
 	}
 
+	# ── 1b) Uptime-Check (T-03): echter Health-Endpoint inkl. DB-Pruefung ──
+	# Vorher fiel /healthz auf die Startseite zurueck und meldete 200,
+	# obwohl es die Route nie gab (Watchdog-Fehlalarm-Gruen).
+	handle /healthz {
+		reverse_proxy 127.0.0.1:8000
+	}
+
 	# ── 2) App-Seiten -> Next.js-Container ──
 	# Nur echte App-Routen. / und /features bleiben Landingpage.
 	@app path /login* /register* /forgot-password* /reset-password* /onboarding* /dashboard* /sw.js /manifest.webmanifest /icon-192.png /icon-512.png /apple-touch-icon.png

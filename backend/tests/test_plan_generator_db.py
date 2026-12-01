@@ -11,6 +11,17 @@ import uuid
 import pytest
 
 from datetime import date
+
+
+def erlaubter_monat() -> tuple[int, int]:
+    """Aktueller Monat als (Monat, Jahr).
+
+    Die API akzeptiert nur den aktuellen oder naechsten Monat - hartkodierte
+    Monate liessen die Tests mit dem Kalender verrotten (Befund 01.12.2026:
+    November-Tests schlugen um Mitternacht fehl).
+    """
+    heute = date.today()
+    return heute.month, heute.year
 from app.services.plan_generator import (
     GeneratorConfig,
     generate_and_persist_monthly_plan,
@@ -501,10 +512,10 @@ async def test_generate_plan_route_upsert_flags_und_grocery(db, demo_household):
     from app.schemas.api import MonthlyPlanCreate
     from app.routes.family import generate_plan as generate_plan_route
 
-    # Aktueller Monat ist Okt 2026 -> naechster Monat November ist erlaubt.
+    monat, jahr = erlaubter_monat()
     demo_household["household"].dietary_profile = {"shopping_frequency": "1x_woche"}
     await db.flush()
-    body = MonthlyPlanCreate(month=11, year=2026)
+    body = MonthlyPlanCreate(month=monat, year=jahr)
     uid = str(demo_household["user"].id)
     hid = demo_household["household"].id
 
@@ -525,8 +536,8 @@ async def test_generate_plan_route_upsert_flags_und_grocery(db, demo_household):
             .select_from(MonthlyPlan)
             .where(
                 MonthlyPlan.household_id == hid,
-                MonthlyPlan.month == 11,
-                MonthlyPlan.year == 2026,
+                MonthlyPlan.month == monat,
+                MonthlyPlan.year == jahr,
             )
         )
     ).scalar()
@@ -540,7 +551,7 @@ async def test_generate_plan_route_upsert_flags_und_grocery(db, demo_household):
         )
     ).scalar()
     # Seit dem ISO-KW-Fix wird pro Planwoche eine Liste erzeugt.
-    assert grocery_count == weeks_in_month(11, 2026)
+    assert grocery_count == weeks_in_month(monat, jahr)
 
     # Jede Liste traegt die ISO-Kalenderwoche ihres WeeklyPlans.
     week_rows = (
@@ -874,7 +885,8 @@ async def test_plan_generation_blocked_without_health_data_consent(db, demo_hous
     household.health_data_consent_at = None
     await db.flush()
 
-    body = MonthlyPlanCreate(month=11, year=2026)
+    monat, jahr = erlaubter_monat()
+    body = MonthlyPlanCreate(month=monat, year=jahr)
     with pytest.raises(HTTPException) as excinfo:
         await generate_plan_route(
             body=body, user_id=str(demo_household["user"].id), db=db
@@ -904,7 +916,8 @@ async def test_plan_generation_without_allergies_needs_no_consent(db, demo_house
     household.health_data_consent_at = None
     await db.flush()
 
-    body = MonthlyPlanCreate(month=11, year=2026)
+    monat, jahr = erlaubter_monat()
+    body = MonthlyPlanCreate(month=monat, year=jahr)
     result = await generate_plan_route(
         body=body, user_id=str(demo_household["user"].id), db=db
     )
