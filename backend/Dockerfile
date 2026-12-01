@@ -18,6 +18,8 @@ COPY app/ ./app/
 # mussten erst per docker cp hineinkopiert werden).
 COPY alembic.ini ./
 COPY alembic/ ./alembic/
+# Wartungs-/Diagnoseskripte (z. B. scripts/regen.py fuer Plan-Neuerzeugung).
+COPY scripts/ ./scripts/
 
 # Port für uvicorn
 EXPOSE 8000

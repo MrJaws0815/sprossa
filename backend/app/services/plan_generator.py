@@ -1107,8 +1107,10 @@ def generate_balanced_weekly_slots(
                 # Kandidaten wiederholten sich die Kochtage zwangslaeufig.
                 if len(co_gefiltert) >= max(n, 2) * 3:
                     co_pool = co_gefiltert
+        # S-13: n darf 1 sein (kleiner Vorrat) - vorher erzwang max(n, 2)
+        # immer zwei Paare und damit Wiederholungen innerhalb einer Woche.
         selected_cook_once = _select_cook_once_for_week(
-            co_pool, week_number, start_date, max(n, 2),
+            co_pool, week_number, start_date, max(n, 1),
             schon_verwendet=cook_once_verwendet,
             einsaetze=cook_once_einsaetze,
         )
@@ -1628,6 +1630,38 @@ async def generate_and_persist_monthly_plan(
                 r.id for r in filtered
                 if r.cook_once_eat_twice and _recipe_minutes(r) <= _limit + 15
             ]
+
+    # S-13: Der Abwechslungs-Filter (letzte 4 Wochen) darf den Kochtag-Vorrat
+    # nicht aushungern. Standen im Vormonat schon die meisten Cook-Once-Gerichte
+    # im Plan, blieb oft nur EINES uebrig - das stand dann jede Woche an
+    # denselben Tagen (Befund 01.12.2026: Wuerstchen-Eintopf 5x Mo+Di im
+    # Dezember, obwohl der Vorrat 4 Gerichte hergab). Deshalb: wird der Vorrat
+    # zu klein, die vom Abwechslungs-Rad entfernten Cook-Once-Rezepte wieder
+    # zulassen (dieselben Sicherheitsfilter wie oben, nur ohne Recent-Sperre).
+    if len(cook_once_ids) < 3 and recent_ids:
+        erlaubt = {r.id for r in filtered}
+        nachzuegler = [
+            r for r in safety_pool
+            if r.cook_once_eat_twice
+            and r.id not in erlaubt
+            and (_limit is None or _recipe_minutes(r) <= _limit)
+        ]
+        # Die Rezepte muessen auch im Wochen-Pool stehen - sonst findet die
+        # Kochtag-Auswahl sie nicht (available_recipes kennt sie nicht) und es
+        # bleibt bei einem einzigen Gericht (Befund 01.12.2026: pool=4, aber
+        # nur 1 davon im Wochen-Pool).
+        if nachzuegler:
+            filtered = sorted(
+                list(filtered) + nachzuegler, key=lambda r: str(r.id)
+            )
+        for r in nachzuegler:
+            if r.id not in cook_once_ids:
+                cook_once_ids.append(r.id)
+
+    # S-13: Reicht der Vorrat nicht fuer zwei Paare pro Woche, lieber nur ein
+    # Paar pro Woche einplanen als dasselbe Gericht zweimal pro Woche zeigen.
+    if 0 < len(cook_once_ids) < num_weeks:
+        cook_once_count = 1
 
     # ── Upsert: existierenden Plan für (household, month, year) wiederverwenden ──
     # Keine Duplikate: zugehörige WeeklyPlans/MealSlots/GroceryLists werden

@@ -99,3 +99,38 @@ def test_ohne_eintrag_gilt_die_altersschaetzung() -> None:
     assert calculate_total_portions([{"age": 3}]) == pytest.approx(0.3)
     assert calculate_total_portions([{"age": 8}]) == pytest.approx(0.7)
     assert calculate_total_portions([{"age": None}]) == pytest.approx(1.0)
+
+
+def test_kleiner_vorrat_erzwingt_keine_zwei_paare_pro_woche() -> None:
+    """S-13: Bei vier Kochtag-Rezepten und fünf Wochen ist ein Paar pro Woche
+    richtig - zwei Paare wuerden dasselbe Gericht zweimal pro Woche zeigen."""
+    ids = [UUID(int=3000 + i) for i in range(4)]
+    verwendet: set[UUID] = set()
+    einsaetze: dict[UUID, int] = {}
+    pro_rezept: dict[UUID, int] = {}
+    for week_number, start in _wochen():
+        gewaehlt = _select_cook_once_for_week(
+            ids, week_number, start, 1,
+            schon_verwendet=verwendet, einsaetze=einsaetze,
+        )
+        assert len(gewaehlt) == 1
+        if len(verwendet) < len(ids):
+            assert gewaehlt[0] not in verwendet, "unbenutzte zuerst"
+        for rid in gewaehlt:
+            verwendet.add(rid)
+            einsaetze[rid] = einsaetze.get(rid, 0) + 1
+            pro_rezept[rid] = pro_rezept.get(rid, 0) + 1
+    # 5 Wochen, 4 Gerichte: hoechstens zwei Einsaetze je Gericht.
+    assert max(pro_rezept.values()) <= 2, pro_rezept
+
+
+def test_einziges_kochtag_rezept_wiederholt_sich_nicht_pro_woche_doppelt() -> None:
+    """Nur ein Kochtag-Rezept im Vorrat: es darf hoechstens einmal pro Woche
+    erscheinen (nicht als zwei Paare an zwei Tagen)."""
+    ids = [UUID(int=4000)]
+    verwendet: set[UUID] = set()
+    for week_number, start in _wochen():
+        gewaehlt = _select_cook_once_for_week(
+            ids, week_number, start, 1, schon_verwendet=verwendet,
+        )
+        assert gewaehlt == ids

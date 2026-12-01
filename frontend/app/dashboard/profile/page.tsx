@@ -205,7 +205,14 @@ export default function ProfilePage() {
     setDeleteStep(0);
   }
 
-  /** Portions-Faktoren der Mitglieder speichern (nur geänderte). */
+  /**
+   * Portions-Faktoren der Mitglieder speichern (nur geänderte).
+   *
+   * Danach wird gegengelesen: erst wenn der Server den Wert zurückgibt, gilt
+   * er als gespeichert. Das behebt den Eindruck "erst nach mehrmaligem
+   * Speichern richtig" - vorher zeigte die Seite nach dem Speichern noch den
+   * alten Stand aus dem React-State.
+   */
   async function savePortionFactors(): Promise<boolean> {
     if (!householdId) return true;
     let alleOk = true;
@@ -232,7 +239,16 @@ export default function ProfilePage() {
             body: JSON.stringify({ dietary_goals: { portion_factor: wert } }),
           },
         );
-        if (!res.ok) alleOk = false;
+        if (!res.ok) {
+          alleOk = false;
+          continue;
+        }
+        // Gegenlesen: der Server ist die Wahrheit, nicht der React-State.
+        const nach = await res.json().catch(() => null);
+        const bestaetigt = nach?.dietary_goals?.portion_factor;
+        if (typeof bestaetigt !== "number" || Math.abs(bestaetigt - wert) > 0.005) {
+          alleOk = false;
+        }
       } catch {
         alleOk = false;
       }
