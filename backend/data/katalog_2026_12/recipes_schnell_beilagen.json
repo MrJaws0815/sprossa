@@ -1,0 +1,860 @@
+[
+ {
+  "title": "Rührei mit Tomaten und Schnittlauch",
+  "description": "Cremiges Rührei mit saftigen Tomaten - in einer Pfanne in zwölf Minuten auf dem Tisch.",
+  "servings": 4,
+  "prep_time_minutes": 4,
+  "cook_time_minutes": 8,
+  "difficulty": "easy",
+  "instructions": "1. Eier in einer Schüssel mit Salz und Pfeffer verquirlen.\n2. Tomaten waschen und in kleine Würfel schneiden, Schnittlauch in Röllchen schneiden.\n3. Butter in einer großen Pfanne bei mittlerer Hitze schmelzen und die Tomaten 2 Minuten anschwitzen.\n4. Eier dazugeben und unter Rühren stocken lassen, bis das Rührei cremig ist.\n5. Pfanne vom Herd nehmen, Schnittlauch unterheben und sofort servieren.",
+  "kid_friendly_tip": "Tomaten vorher kurz in kaltem Wasser abspülen und die Eier nur leicht salzen - Kinder mögen es milder.",
+  "cook_once_eat_twice": false,
+  "tags": [
+   "familie",
+   "kinderfreundlich",
+   "schnell",
+   "vegetarisch",
+   "deutsch"
+  ],
+  "allergens": [
+   "ei",
+   "milch"
+  ],
+  "ingredients": [
+   {
+    "name": "Eier",
+    "quantity": 8,
+    "unit": "Stück",
+    "category": "Milchprodukte & Eier"
+   },
+   {
+    "name": "Tomaten",
+    "quantity": 3,
+    "unit": "Stück",
+    "category": "Gemüse"
+   },
+   {
+    "name": "Butter",
+    "quantity": 20,
+    "unit": "g",
+    "category": "Milchprodukte & Eier"
+   },
+   {
+    "name": "Schnittlauch",
+    "quantity": 1,
+    "unit": "Bund",
+    "category": "Gemüse"
+   },
+   {
+    "name": "Salz",
+    "quantity": 1,
+    "unit": "Prise",
+    "category": "Gewürze"
+   },
+   {
+    "name": "Pfeffer",
+    "quantity": 1,
+    "unit": "Prise",
+    "category": "Gewürze"
+   }
+  ]
+ },
+ {
+  "title": "Wrap mit Feta, Paprika und Kräuterquark",
+  "description": "Schneller Wrap mit cremigem Kräuterquark, knackiger Paprika und würzigem Feta.",
+  "servings": 4,
+  "prep_time_minutes": 10,
+  "cook_time_minutes": 0,
+  "difficulty": "easy",
+  "instructions": "1. Paprika waschen, putzen und in feine Streifen schneiden.\n2. Quark mit klein gehackter Petersilie, Salz und Pfeffer verrühren.\n3. Feta in kleine Würfel oder Streifen schneiden.\n4. Wraps kurz in einer trockenen Pfanne erwärmen.\n5. Quark auf den Wraps verteilen, Paprika und Feta daraufgeben und fest einrollen.",
+  "kid_friendly_tip": "Die Wraps halbieren und mit der Schnittkante nach oben hinstellen - so bleiben sie zu und lassen sich gut greifen.",
+  "cook_once_eat_twice": false,
+  "tags": [
+   "familie",
+   "kinderfreundlich",
+   "schnell",
+   "vegetarisch"
+  ],
+  "allergens": [
+   "gluten",
+   "milch"
+  ],
+  "ingredients": [
+   {
+    "name": "Weizen-Wraps",
+    "quantity": 4,
+    "unit": "Stück",
+    "category": "Backwaren"
+   },
+   {
+    "name": "Feta",
+    "quantity": 200,
+    "unit": "g",
+    "category": "Milchprodukte & Eier"
+   },
+   {
+    "name": "Quark",
+    "quantity": 250,
+    "unit": "g",
+    "category": "Milchprodukte & Eier"
+   },
+   {
+    "name": "Paprika",
+    "quantity": 2,
+    "unit": "Stück",
+    "category": "Gemüse"
+   },
+   {
+    "name": "Petersilie",
+    "quantity": 1,
+    "unit": "Bund",
+    "category": "Gemüse"
+   },
+   {
+    "name": "Salz",
+    "quantity": 1,
+    "unit": "Prise",
+    "category": "Gewürze"
+   },
+   {
+    "name": "Pfeffer",
+    "quantity": 1,
+    "unit": "Prise",
+    "category": "Gewürze"
+   }
+  ]
+ },
+ {
+  "title": "Tortellini in Tomaten-Sahne-Soße",
+  "description": "Frische Tortellini in einer raschen Tomaten-Sahne-Soße - der Klassiker für knappe Abende.",
+  "servings": 4,
+  "prep_time_minutes": 3,
+  "cook_time_minutes": 10,
+  "difficulty": "easy",
+  "instructions": "1. Wasser in einem großen Topf aufsetzen und zum Kochen bringen.\n2. Tortellini ins kochende Salzwasser geben und nach Packungsangabe garen.\n3. In einer Pfanne passierte Tomaten mit Sahne verrühren und 3 Minuten köcheln lassen.\n4. Soße mit Salz, Pfeffer und Oregano abschmecken.\n5. Tortellini abgießen, in die Soße geben, kurz schwenken und mit Basilikum bestreut servieren.",
+  "kid_friendly_tip": "Ein Schuss Sahne mehr macht die Soße milder - Kräuter erst auf den Teller geben, wenn Kinder sie nicht mögen.",
+  "cook_once_eat_twice": false,
+  "tags": [
+   "familie",
+   "kinderfreundlich",
+   "schnell",
+   "vegetarisch",
+   "italienisch"
+  ],
+  "allergens": [
+   "gluten",
+   "milch",
+   "ei"
+  ],
+  "ingredients": [
+   {
+    "name": "Frische Tortellini",
+    "quantity": 800,
+    "unit": "g",
+    "category": "Vorrat & Konserven"
+   },
+   {
+    "name": "Passierte Tomaten",
+    "quantity": 1,
+    "unit": "Packung",
+    "category": "Vorrat & Konserven"
+   },
+   {
+    "name": "Sahne",
+    "quantity": 200,
+    "unit": "ml",
+    "category": "Milchprodukte & Eier"
+   },
+   {
+    "name": "Oregano",
+    "quantity": 1,
+    "unit": "TL",
+    "category": "Gewürze"
+   },
+   {
+    "name": "Basilikum",
+    "quantity": 1,
+    "unit": "Bund",
+    "category": "Gemüse"
+   },
+   {
+    "name": "Salz",
+    "quantity": 1,
+    "unit": "Prise",
+    "category": "Gewürze"
+   },
+   {
+    "name": "Pfeffer",
+    "quantity": 1,
+    "unit": "Prise",
+    "category": "Gewürze"
+   }
+  ]
+ },
+ {
+  "title": "Gnocchi-Pfanne mit Champignons und Spinat",
+  "description": "Goldbraun gebratene Gnocchi mit Champignons, Spinat und Parmesan - alles aus einer Pfanne.",
+  "servings": 4,
+  "prep_time_minutes": 4,
+  "cook_time_minutes": 10,
+  "difficulty": "easy",
+  "instructions": "1. Champignons putzen und in Scheiben schneiden.\n2. Öl in einer großen Pfanne erhitzen und die Gnocchi 4 Minuten goldbraun braten.\n3. Champignons dazugeben und weitere 3 Minuten braten.\n4. Spinat unterheben und zusammenfallen lassen.\n5. Mit Salz, Pfeffer und Knoblauch würzen und mit Parmesan bestreuen.",
+  "kid_friendly_tip": "Gnocchi erst in der Pfanne knusprig braten - die knusprige Kruste kommt bei Kindern meist besser an als weiche Gnocchi.",
+  "cook_once_eat_twice": false,
+  "tags": [
+   "familie",
+   "kinderfreundlich",
+   "schnell",
+   "vegetarisch",
+   "italienisch"
+  ],
+  "allergens": [
+   "gluten",
+   "milch"
+  ],
+  "ingredients": [
+   {
+    "name": "Gnocchi",
+    "quantity": 800,
+    "unit": "g",
+    "category": "Vorrat & Konserven"
+   },
+   {
+    "name": "Champignons",
+    "quantity": 300,
+    "unit": "g",
+    "category": "Gemüse"
+   },
+   {
+    "name": "Babyspinat",
+    "quantity": 150,
+    "unit": "g",
+    "category": "Gemüse"
+   },
+   {
+    "name": "Parmesan",
+    "quantity": 50,
+    "unit": "g",
+    "category": "Milchprodukte & Eier"
+   },
+   {
+    "name": "Knoblauch",
+    "quantity": 1,
+    "unit": "Zehe",
+    "category": "Gemüse"
+   },
+   {
+    "name": "Öl",
+    "quantity": 2,
+    "unit": "EL",
+    "category": "Sonstiges"
+   },
+   {
+    "name": "Salz",
+    "quantity": 1,
+    "unit": "Prise",
+    "category": "Gewürze"
+   },
+   {
+    "name": "Pfeffer",
+    "quantity": 1,
+    "unit": "Prise",
+    "category": "Gewürze"
+   }
+  ]
+ },
+ {
+  "title": "Couscous-Salat mit Feta und Gurke",
+  "description": "Frischer Couscous-Salat mit Gurke, Tomaten und Feta - in zehn Minuten fertig, ideal für warme Tage.",
+  "servings": 4,
+  "prep_time_minutes": 8,
+  "cook_time_minutes": 5,
+  "difficulty": "easy",
+  "instructions": "1. Couscous in eine Schüssel geben und mit kochendem Wasser übergießen, 5 Minuten quellen lassen.\n2. Gurke und Tomaten waschen und in kleine Würfel schneiden.\n3. Feta zerbröseln und Petersilie hacken.\n4. Couscous mit einer Gabel auflockern und mit Zitronensaft, Öl, Salz und Pfeffer verrühren.\n5. Gemüse und Feta unterheben und den Salat kurz ziehen lassen.",
+  "kid_friendly_tip": "Gurke und Tomaten getrennt anbieten - so kann jedes Kind selbst zusammenstellen, was es mag.",
+  "cook_once_eat_twice": false,
+  "tags": [
+   "familie",
+   "kinderfreundlich",
+   "schnell",
+   "vegetarisch",
+   "salat"
+  ],
+  "allergens": [
+   "gluten",
+   "milch"
+  ],
+  "ingredients": [
+   {
+    "name": "Couscous",
+    "quantity": 250,
+    "unit": "g",
+    "category": "Vorrat & Konserven"
+   },
+   {
+    "name": "Gurke",
+    "quantity": 1,
+    "unit": "Stück",
+    "category": "Gemüse"
+   },
+   {
+    "name": "Tomaten",
+    "quantity": 3,
+    "unit": "Stück",
+    "category": "Gemüse"
+   },
+   {
+    "name": "Feta",
+    "quantity": 150,
+    "unit": "g",
+    "category": "Milchprodukte & Eier"
+   },
+   {
+    "name": "Petersilie",
+    "quantity": 1,
+    "unit": "Bund",
+    "category": "Gemüse"
+   },
+   {
+    "name": "Zitrone",
+    "quantity": 1,
+    "unit": "Stück",
+    "category": "Obst"
+   },
+   {
+    "name": "Öl",
+    "quantity": 3,
+    "unit": "EL",
+    "category": "Sonstiges"
+   },
+   {
+    "name": "Salz",
+    "quantity": 1,
+    "unit": "Prise",
+    "category": "Gewürze"
+   },
+   {
+    "name": "Pfeffer",
+    "quantity": 1,
+    "unit": "Prise",
+    "category": "Gewürze"
+   }
+  ]
+ },
+ {
+  "title": "Toast Hawaii mit Schinken und Ananas",
+  "description": "Der Kinderklassiker aus dem Ofen: Toast mit Schinken, Ananas und geschmolzenem Käse.",
+  "servings": 4,
+  "prep_time_minutes": 6,
+  "cook_time_minutes": 8,
+  "difficulty": "easy",
+  "instructions": "1. Backofen auf 200 Grad Oberhitze vorheizen.\n2. Toastscheiben auf ein Backblech legen und kurz toasten.\n3. Toast mit Schinken belegen, je eine Ananasscheibe darauflegen.\n4. Käsescheiben darüber verteilen.\n5. Im Ofen 8 Minuten überbacken, bis der Käse goldbraun schmilzt.",
+  "kid_friendly_tip": "Ananas in kleine Stücke schneiden, dann lässt sich der Toast besser in Kinderhände geben.",
+  "cook_once_eat_twice": false,
+  "tags": [
+   "familie",
+   "kinderfreundlich",
+   "schnell",
+   "fleisch",
+   "amerikanisch"
+  ],
+  "allergens": [
+   "gluten",
+   "milch"
+  ],
+  "ingredients": [
+   {
+    "name": "Toastbrot",
+    "quantity": 8,
+    "unit": "Scheibe",
+    "category": "Backwaren"
+   },
+   {
+    "name": "Kochschinken",
+    "quantity": 8,
+    "unit": "Scheibe",
+    "category": "Fleisch"
+   },
+   {
+    "name": "Ananas aus der Dose",
+    "quantity": 1,
+    "unit": "Dose",
+    "category": "Vorrat & Konserven"
+   },
+   {
+    "name": "Käse in Scheiben",
+    "quantity": 8,
+    "unit": "Scheibe",
+    "category": "Milchprodukte & Eier"
+   },
+   {
+    "name": "Butter",
+    "quantity": 20,
+    "unit": "g",
+    "category": "Milchprodukte & Eier"
+   }
+  ]
+ },
+ {
+  "title": "TK-Gemüse-Pfanne mit Garnelen",
+  "description": "Bunte Gemüsepfanne aus der Tiefkühltruhe mit Garnelen und Reis - schnell, bunt und sättigend.",
+  "servings": 4,
+  "prep_time_minutes": 3,
+  "cook_time_minutes": 11,
+  "difficulty": "easy",
+  "instructions": "1. Reis nach Packungsangabe in kochendem Salzwasser garen.\n2. Öl in einer großen Pfanne erhitzen und das TK-Gemüse darin 6 Minuten braten.\n3. Garnelen dazugeben und weitere 3 Minuten braten, bis sie rosa sind.\n4. Mit Sojasoße, Salz und Pfeffer abschmecken.\n5. Reis abgießen und zusammen mit der Gemüsepfanne servieren.",
+  "kid_friendly_tip": "Für Kinder die Garnelen separat anbieten und das Gemüse etwas länger braten, damit es weicher wird.",
+  "cook_once_eat_twice": false,
+  "tags": [
+   "familie",
+   "kinderfreundlich",
+   "schnell",
+   "fisch",
+   "asiatisch"
+  ],
+  "allergens": [
+   "krebstiere",
+   "soja",
+   "gluten"
+  ],
+  "ingredients": [
+   {
+    "name": "TK-Gemüsemischung",
+    "quantity": 600,
+    "unit": "g",
+    "category": "Tiefkühl"
+   },
+   {
+    "name": "Garnelen",
+    "quantity": 300,
+    "unit": "g",
+    "category": "Fisch"
+   },
+   {
+    "name": "Reis",
+    "quantity": 250,
+    "unit": "g",
+    "category": "Vorrat & Konserven"
+   },
+   {
+    "name": "Sojasoße",
+    "quantity": 3,
+    "unit": "EL",
+    "category": "Vorrat & Konserven"
+   },
+   {
+    "name": "Öl",
+    "quantity": 2,
+    "unit": "EL",
+    "category": "Sonstiges"
+   },
+   {
+    "name": "Salz",
+    "quantity": 1,
+    "unit": "Prise",
+    "category": "Gewürze"
+   },
+   {
+    "name": "Pfeffer",
+    "quantity": 1,
+    "unit": "Prise",
+    "category": "Gewürze"
+   }
+  ]
+ },
+ {
+  "title": "Ofengemüse mit Kräutern",
+  "description": "Buntes Ofengemüse mit Kartoffeln, Karotten und Zucchini - ein winterwarmes Blech für die ganze Familie.",
+  "servings": 4,
+  "prep_time_minutes": 10,
+  "cook_time_minutes": 20,
+  "difficulty": "easy",
+  "recipe_role": "side",
+  "instructions": "1. Backofen auf 200 Grad vorheizen.\n2. Kartoffeln, Karotten und Zucchini waschen und in gleich große Stücke schneiden.\n3. Gemüse auf ein Backblech geben, mit Öl beträufeln und mit Salz, Pfeffer und Kräutern würzen.\n4. Alles gut vermengen und im Ofen 20 Minuten backen.\n5. Nach der Hälfte der Zeit einmal wenden und am Ende mit frischen Kräutern bestreuen.",
+  "kid_friendly_tip": "Karotten in Stifte schneiden - die lassen sich gut mit den Fingern essen und werden süßer im Ofen.",
+  "cook_once_eat_twice": false,
+  "tags": [
+   "familie",
+   "kinderfreundlich",
+   "vegetarisch",
+   "beilage",
+   "deutsch",
+   "herbst",
+   "winter"
+  ],
+  "allergens": [],
+  "ingredients": [
+   {
+    "name": "Kartoffeln",
+    "quantity": 600,
+    "unit": "g",
+    "category": "Gemüse"
+   },
+   {
+    "name": "Karotten",
+    "quantity": 4,
+    "unit": "Stück",
+    "category": "Gemüse"
+   },
+   {
+    "name": "Zucchini",
+    "quantity": 2,
+    "unit": "Stück",
+    "category": "Gemüse"
+   },
+   {
+    "name": "Öl",
+    "quantity": 3,
+    "unit": "EL",
+    "category": "Sonstiges"
+   },
+   {
+    "name": "Getrocknete Kräuter",
+    "quantity": 2,
+    "unit": "TL",
+    "category": "Gewürze"
+   },
+   {
+    "name": "Salz",
+    "quantity": 1,
+    "unit": "Prise",
+    "category": "Gewürze"
+   },
+   {
+    "name": "Pfeffer",
+    "quantity": 1,
+    "unit": "Prise",
+    "category": "Gewürze"
+   }
+  ]
+ },
+ {
+  "title": "Kartoffelstampf mit Butter",
+  "description": "Cremiger Kartoffelstampf mit warmer Butter und einem Schuss Milch - die perfekte winterliche Beilage.",
+  "servings": 4,
+  "prep_time_minutes": 10,
+  "cook_time_minutes": 20,
+  "difficulty": "easy",
+  "recipe_role": "side",
+  "instructions": "1. Kartoffeln schälen und in grobe Würfel schneiden.\n2. Kartoffeln in Salzwasser 18 Minuten weich kochen.\n3. Wasser abgießen und die Kartoffeln kurz ausdampfen lassen.\n4. Milch und Butter erwärmen und zu den Kartoffeln geben.\n5. Alles zu einem cremigen Stampf zerdrücken und mit Salz und Muskat abschmecken.",
+  "kid_friendly_tip": "Stampf schön glatt rühren und mit einem Klecks Butter in der Mitte servieren - so essen Kinder ihn am liebsten.",
+  "cook_once_eat_twice": false,
+  "tags": [
+   "familie",
+   "kinderfreundlich",
+   "vegetarisch",
+   "beilage",
+   "deutsch",
+   "herbst",
+   "winter"
+  ],
+  "allergens": [
+   "milch"
+  ],
+  "ingredients": [
+   {
+    "name": "Kartoffeln",
+    "quantity": 1,
+    "unit": "kg",
+    "category": "Gemüse"
+   },
+   {
+    "name": "Milch",
+    "quantity": 150,
+    "unit": "ml",
+    "category": "Milchprodukte & Eier"
+   },
+   {
+    "name": "Butter",
+    "quantity": 50,
+    "unit": "g",
+    "category": "Milchprodukte & Eier"
+   },
+   {
+    "name": "Muskat",
+    "quantity": 1,
+    "unit": "Prise",
+    "category": "Gewürze"
+   },
+   {
+    "name": "Salz",
+    "quantity": 1,
+    "unit": "Prise",
+    "category": "Gewürze"
+   }
+  ]
+ },
+ {
+  "title": "Warmer Krautsalat mit Speck",
+  "description": "Warmer Krautsalat mit angeschwitztem Weißkohl und knusprigem Speck - winterlich und würzig.",
+  "servings": 4,
+  "prep_time_minutes": 10,
+  "cook_time_minutes": 15,
+  "difficulty": "easy",
+  "recipe_role": "side",
+  "instructions": "1. Weißkohl putzen und in feine Streifen schneiden.\n2. Speck in kleine Würfel schneiden und in einer Pfanne knusprig braten.\n3. Kohl dazugeben und 8 Minuten anschwitzen, bis er weich wird.\n4. Mit Essig, Salz, Pfeffer und einer Prise Zucker abschmecken.\n5. Kurz ziehen lassen und warm servieren.",
+  "kid_friendly_tip": "Den Kohl etwas länger anschwitzen, dann wird er milder und süßer - so essen auch Kinder mehr davon.",
+  "cook_once_eat_twice": false,
+  "tags": [
+   "familie",
+   "kinderfreundlich",
+   "fleisch",
+   "beilage",
+   "salat",
+   "deutsch",
+   "herbst",
+   "winter"
+  ],
+  "allergens": [
+   "senf",
+   "sulfite"
+  ],
+  "ingredients": [
+   {
+    "name": "Weißkohl",
+    "quantity": 800,
+    "unit": "g",
+    "category": "Gemüse"
+   },
+   {
+    "name": "Speckwürfel",
+    "quantity": 100,
+    "unit": "g",
+    "category": "Fleisch"
+   },
+   {
+    "name": "Essig",
+    "quantity": 2,
+    "unit": "EL",
+    "category": "Sonstiges"
+   },
+   {
+    "name": "Zucker",
+    "quantity": 1,
+    "unit": "TL",
+    "category": "Sonstiges"
+   },
+   {
+    "name": "Salz",
+    "quantity": 1,
+    "unit": "Prise",
+    "category": "Gewürze"
+   },
+   {
+    "name": "Pfeffer",
+    "quantity": 1,
+    "unit": "Prise",
+    "category": "Gewürze"
+   }
+  ]
+ },
+ {
+  "title": "Rotkohl mit Apfel",
+  "description": "Süß-säuerlicher Rotkohl mit Apfelstücken - der winterliche Klassiker zu Braten und Klößen.",
+  "servings": 4,
+  "prep_time_minutes": 10,
+  "cook_time_minutes": 20,
+  "difficulty": "easy",
+  "recipe_role": "side",
+  "instructions": "1. Rotkohl putzen, vierteln und in feine Streifen schneiden.\n2. Zwiebel würfeln und in Öl glasig dünsten.\n3. Rotkohl dazugeben und kurz anschwitzen.\n4. Apfel schälen, würfeln und mit Essig, Zucker und etwas Wasser dazugeben.\n5. Alles 18 Minuten köcheln lassen und mit Salz und Pfeffer abschmecken.",
+  "kid_friendly_tip": "Den Apfel fein würfeln und mitkochen - er nimmt dem Rotkohl die Säure und macht ihn kindertauglich.",
+  "cook_once_eat_twice": false,
+  "tags": [
+   "familie",
+   "kinderfreundlich",
+   "vegetarisch",
+   "beilage",
+   "deutsch",
+   "herbst",
+   "winter"
+  ],
+  "allergens": [],
+  "ingredients": [
+   {
+    "name": "Rotkohl",
+    "quantity": 800,
+    "unit": "g",
+    "category": "Gemüse"
+   },
+   {
+    "name": "Apfel",
+    "quantity": 2,
+    "unit": "Stück",
+    "category": "Obst"
+   },
+   {
+    "name": "Zwiebel",
+    "quantity": 1,
+    "unit": "Stück",
+    "category": "Gemüse"
+   },
+   {
+    "name": "Essig",
+    "quantity": 2,
+    "unit": "EL",
+    "category": "Sonstiges"
+   },
+   {
+    "name": "Zucker",
+    "quantity": 1,
+    "unit": "EL",
+    "category": "Sonstiges"
+   },
+   {
+    "name": "Öl",
+    "quantity": 1,
+    "unit": "EL",
+    "category": "Sonstiges"
+   },
+   {
+    "name": "Salz",
+    "quantity": 1,
+    "unit": "Prise",
+    "category": "Gewürze"
+   },
+   {
+    "name": "Pfeffer",
+    "quantity": 1,
+    "unit": "Prise",
+    "category": "Gewürze"
+   }
+  ]
+ },
+ {
+  "title": "Spätzle-Pfanne mit Käse und Röstzwiebeln",
+  "description": "Gebratene Spätzle mit geschmolzenem Käse und Röstzwiebeln - herzhaft und winterwarm.",
+  "servings": 4,
+  "prep_time_minutes": 5,
+  "cook_time_minutes": 20,
+  "difficulty": "easy",
+  "recipe_role": "side",
+  "instructions": "1. Spätzle nach Packungsangabe in Salzwasser garen und abgießen.\n2. Butter in einer großen Pfanne erhitzen.\n3. Spätzle darin 6 Minuten goldbraun braten.\n4. Käse darüberstreuen und bei kleiner Hitze schmelzen lassen.\n5. Mit Röstzwiebeln bestreuen und mit Salz und Pfeffer abschmecken.",
+  "kid_friendly_tip": "Röstzwiebeln separat reichen - Kinder mögen die Spätzle oft lieber ohne die dunklen Streifen.",
+  "cook_once_eat_twice": false,
+  "tags": [
+   "familie",
+   "kinderfreundlich",
+   "vegetarisch",
+   "beilage",
+   "deutsch",
+   "herbst",
+   "winter"
+  ],
+  "allergens": [
+   "gluten",
+   "milch",
+   "ei"
+  ],
+  "ingredients": [
+   {
+    "name": "Spätzle",
+    "quantity": 600,
+    "unit": "g",
+    "category": "Vorrat & Konserven"
+   },
+   {
+    "name": "Bergkäse",
+    "quantity": 150,
+    "unit": "g",
+    "category": "Milchprodukte & Eier"
+   },
+   {
+    "name": "Butter",
+    "quantity": 40,
+    "unit": "g",
+    "category": "Milchprodukte & Eier"
+   },
+   {
+    "name": "Röstzwiebeln",
+    "quantity": 50,
+    "unit": "g",
+    "category": "Vorrat & Konserven"
+   },
+   {
+    "name": "Salz",
+    "quantity": 1,
+    "unit": "Prise",
+    "category": "Gewürze"
+   },
+   {
+    "name": "Pfeffer",
+    "quantity": 1,
+    "unit": "Prise",
+    "category": "Gewürze"
+   }
+  ]
+ },
+ {
+  "title": "Linsen-Beilage mit Karotten",
+  "description": "Würzige Linsen mit Karotten und Kräutern - eine proteinreiche, wintertaugliche Beilage.",
+  "servings": 4,
+  "prep_time_minutes": 8,
+  "cook_time_minutes": 18,
+  "difficulty": "easy",
+  "recipe_role": "side",
+  "instructions": "1. Karotten schälen und in kleine Würfel schneiden.\n2. Zwiebel würfeln und in Öl glasig dünsten.\n3. Karotten dazugeben und 3 Minuten mitbraten.\n4. Linsen aus der Dose mit etwas Wasser dazugeben und 12 Minuten köcheln lassen.\n5. Mit Essig, Salz, Pfeffer und Kräutern abschmecken.",
+  "kid_friendly_tip": "Karotten sehr klein würfeln und die Linsen weich kochen - so ist die Beilage mild und leicht zu kauen.",
+  "cook_once_eat_twice": false,
+  "tags": [
+   "familie",
+   "kinderfreundlich",
+   "vegetarisch",
+   "vegan",
+   "beilage",
+   "deutsch",
+   "herbst",
+   "winter"
+  ],
+  "allergens": [],
+  "ingredients": [
+   {
+    "name": "Linsen aus der Dose",
+    "quantity": 2,
+    "unit": "Dose",
+    "category": "Vorrat & Konserven"
+   },
+   {
+    "name": "Karotten",
+    "quantity": 4,
+    "unit": "Stück",
+    "category": "Gemüse"
+   },
+   {
+    "name": "Zwiebel",
+    "quantity": 1,
+    "unit": "Stück",
+    "category": "Gemüse"
+   },
+   {
+    "name": "Öl",
+    "quantity": 2,
+    "unit": "EL",
+    "category": "Sonstiges"
+   },
+   {
+    "name": "Essig",
+    "quantity": 1,
+    "unit": "EL",
+    "category": "Sonstiges"
+   },
+   {
+    "name": "Getrocknete Kräuter",
+    "quantity": 1,
+    "unit": "TL",
+    "category": "Gewürze"
+   },
+   {
+    "name": "Salz",
+    "quantity": 1,
+    "unit": "Prise",
+    "category": "Gewürze"
+   },
+   {
+    "name": "Pfeffer",
+    "quantity": 1,
+    "unit": "Prise",
+    "category": "Gewürze"
+   }
+  ]
+ }
+]
