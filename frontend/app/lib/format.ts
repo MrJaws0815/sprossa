@@ -61,6 +61,13 @@ export function formatQuantity(
   const raw = typeof quantity === "string" ? Number.parseFloat(quantity) : quantity;
   if (raw == null || Number.isNaN(raw)) return "—";
 
+  // Zusammengefasste Einheiten aus der Liste ("g + 2 Stück"): unverändert
+  // ausgeben, die Zahl gehört nur zum ersten Teil.
+  const rohEinheit = (unit ?? "").trim();
+  if (rohEinheit.includes("+")) {
+    return `${deNumber(raw, 2)} ${rohEinheit}`;
+  }
+
   const u = normalizeUnit(unit);
   let value: number;
   let decimals: number;

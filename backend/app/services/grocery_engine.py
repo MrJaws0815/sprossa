@@ -521,6 +521,102 @@ def _is_plain_water(name: str) -> bool:
     return bool(cleaned) and bool(_WATER_RE.match(cleaned))
 
 
+# ─── Einheiten: Familien und Kanonisierung ───────────────────────────────
+# Befund 01.12.2026: Derselbe Einkaufsposten tauchte doppelt auf, sobald die
+# Rezepte verschiedene Einheiten nutzten ("Karotten 800 g" + "Karotten
+# 2 Stück", "Rinderbrühe 1,68 l" + "350 ml"). Die Aggregation gruppierte nur
+# bei exakt gleicher Einheit. Jetzt wird erst innerhalb einer Einheiten-Familie
+# umgerechnet (kg->g, l->ml, EL->TL) und der Rest zu einer Zeile verschmolzen.
+_UNIT_TABLE: dict[str, tuple[str, float, str]] = {
+    # Masse
+    "g": ("mass", 1.0, "g"), "gr": ("mass", 1.0, "g"), "gramm": ("mass", 1.0, "g"),
+    "kg": ("mass", 1000.0, "g"), "kilo": ("mass", 1000.0, "g"), "kilogramm": ("mass", 1000.0, "g"),
+    # Volumen (ml und l sind ineinander umrechenbar)
+    "ml": ("volume", 1.0, "ml"), "milliliter": ("volume", 1.0, "ml"),
+    "l": ("volume", 1000.0, "ml"), "liter": ("volume", 1000.0, "ml"),
+    # Löffel: 1 EL = 3 TL (Küchenstandard)
+    "tl": ("spoon", 1.0, "TL"), "teelöffel": ("spoon", 1.0, "TL"), "teeloeffel": ("spoon", 1.0, "TL"),
+    "el": ("spoon", 3.0, "TL"), "esslöffel": ("spoon", 3.0, "TL"), "essloeffel": ("spoon", 3.0, "TL"),
+    # Zählbares: nur identische Einheit wird summiert
+    "stück": ("count", 1.0, "Stück"), "stk": ("count", 1.0, "Stück"), "st": ("count", 1.0, "Stück"),
+    "zehe": ("count", 1.0, "Zehe"), "zehen": ("count", 1.0, "Zehen"),
+    "bund": ("count", 1.0, "Bund"), "dose": ("count", 1.0, "Dose"), "dosen": ("count", 1.0, "Dosen"),
+    "packung": ("count", 1.0, "Packung"), "packungen": ("count", 1.0, "Packungen"),
+    "päckchen": ("count", 1.0, "Päckchen"), "paeckchen": ("count", 1.0, "Päckchen"),
+    "scheibe": ("count", 1.0, "Scheibe"), "scheiben": ("count", 1.0, "Scheiben"),
+    "stange": ("count", 1.0, "Stange"), "stangen": ("count", 1.0, "Stangen"),
+    "prise": ("pinch", 1.0, "Prise"), "prisen": ("pinch", 1.0, "Prisen"),
+}
+
+# Reihenfolge, in der eine Einheit die Hauptmenge stellt (g vor Stück usw.)
+_UNIT_PRIORITY: dict[str, int] = {
+    "mass": 0, "volume": 1, "spoon": 2, "count": 3, "pinch": 4, "other": 5,
+}
+
+
+def _unit_info(unit: str | None) -> tuple[str, float, str]:
+    """(Familie, Faktor, kanonische Einheit) für eine Rezept-Einheit.
+
+    Unbekannte Einheiten bleiben unverändert und bilden eine eigene Familie -
+    so wird nichts falsch umgerechnet ("etwas", "cm", "nach Geschmack").
+    """
+    raw = str(unit or "").strip()
+    key = raw.lower().replace(".", "")
+    if key in _UNIT_TABLE:
+        return _UNIT_TABLE[key]
+    return (f"other:{key}", 1.0, raw)
+
+
+def _format_part(quantity: float, unit: str) -> str:
+    """Formatiert einen Mengenteil für kombinierte Einheiten ("g + 2 Stück").
+
+    Löffel werden ab 3 TL in EL ausgedrückt - "4,5 TL" will niemand lesen.
+    """
+    if unit == "TL" and quantity >= 3:
+        el = quantity / 3
+        if abs(el - round(el * 2) / 2) < 1e-9:
+            return f"{_format_quantity(round(el, 2))} EL"
+    return f"{_format_quantity(quantity)} {unit}".strip()
+
+
+def _merge_unit_variants(aggregated: dict[tuple[str, str], "GroceryItemBuilder"]) -> dict[str, "GroceryItemBuilder"]:
+    """Fasst je Zutaten-Gruppe alle Einheiten-Varianten zu EINER Zeile zusammen.
+
+    Gleiche Familie ist schon vorher summiert; hier bleiben nur noch
+    nicht-umrechenbare Kombinationen übrig (z. B. 800 g + 2 Stück Karotten).
+    Die Hauptmenge steht vorn, der Rest wird angehängt: "800 g + 2 Stück".
+    """
+    nach_gruppe: dict[str, list[GroceryItemBuilder]] = defaultdict(list)
+    for builder in aggregated.values():
+        nach_gruppe[builder.group_key].append(builder)
+
+    merged: dict[str, GroceryItemBuilder] = {}
+    for group_key, builders in nach_gruppe.items():
+        if len(builders) == 1:
+            merged[group_key] = builders[0]
+            continue
+        builders.sort(
+            key=lambda b: (
+                _UNIT_PRIORITY.get(_unit_info(b.unit)[0], 5),
+                -b.total_quantity,
+            )
+        )
+        primary = builders[0]
+        # Loefel: 4,5 TL liest niemand gern - ab 3 TL in EL umrechnen.
+        if primary.unit == "TL" and primary.total_quantity >= 3:
+            essloeffel = primary.total_quantity / 3
+            if abs(essloeffel - round(essloeffel * 2) / 2) < 1e-9:  # halbe EL sind ok
+                primary.total_quantity = round(essloeffel, 2)
+                primary.unit = "EL"
+        extras = [_format_part(b.total_quantity, b.unit) for b in builders[1:]]
+        primary.unit = " + ".join([primary.unit] + [e for e in extras if e])
+        for b in builders[1:]:
+            primary.notes.extend(b.notes)
+            primary.variants.update(b.variants)
+        merged[group_key] = primary
+    return merged
+
+
 def round_to_purchasable(quantity: float, unit: str) -> float:
     """B-06: Mengen auf kaufbare/kochbare Werte runden.
 
@@ -536,6 +632,10 @@ def round_to_purchasable(quantity: float, unit: str) -> float:
         return q
 
     u = (unit or "").strip().lower()
+    # Zusammengefasste Einheiten ("g + 2 Stück") nicht runden: die Zahl gehört
+    # nur zur ersten Einheit.
+    if "+" in u:
+        return round(q, 2)
     if u in {"stück", "stueck", "stk", "st", "stk."}:
         # S-06: Ein halbes Stueck kann man nicht kaufen - immer aufrunden.
         # Vorher stand "Zwiebeln 0,5 Stück" in der Liste.
@@ -605,17 +705,22 @@ def build_grocery_list(
             if _is_plain_water(name) or _is_leftover_ingredient(name):
                 continue  # Wasser/Vortagsreste kauft niemand ein (B-10, S-06)
             gkey = _group_key(name, category)
-            unit = str(ri["unit"] or "")
-            key = (gkey, unit)
+            # Einheiten-Familie statt Rohstring: kg/g und l/ml landen in
+            # derselben Zeile, statt doppelt aufzutauchen.
+            family, factor, canonical = _unit_info(str(ri["unit"] or ""))
+            key = (gkey, family)
             if key not in aggregated:
                 base_name = name if gkey == _normalize_ingredient_name(name) else gkey
                 aggregated[key] = GroceryItemBuilder(iid, gkey, base_name, category)
             builder = aggregated[key]
-            qty = ri["quantity"] * servings_mult
-            builder.add(qty, unit, ri.get("substitution_note"))
+            qty = ri["quantity"] * servings_mult * factor
+            builder.add(qty, canonical, ri.get("substitution_note"))
             suffix = _variant_suffix(name, gkey)
             if suffix:
                 group_variants[gkey].add(suffix)
+
+    # Ein Zeile pro Zutat (Einheiten-Varianten zusammenfassen)
+    aggregated = _merge_unit_variants(aggregated)
 
     # In Supermarkt-Gang-Reihenfolge sortieren (Werbeaussage "nach Gängen gruppiert")
     order = get_gang_order(supermarket)
@@ -669,7 +774,7 @@ def build_grocery_list(
 
 PANTRY_STAPLES: frozenset[str] = frozenset({
     # Gewuerze
-    "salz", "pfeffer", "pfeffer schwarz", "pfeffer weiss", "pfeffer wei\u00df",
+    "salz", "meersalz", "jodsalz", "steinsalz", "pfeffer", "pfeffer schwarz", "pfeffer weiss", "pfeffer wei\u00df",
     "paprikapulver", "paprika edelsuess", "paprika edels\u00fc\u00df", "paprika rosenscharf",
     "kreuzkuemmel", "kreuzk\u00fcmmel", "kuemmel", "k\u00fcmmel", "muskat", "muskatnuss",
     "zimt", "currypulver", "curry", "oregano", "thymian", "rosmarin",
@@ -683,7 +788,7 @@ PANTRY_STAPLES: frozenset[str] = frozenset({
     "honig", "ahornsirup", "backpulver", "natron", "hefe", "trockenhefe",
     "speisestaerke", "speisest\u00e4rke", "st\u00e4rke", "kakaopulver",
     # Fette / Oele / Saeuren
-    "olivenoel", "oliven\u00f6l", "pflanzenoel", "pflanzen\u00f6l", "rapsol", "raps\u00f6l",
+    "oel", "\u00f6l", "olivenoel", "oliven\u00f6l", "pflanzenoel", "pflanzen\u00f6l", "rapsol", "raps\u00f6l",
     "sonnenblumenoel", "sonnenblumen\u00f6l", "butter", "margarine",
     "essig", "weinessig", "balsamico", "balsamicoessig", "apfelessig",
     "sojasauce", "sojaso\u00dfe", "worcestersauce", "fischsauce",
@@ -705,7 +810,15 @@ _PANTRY_UNITS: frozenset[str] = frozenset({"tl", "el", "teeloeffel", "teel\u00f6
 
 
 def _normalize_for_pantry(name: str | None) -> str:
-    return " ".join(str(name or "").strip().lower().split())
+    """Normalisiert Zutatennamen für die Vorrats-Erkennung.
+
+    Klammerzusaetze und Zubereitungshinweise fliegen raus: "Salz (grob)",
+    "Pflanzenöl (zum Frittieren)" und "Pfeffer (schwarz, gemahlen)" sind
+    derselbe Grundvorrat wie "Salz", "Pflanzenöl" und "Pfeffer". Vorher
+    landeten genau diese Varianten in der normalen Einkaufsliste, waehrend
+    die Basisversion im Vorrat verschwand (Befund 01.12.2026).
+    """
+    return _normalize_ingredient_name(str(name or ""))
 
 
 def is_pantry_staple(name: str | None, unit: str | None = None) -> bool:
@@ -719,18 +832,21 @@ def is_pantry_staple(name: str | None, unit: str | None = None) -> bool:
     flocken) macht auch dann Vorrat, wenn der Basisname ein frisches Kraut
     ist – "Korianderpulver" ja, "Koriander" nein.
     """
+    raw = " ".join(str(name or "").strip().lower().split())
     normalized = _normalize_for_pantry(name)
     if not normalized:
         return False
     if normalized in PANTRY_STAPLES:
         return True
 
-    u = _normalize_for_pantry(unit)
+    u = " ".join(str(unit or "").strip().lower().split())
     if u not in _PANTRY_UNITS:
         return False
 
+    # Trocken-Marker am ROHEN Namen pruefen - "Koriander (getrocknet)" wird
+    # durch die Normalisierung zu "koriander" und waere sonst wieder frisch.
     dry_markers = ("pulver", "getrocknet", "gemahlen", "gerebelt", "flocken")
-    if any(m in normalized for m in dry_markers):
+    if any(m in raw for m in dry_markers):
         return True
     return False
 
@@ -913,16 +1029,16 @@ async def generate_and_persist_grocery_list(
             if _is_plain_water(name) or _is_leftover_ingredient(name):
                 continue  # Wasser/Vortagsreste kauft niemand ein (B-10, S-06)
             gkey = _group_key(name, category)
-            unit = str(ri.unit or "")
-            key = (gkey, unit)
+            family, factor, canonical = _unit_info(str(ri.unit or ""))
+            key = (gkey, family)
             if key not in aggregated:
                 base_name = name if gkey == _normalize_ingredient_name(name) else gkey
                 base_id = name_to_ingredient_id.get(gkey.strip().lower())
                 rep_id = base_id if base_id is not None else iid
                 aggregated[key] = GroceryItemBuilder(rep_id, gkey, base_name, category)
             builder = aggregated[key]
-            qty = ri.quantity * servings_mult
-            builder.add(qty, unit, ri.substitution_note)
+            qty = ri.quantity * servings_mult * factor
+            builder.add(qty, canonical, ri.substitution_note)
             suffix = _variant_suffix(name, gkey)
             if suffix:
                 group_variants[gkey].add(suffix)
@@ -948,9 +1064,11 @@ async def generate_and_persist_grocery_list(
     # GroceryItems anlegen – direkt in Supermarkt-Gang-Reihenfolge, damit
     # API-Antworten ohne zusätzliche Sortierung gangweise gelesen werden.
     gi_repo = GroceryItemRepository(db)
+    # Einheiten-Varianten zu einer Zeile verschmelzen (z. B. "800 g + 2 Stück")
+    merged_builders: list[GroceryItemBuilder] = list(_merge_unit_variants(aggregated).values())
     order = get_gang_order(supermarket)
     ordered_builders = sorted(
-        aggregated.values(),
+        merged_builders,
         key=lambda b: (
             gang_sort_index(b.category, order),
             b.display_name(group_variants[b.group_key]).lower(),

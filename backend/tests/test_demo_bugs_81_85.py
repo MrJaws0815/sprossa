@@ -76,7 +76,13 @@ def test_zwei_rezepte_kartoffel_varianten_ergeben_eine_zeile():
 
 
 def test_verschiedene_einheiten_werden_nicht_summiert():
-    """500 g + 2 Stück → zwei Zeilen (unit-aware)."""
+    """500 g + 2 Stück → EINE Zeile, Mengen getrennt ausgewiesen.
+
+    Verhalten geändert am 01.12.2026: Vorher entstanden zwei Zeilen
+    ("Kartoffeln 500 g" und "Kartoffeln 2 Stück") - für Nutzer sah das wie
+    ein Fehler aus. Jetzt eine Zeile mit "500 g + 2 Stück"; nicht umrechenbare
+    Einheiten werden nie addiert, sondern nur zusammengeführt.
+    """
     g_id = "00000000-0000-0000-0000-000000000211"
     st_id = "00000000-0000-0000-0000-000000000212"
     ingredients = {
@@ -92,8 +98,9 @@ def test_verschiedene_einheiten_werden_nicht_summiert():
     ]}
     result = build_grocery_list(plan, ingredients)
     kartoffeln = [i for i in result["items"] if "Kartoffeln" in i["name"]]
-    assert len(kartoffeln) == 2
-    assert {i["unit"] for i in kartoffeln} == {"g", "Stück"}
+    assert len(kartoffeln) == 1, f"doppelt: {kartoffeln}"
+    assert kartoffeln[0]["total_quantity"] == 500.0
+    assert kartoffeln[0]["unit"] == "g + 2 Stück"
 
 
 # ─── Task 82 – Supermarkt-spezifische Gang-Reihenfolge ─────────────────────
