@@ -227,6 +227,9 @@ class MonthlyPlanCreate(BaseModel):
     month: int = Field(ge=1, le=12)
     year: int
     focus_tags: Optional[list[str]] = []
+    # true = neu mischen. Ohne Flag ist die Generierung reproduzierbar
+    # (gleicher Monat + gleiche Config => gleicher Plan, z. B. fuer Tests).
+    reshuffle: bool = False
 
     @model_validator(mode="after")
     def _validate_month_scope(self):

@@ -190,6 +190,9 @@ class GeneratorConfig:
         # L-05: Bewertungen. "mag ich nicht" wird gemieden, "mag ich" bevorzugt.
         avoid_recipe_ids: Optional[list] = None,
         preferred_recipe_ids: Optional[list] = None,
+        # 0 = reproduzierbar (Standard). >0 = neu gemischter Plan (Frontend
+        # schickt beim manuellen "Neu generieren" reshuffle=true).
+        variant_seed: int = 0,
     ):
         self.household_id = household_id
         self.month = month
@@ -211,6 +214,7 @@ class GeneratorConfig:
         self.total_portions = total_portions
         self.avoid_recipe_ids = set(avoid_recipe_ids or [])
         self.preferred_recipe_ids = set(preferred_recipe_ids or [])
+        self.variant_seed = int(variant_seed or 0)
 
 
 def weeks_in_month(month: int, year: int) -> int:
@@ -937,9 +941,16 @@ def _pick_recipe(available: list[UUID], used: set[UUID]) -> UUID:
     return available[0]
 
 
-def _week_seed(week_number: int, start_date: date) -> int:
-    """Deterministischer Seed pro Woche (Monat + Jahr fließen ein)."""
-    return week_number * 100003 + start_date.month * 101 + start_date.year
+def _week_seed(week_number: int, start_date: date, variant: int = 0) -> int:
+    """Seed pro Woche (Monat + Jahr fließen ein, `variant` mischt neu).
+
+    `variant=0` ist der reproduzierbare Standard: gleicher Monat + gleiche
+    Config ergibt denselben Plan (Tests, idempotenter Upsert). Beim manuellen
+    "Neu generieren" schickt das Frontend `reshuffle=true`, das Backend wuerfelt
+    eine Variante aus - dann kommt ein anderer, aber wieder in sich stabiler
+    Plan heraus.
+    """
+    return week_number * 100003 + start_date.month * 101 + start_date.year + variant * 7919
 
 
 def _shuffle_for_week(
@@ -948,6 +959,7 @@ def _shuffle_for_week(
     start_date: date,
     previous_week_ids: Optional[set[UUID]] = None,
     month_used_ids: Optional[set[UUID]] = None,
+    variant: int = 0,
 ) -> list[Recipe]:
     """Deterministisch gemischte Rezeptliste; bereits verwendete nach hinten.
 
@@ -960,7 +972,7 @@ def _shuffle_for_week(
     """
     if not available:
         return []
-    rng = random.Random(_week_seed(week_number, start_date))
+    rng = random.Random(_week_seed(week_number, start_date, variant))
     # Stabile Basis-Reihenfolge: DB-Query-Reihenfolge ist nicht garantiert.
     # Nur so ist "gleicher Monat + Config => gleicher Plan" reproduzierbar.
     ordered = sorted(available, key=lambda r: str(r.id))
@@ -989,6 +1001,7 @@ def _select_cook_once_for_week(
     count: int,
     schon_verwendet: Optional[set[UUID]] = None,
     einsaetze: Optional[dict] = None,
+    variant: int = 0,
 ) -> list[UUID]:
     """Task 83 / S-02: Wählt N Cook-once-Rezepte deterministisch pro Woche.
 
@@ -1022,7 +1035,7 @@ def _select_cook_once_for_week(
             key=lambda r: ((einsaetze or {}).get(r, 0), str(r)),
         )
         pool = unbenutzt + wiederholung[: max(count - len(unbenutzt), 1)]
-    rng = random.Random(_week_seed(week_number, start_date) + 9173)
+    rng = random.Random(_week_seed(week_number, start_date, variant) + 9173)
     k = min(count, len(pool))
     if einsaetze and len(pool) > k:
         # Aus den am seltensten eingeplanten Kandidaten ziehen - so kommt kein
@@ -1051,6 +1064,7 @@ def generate_balanced_weekly_slots(
     month_used_ids: Optional[set[UUID]] = None,
     diet_counter: Optional[dict[str, int]] = None,
     diet_targets: Optional[dict[str, float]] = None,
+    variant: int = 0,
 ) -> list[dict]:
     """Task 20/83: Erzeugt 7 Dinner-MealSlots mit Balanceregel + CookOnce.
 
@@ -1080,6 +1094,7 @@ def generate_balanced_weekly_slots(
     shuffled = _shuffle_for_week(
         available_recipes, week_number, start_date, previous_week_ids,
         month_used_ids=month_used_ids,
+        variant=variant,
     )
 
     # CookOnce deterministisch und erzwungen einplanen (Task 83).
@@ -1113,6 +1128,7 @@ def generate_balanced_weekly_slots(
             co_pool, week_number, start_date, max(n, 1),
             schon_verwendet=cook_once_verwendet,
             einsaetze=cook_once_einsaetze,
+            variant=variant,
         )
 
     # Verteilung auf Tage: 1, 3 (Repeat am Folgetag passt in die Woche).
@@ -1812,6 +1828,9 @@ async def generate_and_persist_monthly_plan(
                 rid for rid in config.preferred_recipe_ids
                 if _pref_zaehler.get(rid, 0) < MAX_PREFERRED_PRO_MONAT
             },
+            # "Neu generieren" wuerfelt hier eine Variante - sonst kaeme wegen
+            # des deterministischen Seeds exakt derselbe Monatsplan heraus.
+            variant=getattr(config, "variant_seed", 0),
         )
 
         # S-08: Randwochen enthalten Tage des Vor-/Folgemonats (die Woche

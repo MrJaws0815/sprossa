@@ -147,7 +147,9 @@ export default function PlanPage() {
       const res = await fetch(`${getApiBase()}/plans/generate`, {
         method: "POST",
         headers: { "Content-Type": "application/json", ...authHeaders() },
-        body: JSON.stringify({ month: genMonth, year: genYear }),
+        // Beim Aktualisieren neu mischen: ohne "reshuffle" liefert der
+        // deterministische Seed exakt denselben Plan ("Gerichte ändern sich nicht").
+        body: JSON.stringify({ month: genMonth, year: genYear, reshuffle: Boolean(existing) }),
       });
       if (!res.ok) {
         // 422 (Monats-Scope) / 400 (keine saisonal passenden Rezepte):

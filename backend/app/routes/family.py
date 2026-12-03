@@ -1,4 +1,5 @@
 """Recipe + Ingredient + Plan + Grocery API-Routen (Postgres-persistent)."""
+import secrets
 from datetime import date
 from uuid import UUID
 from typing import Optional
@@ -488,6 +489,9 @@ async def generate_plan(
         total_portions=total_portions,
         avoid_recipe_ids=avoid,
         preferred_recipe_ids=prefer,
+        # Manuelles "Neu generieren" soll einen anderen Plan liefern; ohne
+        # Flag bleibt die Generierung reproduzierbar.
+        variant_seed=secrets.randbelow(1_000_000) + 1 if body.reshuffle else 0,
     )
 
     monthly = await generate_and_persist_monthly_plan(config, db)

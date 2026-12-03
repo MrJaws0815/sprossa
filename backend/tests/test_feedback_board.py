@@ -25,6 +25,12 @@ API_BASE = os.environ.get("MM_API_BASE", "http://localhost:8100/api/v1")
 BOARD_USER = os.environ.get("MM_DASHBOARD_USER", "sprossa")
 BOARD_PASSWORD = os.environ.get("MM_DASHBOARD_PASSWORD", "")
 ADMIN = (BOARD_USER, BOARD_PASSWORD)
+# Admin-Aktionen brauchen das Dashboard-Passwort. Fehlt es (z. B. wenn nur ein
+# Teil der Suite laeuft), darf der Test nicht als Fehler erscheinen - die
+# Nicht-Admin-Faelle laufen weiter.
+braucht_admin = pytest.mark.skipif(
+    not BOARD_PASSWORD, reason="MM_DASHBOARD_PASSWORD nicht gesetzt"
+)
 
 
 @pytest.fixture()
@@ -43,6 +49,7 @@ def _aufraeumen(c: httpx.Client, item_id: str) -> None:
     c.delete(f"/feedback/items/{item_id}", auth=ADMIN)
 
 
+@braucht_admin
 def test_eintrag_anlegen_und_listen(client):
     titel = f"Testwunsch {uuid.uuid4().hex[:6]}"
     item_id = _neu(client, titel, description="Bitte Kuchenplaner", author_name="Tester")
@@ -67,6 +74,7 @@ def test_honeypot_speichert_nichts(client):
     assert titel not in ids
 
 
+@braucht_admin
 def test_stimme_geben_umschalten_zuruecknehmen(client):
     item_id = _neu(client, f"Stimmtest {uuid.uuid4().hex[:6]}")
     try:
@@ -94,6 +102,7 @@ def test_stimme_geben_umschalten_zuruecknehmen(client):
         _aufraeumen(client, item_id)
 
 
+@braucht_admin
 def test_ungueltige_stimme(client):
     item_id = _neu(client, f"Ungueltig {uuid.uuid4().hex[:6]}")
     try:
@@ -103,6 +112,7 @@ def test_ungueltige_stimme(client):
         _aufraeumen(client, item_id)
 
 
+@braucht_admin
 def test_statuswechsel_nur_mit_auth(client):
     item_id = _neu(client, f"Statustest {uuid.uuid4().hex[:6]}")
     try:
@@ -128,6 +138,7 @@ def test_statuswechsel_nur_mit_auth(client):
         _aufraeumen(client, item_id)
 
 
+@braucht_admin
 def test_sortierung_nach_score(client):
     ids = [
         _neu(client, f"Sort A {uuid.uuid4().hex[:6]}"),
