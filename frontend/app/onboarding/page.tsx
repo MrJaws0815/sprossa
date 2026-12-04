@@ -459,12 +459,13 @@ export default function OnboardingPage() {
   }
 
   function memberSummary(): string {
-    const valid = members.filter((m) => m.name.trim().length > 0);
-    if (valid.length === 0) return "–";
-    return valid.map((m) => {
-      const ageStr = m.age ? ` (${m.age} J.)` : "";
-      return `${m.name}${ageStr}`;
-    }).join(", ");
+    // F-08: Es gibt keine Namen mehr - die Zusammenfassung zaehlt Personen
+    // ("3 Personen (2 Erwachsene, 1 Kind)"), statt eine leere Liste zu zeigen.
+    const gesamt = erwachsene.length + kinder.length;
+    const teile: string[] = [];
+    if (erwachsene.length) teile.push(`${erwachsene.length} ${erwachsene.length === 1 ? "Erwachsener" : "Erwachsene"}`);
+    if (kinder.length) teile.push(`${kinder.length} ${kinder.length === 1 ? "Kind" : "Kinder"}`);
+    return `${gesamt} ${gesamt === 1 ? "Person" : "Personen"}${teile.length ? ` (${teile.join(", ")})` : ""}`;
   }
 
   // ─── Render ────────────────────────────────────────────────────────────
