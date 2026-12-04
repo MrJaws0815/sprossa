@@ -87,7 +87,7 @@ async def main(apply: bool) -> None:
                     if abs(el - round(el * 2) / 2) < 1e-9:
                         haupt_menge, haupt_unit = round(el, 2), "EL"
                 extras = [_format_part(m, u) for _, (m, u) in rest]
-                neue_unit = " + ".join([haupt_unit] + [e for e in extras if e])
+                neue_unit = " + ".join([haupt_unit] + [e for e in extras if e][:2])[:60]
                 neue_menge = round_to_purchasable(haupt_menge, haupt_unit)
 
                 haupt = zeilen[0]

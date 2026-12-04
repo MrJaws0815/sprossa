@@ -267,7 +267,9 @@ class GroceryItem(Base):
     grocery_list_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("grocery_lists.id"), nullable=False)
     ingredient_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("ingredients.id"), nullable=False)
     quantity_total: Mapped[float] = mapped_column(Float, nullable=False)
-    unit: Mapped[str] = mapped_column(String(20), nullable=False)
+    # 60 statt 20: zusammengefasste Einheiten ("ml + 1,5 EL", "g + 3 Stück")
+    # sprengen sonst das Feld und die Plan-Generierung scheitert mit 500.
+    unit: Mapped[str] = mapped_column(String(60), nullable=False)
     quantity_purchased: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     is_checked: Mapped[bool] = mapped_column(Boolean, default=False)
     category_override: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)

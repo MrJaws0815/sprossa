@@ -113,8 +113,13 @@ export default function OnboardingPage() {
   const [householdId, setHouseholdId] = useState<string | null>(null);
 
   // Step 1 – Members
+  // F-08: Statt jede Person einzeln anzulegen, zählen zwei Stepper die
+  // Haushaltsgröße. Namen sind für den Plan irrelevant (Portionen hängen am
+  // Alter); das Backend bekommt automatisch "Erwachsener 1", "Kind 1" usw.
+  // Start: 2 Erwachsene - die häufigste Familie, ohne eine einzige Eingabe.
   const [members, setMembers] = useState<MemberInput[]>([
-    { name: "", age: null },
+    { name: "", age: 35 },
+    { name: "", age: 35 },
   ]);
 
   // Step 2 – Diet type, allergies, cuisines, dislikes
@@ -380,14 +385,34 @@ export default function OnboardingPage() {
 
   // ─── Member helpers ────────────────────────────────────────────────────
 
-  function addMemberRow() {
-    if (members.length >= 8) return;
-    setMembers([...members, { name: "", age: null }]);
+  // ─── Haushaltsgröße über Stepper ──────────────────────────────────────
+  const erwachsene = members.filter((m) => (m.age ?? 35) >= 14);
+  const kinder = members.filter((m) => (m.age ?? 35) < 14);
+
+  function setErwachseneAnzahl(n: number) {
+    const anzahl = Math.min(6, Math.max(1, n));
+    if (anzahl + kinder.length > 8) return;
+    setMembers([
+      ...Array.from({ length: anzahl }, () => ({ name: "", age: 35 })),
+      ...kinder,
+    ]);
   }
 
-  function removeMemberRow(idx: number) {
-    if (members.length <= 1) return;
-    setMembers(members.filter((_, i) => i !== idx));
+  function setKinderAnzahl(n: number) {
+    const anzahl = Math.min(6, Math.max(0, n));
+    if (anzahl + erwachsene.length > 8) return;
+    // Bestehende Altersstufen beibehalten, neue Kinder als Schulkind (9).
+    const neue = Array.from({ length: anzahl }, (_, i) => ({
+      name: "",
+      age: kinder[i]?.age ?? 9,
+    }));
+    setMembers([...erwachsene, ...neue]);
+  }
+
+  function setKindAlter(idx: number, alter: number) {
+    // Kinder stehen immer hinter den Erwachsenen (siehe setErwachseneAnzahl).
+    const pos = erwachsene.length + idx;
+    setMembers(members.map((m, i) => (i === pos ? { ...m, age: alter } : m)));
   }
 
   function updateMember(idx: number, field: "name" | "age", value: string) {
@@ -463,53 +488,106 @@ export default function OnboardingPage() {
       {view === 1 && (
         <div className="space-y-4">
           <p className="mb-4 text-sprossa-muted">
-            Wer lebt in eurem Haushalt? Trag alle ein, die mitessen (min. 1, max. 8).
+            Zähl kurz, wie viele bei euch mitessen – Namen brauchen wir nicht.
+            Die Portionen richten sich nach dem Alter.
           </p>
 
-          {members.map((m, idx) => (
-            <div
-              key={`member-${idx}`}
-              className="flex items-center gap-3 rounded-xl border border-sprossa-ink/10 bg-white p-4"
-            >
-              <span className="font-bold text-sprossa-ink text-sm">{idx + 1}.</span>
-              <input
-                type="text"
-                value={m.name}
-                onChange={(e) => updateMember(idx, "name", e.target.value)}
-                className="flex-1 rounded-lg border border-sprossa-muted/20 px-3 py-2 text-sprossa-ink"
-                placeholder="Name"
-              />
-              <input
-                type="number"
-                value={m.age ?? ""}
-                onChange={(e) => updateMember(idx, "age", e.target.value)}
-                className="w-20 rounded-lg border border-sprossa-muted/20 px-3 py-2 text-sprossa-ink"
-                placeholder="Alter"
-                min={0}
-                max={120}
-              />
-              {members.length > 1 && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between rounded-xl border border-sprossa-ink/10 bg-white p-4">
+              <div>
+                <div className="font-bold text-sprossa-ink">Erwachsene</div>
+                <div className="text-xs text-sprossa-muted">ab 14 Jahren</div>
+              </div>
+              <div className="flex items-center gap-3">
                 <button
-                  onClick={() => removeMemberRow(idx)}
-                  className="rounded-lg bg-sprossa-error/10 px-3 py-2 text-sm text-sprossa-error font-bold"
+                  type="button"
+                  onClick={() => setErwachseneAnzahl(erwachsene.length - 1)}
+                  disabled={erwachsene.length <= 1}
+                  aria-label="Weniger Erwachsene"
+                  className="size-10 rounded-full border border-sprossa-ink/15 text-lg font-bold text-sprossa-ink disabled:opacity-30"
                 >
-                  ✕
+                  −
                 </button>
+                <span className="w-6 text-center text-lg font-bold text-sprossa-ink" aria-live="polite">
+                  {erwachsene.length}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setErwachseneAnzahl(erwachsene.length + 1)}
+                  disabled={erwachsene.length + kinder.length >= 8}
+                  aria-label="Mehr Erwachsene"
+                  className="size-10 rounded-full border border-sprossa-ink/15 text-lg font-bold text-sprossa-ink disabled:opacity-30"
+                >
+                  +
+                </button>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-sprossa-ink/10 bg-white p-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <div className="font-bold text-sprossa-ink">Kinder</div>
+                  <div className="text-xs text-sprossa-muted">unter 14 Jahren</div>
+                </div>
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setKinderAnzahl(kinder.length - 1)}
+                    disabled={kinder.length <= 0}
+                    aria-label="Weniger Kinder"
+                    className="size-10 rounded-full border border-sprossa-ink/15 text-lg font-bold text-sprossa-ink disabled:opacity-30"
+                  >
+                    −
+                  </button>
+                  <span className="w-6 text-center text-lg font-bold text-sprossa-ink" aria-live="polite">
+                    {kinder.length}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setKinderAnzahl(kinder.length + 1)}
+                    disabled={erwachsene.length + kinder.length >= 8}
+                    aria-label="Mehr Kinder"
+                    className="size-10 rounded-full border border-sprossa-ink/15 text-lg font-bold text-sprossa-ink disabled:opacity-30"
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+
+              {kinder.length > 0 && (
+                <div className="mt-4 space-y-2 border-t border-sprossa-ink/10 pt-4">
+                  <p className="text-xs text-sprossa-muted">Alter der Kinder (bestimmt die Portionsgröße):</p>
+                  {kinder.map((k, idx) => (
+                    <div key={`kind-${idx}`} className="flex items-center gap-2">
+                      <span className="w-16 text-sm text-sprossa-muted">Kind {idx + 1}</span>
+                      {[
+                        { label: "Klein (1–5)", wert: 4 },
+                        { label: "Schulkind (6–13)", wert: 9 },
+                        { label: "Teenager (14–17)", wert: 15 },
+                      ].map((opt) => (
+                        <button
+                          key={opt.wert}
+                          type="button"
+                          onClick={() => setKindAlter(idx, opt.wert)}
+                          aria-pressed={(k.age ?? 9) === opt.wert}
+                          className={`rounded-full px-3 py-1.5 text-xs font-bold transition-colors ${
+                            (k.age ?? 9) === opt.wert
+                              ? "bg-sprossa-green text-white"
+                              : "border border-sprossa-ink/15 text-sprossa-ink hover:bg-sprossa-sage"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  ))}
+                </div>
               )}
             </div>
-          ))}
-
-          {members.length < 8 && (
-            <button
-              onClick={addMemberRow}
-              className="w-full rounded-xl border-2 border-dashed border-sprossa-green/40 px-4 py-3 font-bold text-sprossa-green hover:bg-sprossa-sage transition-colors"
-            >
-              + Mitglied hinzufügen
-            </button>
-          )}
+          </div>
 
           <p className="text-xs text-sprossa-muted">
-            {members.length}/8 Mitglieder
+            {erwachsene.length + kinder.length}/8 Personen · Namen kannst du später im Profil ergänzen.
           </p>
         </div>
       )}

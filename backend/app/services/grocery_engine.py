@@ -609,7 +609,9 @@ def _merge_unit_variants(aggregated: dict[tuple[str, str], "GroceryItemBuilder"]
                 primary.total_quantity = round(essloeffel, 2)
                 primary.unit = "EL"
         extras = [_format_part(b.total_quantity, b.unit) for b in builders[1:]]
-        primary.unit = " + ".join([primary.unit] + [e for e in extras if e])
+        # Höchstens zwei Zusatzteile und 60 Zeichen (Spaltenbreite) - sonst
+        # läuft der INSERT in ein "value too long".
+        primary.unit = " + ".join([primary.unit] + [e for e in extras if e][:2])[:60]
         for b in builders[1:]:
             primary.notes.extend(b.notes)
             primary.variants.update(b.variants)
