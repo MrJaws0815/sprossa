@@ -42,7 +42,12 @@ export default function LoginPage() {
       // B-08: Ein Konto ohne Haushalt/Profil gehoert ins Onboarding - sonst
       // landet der neue Nutzer auf einem leeren Dashboard und findet den
       // Einstieg nicht.
-      let ziel = "/dashboard";
+      // AuthGuard schickt ?next=/dashboard/plan mit - nach dem Login dorthin
+      // zurueck statt immer aufs Dashboard. Nur interne Pfade zulassen.
+      const gewuenscht = new URLSearchParams(window.location.search).get("next");
+      const sicher = (k: string | null): k is string =>
+        !!k && k.startsWith("/") && !k.startsWith("//") && !k.startsWith("/login");
+      let ziel = sicher(gewuenscht) ? gewuenscht : "/dashboard";
       try {
         const h = await fetch(`${API}/households`, {
           credentials: "include",
