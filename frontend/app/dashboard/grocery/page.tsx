@@ -351,7 +351,7 @@ export default function GroceryPage() {
           .print-area .rounded-xl { break-inside: avoid; border-color: #ccc !important; }
         }
       `}</style>
-      <div className="mb-4 no-print"><Link href="/dashboard" className="text-sprossa-green text-sm">← Dashboard</Link></div>
+      <div className="mb-4 no-print"><Link href="/dashboard" className="inline-flex min-h-[44px] items-center text-sprossa-green text-sm">← Dashboard</Link></div>
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="flex items-center gap-2 font-display text-3xl font-bold text-sprossa-ink">
@@ -365,9 +365,9 @@ export default function GroceryPage() {
           )}
         </div>
         <div className="flex flex-wrap gap-2 no-print">
-          <button onClick={handlePrint} className="rounded-xl border border-sprossa-green px-4 py-2 font-bold text-sprossa-green hover:bg-sprossa-sage"><Printer className="inline size-4 align-[-2px]" aria-hidden="true" /> Drucken</button>
-          <a href={selectedList ? `${getApiBase()}/grocery-lists/${selectedList.id}/export?format=csv` : "#"} className="rounded-xl border border-sprossa-green px-4 py-2 font-bold text-sprossa-green hover:bg-sprossa-sage">⬇️ Als CSV herunterladen</a>
-          <button onClick={handleShare} className="rounded-xl border border-sprossa-green px-4 py-2 font-bold text-sprossa-green hover:bg-sprossa-sage"><Link2 className="inline size-4 align-[-2px]" aria-hidden="true" /> Teilen</button>
+          <button onClick={handlePrint} className="inline-flex min-h-[44px] items-center rounded-xl border border-sprossa-green px-4 font-bold text-sprossa-green hover:bg-sprossa-sage"><Printer className="inline size-4 align-[-2px]" aria-hidden="true" /> Drucken</button>
+          <a href={selectedList ? `${getApiBase()}/grocery-lists/${selectedList.id}/export?format=csv` : "#"} className="inline-flex min-h-[44px] items-center rounded-xl border border-sprossa-green px-4 font-bold text-sprossa-green hover:bg-sprossa-sage">⬇️ Als CSV herunterladen</a>
+          <button onClick={handleShare} className="inline-flex min-h-[44px] items-center rounded-xl border border-sprossa-green px-4 font-bold text-sprossa-green hover:bg-sprossa-sage"><Link2 className="inline size-4 align-[-2px]" aria-hidden="true" /> Teilen</button>
           <button onClick={generateGrocery} className="rounded-xl bg-sprossa-green px-4 py-2 font-bold text-white hover:bg-sprossa-dark">+ Neue Liste</button>
         </div>
       </div>

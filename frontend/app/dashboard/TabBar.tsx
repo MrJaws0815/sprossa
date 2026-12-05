@@ -24,7 +24,9 @@ export default function TabBar() {
 
   return (
     <nav
-      className="fixed inset-x-0 bottom-0 z-30 border-t border-sprossa-ink/10 bg-white/95 backdrop-blur sm:hidden"
+      // env(safe-area-inset-bottom): sonst liegt die Leiste auf dem iPhone
+      // unter dem Home-Indikator.
+      className="fixed inset-x-0 bottom-0 z-30 border-t border-sprossa-ink/10 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur sm:hidden"
       aria-label="Hauptnavigation"
     >
       <ul className="mx-auto flex max-w-lg items-stretch">

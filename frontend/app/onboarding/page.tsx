@@ -505,7 +505,7 @@ export default function OnboardingPage() {
                   onClick={() => setErwachseneAnzahl(erwachsene.length - 1)}
                   disabled={erwachsene.length <= 1}
                   aria-label="Weniger Erwachsene"
-                  className="size-10 rounded-full border border-sprossa-ink/15 text-lg font-bold text-sprossa-ink disabled:opacity-30"
+                  className="size-11 rounded-full border border-sprossa-ink/15 text-lg font-bold text-sprossa-ink disabled:opacity-30"
                 >
                   −
                 </button>
@@ -517,7 +517,7 @@ export default function OnboardingPage() {
                   onClick={() => setErwachseneAnzahl(erwachsene.length + 1)}
                   disabled={erwachsene.length + kinder.length >= 8}
                   aria-label="Mehr Erwachsene"
-                  className="size-10 rounded-full border border-sprossa-ink/15 text-lg font-bold text-sprossa-ink disabled:opacity-30"
+                  className="size-11 rounded-full border border-sprossa-ink/15 text-lg font-bold text-sprossa-ink disabled:opacity-30"
                 >
                   +
                 </button>
@@ -536,7 +536,7 @@ export default function OnboardingPage() {
                     onClick={() => setKinderAnzahl(kinder.length - 1)}
                     disabled={kinder.length <= 0}
                     aria-label="Weniger Kinder"
-                    className="size-10 rounded-full border border-sprossa-ink/15 text-lg font-bold text-sprossa-ink disabled:opacity-30"
+                    className="size-11 rounded-full border border-sprossa-ink/15 text-lg font-bold text-sprossa-ink disabled:opacity-30"
                   >
                     −
                   </button>
@@ -548,7 +548,7 @@ export default function OnboardingPage() {
                     onClick={() => setKinderAnzahl(kinder.length + 1)}
                     disabled={erwachsene.length + kinder.length >= 8}
                     aria-label="Mehr Kinder"
-                    className="size-10 rounded-full border border-sprossa-ink/15 text-lg font-bold text-sprossa-ink disabled:opacity-30"
+                    className="size-11 rounded-full border border-sprossa-ink/15 text-lg font-bold text-sprossa-ink disabled:opacity-30"
                   >
                     +
                   </button>

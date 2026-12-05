@@ -304,7 +304,7 @@ export default function PlanPage() {
 
   return (
     <section className="py-8">
-      <div className="mb-4"><Link href="/dashboard" className="text-sprossa-green text-sm">← Dashboard</Link></div>
+      <div className="mb-4"><Link href="/dashboard" className="inline-flex min-h-[44px] items-center text-sprossa-green text-sm">← Dashboard</Link></div>
 
       <div className="mb-6 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <h1 className="flex items-center gap-2 font-display text-3xl font-bold text-sprossa-ink"><SprossMark size={26} color="#3A7D44" /><span>{activePlanLabel}</span></h1>
@@ -358,7 +358,7 @@ export default function PlanPage() {
             const isCurrent = p.month === now.getMonth() + 1 && p.year === now.getFullYear();
             return (
               <button key={p.id} onClick={() => selectPlan(p)}
-                className={`rounded-lg px-3 py-1 text-sm font-bold ${activePlanId===p.id ? "bg-sprossa-green text-white" : isCurrent ? "bg-sprossa-dark text-white" : "border border-sprossa-muted/30 text-sprossa-ink"}`}>
+                className={`min-h-[44px] rounded-lg px-3 text-sm font-bold ${activePlanId===p.id ? "bg-sprossa-green text-white" : isCurrent ? "bg-sprossa-dark text-white" : "border border-sprossa-muted/30 text-sprossa-ink"}`}>
                 {label}{isCurrent ? " ★" : ""}
               </button>
             );
@@ -384,7 +384,8 @@ export default function PlanPage() {
         <div className="mb-4 flex flex-wrap gap-2">
           {weeks.map((w,i) => (
             <button key={i} onClick={()=>setSelectedWeek(i)}
-              className={`rounded-lg px-4 py-2 text-sm ${selectedWeek===i?"bg-sprossa-green text-white":"border border-sprossa-muted/30 text-sprossa-ink"}`}>
+              // min-h 44px: Wochen-Chips sind die Hauptnavigation auf dem Handy
+              className={`min-h-[44px] rounded-lg px-4 text-sm ${selectedWeek===i?"bg-sprossa-green text-white":"border border-sprossa-muted/30 text-sprossa-ink"}`}>
               Woche {w.week_number}
             </button>
           ))}
@@ -454,7 +455,8 @@ export default function PlanPage() {
                   <button
                     onClick={() => openSwapSheet(s.id)}
                     disabled={swappingSlotId === s.id}
-                    className="rounded-lg border border-sprossa-green px-2 py-1 text-xs font-bold text-sprossa-green hover:bg-sprossa-green hover:text-white disabled:opacity-50 transition-colors"
+                    // min-h 44px: mit dem Wagen in der Hand trifft niemand 26 px
+                    className="min-h-[44px] rounded-lg border border-sprossa-green px-3 text-xs font-bold text-sprossa-green hover:bg-sprossa-green hover:text-white disabled:opacity-50 transition-colors"
                   >
                     {swappingSlotId === s.id ? "…" : "Tauschen"}
                   </button>
