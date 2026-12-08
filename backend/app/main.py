@@ -36,6 +36,16 @@ async def security_headers(request, call_next):
     response.headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=()"
     if request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https":
         response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+
+    # Nutzerspezifische API-Antworten gehoeren in keinen Zwischenspeicher.
+    # Befund 08.12.2026: Ohne Cache-Control hielt der Browser GET-Antworten
+    # fest - nach dem Wechsel von Konto A auf Konto B zeigte die App noch die
+    # Daten von A ("Profil zeigt fremde Einstellungen"). no-store + Vary:Cookie
+    # verhindert das; bereits vorhandene Header (SSE/Export/Set-Cookie) bleiben.
+    if request.url.path.startswith("/api/") and "cache-control" not in response.headers:
+        response.headers["Cache-Control"] = "no-store, private"
+        response.headers["Pragma"] = "no-cache"
+        response.headers["Vary"] = "Cookie"
     return response
 
 

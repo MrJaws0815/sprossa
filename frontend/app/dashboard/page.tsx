@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import SprossMark from "../SprossMark";
-import { authHeaders, getApiBase } from "../lib/auth";
+import { authHeaders, cacheLeeren, getApiBase } from "../lib/auth";
 import { CalendarDays } from "lucide-react";
 
 export default function DashboardPage() {
@@ -181,7 +181,10 @@ export default function DashboardPage() {
             👤 Profil
           </Link>
           <button
-            onClick={() => { fetch(`${getApiBase()}/auth/logout`, { method: "POST" }).finally(() => router.push("/login")); }}
+            onClick={() => {
+              cacheLeeren();
+              fetch(`${getApiBase()}/auth/logout`, { method: "POST", credentials: "include" }).finally(() => { window.location.href = "/login"; });
+            }}
             className="rounded-lg border border-sprossa-error px-4 py-2 text-sm text-sprossa-error"
           >
             🚪 Logout

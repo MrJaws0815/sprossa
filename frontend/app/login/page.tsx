@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { cacheLeeren } from "../lib/auth";
 
 const API = process.env.NEXT_PUBLIC_API_URL || "/api/v1";
 
@@ -60,6 +61,8 @@ export default function LoginPage() {
       } catch {
         // Bei Netzfehler Dashboard: dort prueft der Guard erneut.
       }
+      // Kontowechsel im selben Browser: alten Offline-Cache nicht mitnehmen.
+      cacheLeeren();
       window.location.href = ziel;
     } catch (e: any) {
       setMsg("❌ Anmeldung fehlgeschlagen. Bitte Verbindung prüfen.");

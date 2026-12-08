@@ -141,7 +141,15 @@ def test_s06_einkaufsliste_ohne_artefakte():
 
         namen = [i["ingredient_name"] for l in listen for i in l["items"]]
         assert namen, "Leere Einkaufsliste"
-        verboten = [n for n in namen if "Reste" in n or "wasser" in n.lower()]
+        # Nur echte Artefakte pruefen: frueher stand hier ein Substring-Test auf
+        # "wasser", der legitime Produkte wie "Thunfisch in Wasser" (Dose) als
+        # Fehler meldete (Befund 08.12.2026). Wasser selbst gehoert nicht in
+        # die Liste, "Reste"-Eintraege auch nicht.
+        verboten = [
+            n for n in namen
+            if n.strip().lower() in {"wasser", "reste"}
+            or n.strip().lower().startswith("reste")
+        ]
         assert not verboten, f"Artefakte in der Liste: {verboten[:5]}"
         klammern = [n for n in namen if re.search(r"\((gehackt|gewurfelt|gewürfelt|gekocht)", n)]
         assert not klammern, f"Zubereitungsangaben im Artikelnamen: {klammern[:5]}"
