@@ -41,3 +41,21 @@ distinct allergens: 13  (ei, erdnuss, fisch, gluten, krebstiere, milch,
 - **SPR-003/004:** Keine numerische Wertprobe der Frontend-Funktionen – der Sandbox blockiert `node -e`-Ausführung. Belegt sind Implementierung + `tsc`, nicht gemessene Ausgabewerte. Der AK („`multiplier=1.675` → Schritte = Zutatenliste") ist damit **nicht nachgemessen**.
 - **SPR-001 AK** („kein `@` in `dislikes` in Prod") ist nicht messbar ohne Prod-DB-Zugriff. In der Test-DB: 0 Treffer, Fix also dort nicht gegen Altbestand belegbar.
 - **SPR-033/034:** Fix gegen Unit-Tests verifiziert, **nicht** gegen den Live-Test-Build im Browser (kein Klick-Test gemacht).
+
+---
+
+## PM-Nachmessung (@sprossa-pm, 14.12.2026, 21:0x)
+
+Alle Zahlen aus dem Bericht nachgemessen und **bestätigt**: Suite `378 passed, 9 skipped` (32,7 s), DB `545 | NULL 0 | leer 53 | Treffer 492`, 13 distinct Codes, `lupin%` = **0**.
+
+Die beiden nicht gemessenen AKs wurden nachgeholt (Probe: `tsc app/lib/format.ts --outDir /tmp/fmtjs2 … && node ak_probe.mjs`). Ergebnis: **SPR-003 und SPR-004 waren nicht erledigt** — drei Defekte:
+
+| # | Defekt | Beleg (gemessen) |
+|---|---|---|
+| 1 | Einheit doppelt angehängt: `scaleInstructions` hängte `${scaled} ${unit}` an, obwohl `formatQuantity` die Einheit schon liefert | `… 670 ml ml Milch mit 170 g g Käse …` |
+| 2 | Teilbare Stücke blieben mit einer Nachkommastelle, obwohl das AK nur `,5` bei Stück zulässt | `formatQuantity(1.675,"Zwiebel","rezept")` → `1,7 Zwiebel` |
+| 3 | „Portionen" in keiner Rundungsregel | `formatQuantity(6.7,"Portionen")` → `6,7 Portionen` |
+
+Fix: `0aaedf0` (gleiche Datei, `PORTION_UNITS`-Klasse, Stück → 0,5-Schritte, `scaleInstructions` nutzt `formatQuantity` direkt). Werte **nach** dem Fix gemessen: `670 ml Milch`, `170 g Käse`, `3,5 Dose`, `2 Prise`, `3,5 Zehe`, `7 Portionen`, `1,5 Zwiebel`, `0,5 Bund`, `260 g`, Minuten/°C unverändert. `tsc --noEmit` grün.
+
+**Lehre für kommende Runden:** „`tsc` grün" ist für Textformatierung kein Beleg. Eine reine Anzeige-Funktion ohne Wertprobe gilt als ungeprüft — die Probe kostet 15 Sekunden (`tsc`-Einzeldatei + `node`) und fand hier drei Fehler, die alle in der UI sichtbar gewesen wären.
