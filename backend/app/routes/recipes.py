@@ -1,12 +1,16 @@
-"""SPR-049: Rezept-Katalog-Routen (Liste + Detail).
+"""SPR-049/SPR-046: Rezept-Katalog-Routen (Liste + Detail).
 
 Diese Datei uebernimmt die beiden GET-Routen aus `family.py`, damit die
-Rezept-Detailantwort unabhaengig vom Family-Router gepflegt werden kann
+Rezept-Suche/Detailantwort unabhaengig vom Family-Router gepflegt werden kann
 (dort bleibt alles andere). Der Router wird in `main.py` VOR dem Family-Router
 registriert, damit die Pfade /recipes und /recipes/{id} hier aufloesen.
 
-- SPR-049: das Detail liefert `allergens`/`allergen_labels` explizit
-  (RecipeDetailOut) statt der leeren Defaults.
+Aenderungen gegenueber der alten Liste:
+ - SPR-046: serverseitige Suche `q` ueber Titel UND Zutaten, Mehrfach-`tags`,
+   `without_allergens` (Ausschluss ueber das kanonische `allergens`-Feld) und
+   `max_time`; alles UND-verknuepft. Ohne Parameter identische Antwort.
+ - SPR-049: das Detail liefert `allergens`/`allergen_labels` explizit
+   (RecipeDetailOut) statt der leeren Defaults.
 """
 from typing import Optional
 from uuid import UUID
@@ -53,6 +57,11 @@ async def list_recipes(
     difficulty: Optional[str] = None,
     max_time: Optional[int] = None,
     tag: Optional[str] = None,
+    q: Optional[str] = Query(None, description="Token-Suche ueber Titel und Zutaten"),
+    tags: list[str] = Query(default=[], description="Mehrfach, alle muessen passen"),
+    without_allergens: list[str] = Query(
+        default=[], description="Rezepte mit diesen Allergenen ausschliessen"
+    ),
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
@@ -70,6 +79,9 @@ async def list_recipes(
         difficulty=difficulty,
         max_time=max_time,
         tag=tag,
+        q=q,
+        tags=tags,
+        without_allergens=without_allergens,
     )
     return [_recipe_out(r) for r in recipes]
 
