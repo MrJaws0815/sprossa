@@ -93,6 +93,9 @@ export default function ProfilePage() {
 
   // Member portion factors
   const [portionFactors, setPortionFactors] = useState<Record<string, number>>({});
+  // SPR-009: Welche Faktoren hat der Nutzer selbst gesetzt? Nur so lässt sich
+  // „gleiches Alter, anderer Faktor" erklären (gespeichertes Override).
+  const [manuelleFaktoren, setManuelleFaktoren] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     loadHousehold();
@@ -146,14 +149,17 @@ export default function ProfilePage() {
           // Initialize portion factors: gespeicherten Wert bevorzugen,
           // sonst Altersschätzung (bis der Nutzer den Regler bewegt).
           const pf: Record<string, number> = {};
+          const manuell: Record<string, boolean> = {};
           for (const m of mList) {
             const gespeichert = m?.dietary_goals?.portion_factor;
-            pf[m.id] =
-              typeof gespeichert === "number" && gespeichert >= 0
-                ? gespeichert
-                : ageBasedPortionFactor(m.age);
+            const vorschlag = ageBasedPortionFactor(m.age);
+            const hatWert = typeof gespeichert === "number" && gespeichert >= 0;
+            pf[m.id] = hatWert ? gespeichert : vorschlag;
+            // Abweichung vom Altersvorschlag = bewusst überschrieben.
+            manuell[m.id] = hatWert && Math.abs(gespeichert - vorschlag) > 0.005;
           }
           setPortionFactors(pf);
+          setManuelleFaktoren(manuell);
         }
       }
     } catch (e: any) {
@@ -599,27 +605,63 @@ export default function ProfilePage() {
           </div>
         )}
 
-        {/* Portions-Faktoren */}
+        {/* Portions-Faktoren – SPR-009: Altersvorschlag einheitlich, manuelle
+            Überschreibungen sind sichtbar markiert und zurücksetzbar. */}
         <div className="mb-4">
           <h3 className="mb-2 font-display text-lg font-semibold text-sprossa-ink">Portions-Faktoren</h3>
-          <p className="mb-1 text-xs text-sprossa-muted">Altersbasierter Vorschlag (manuell überschreibbar).</p>
-          <div className="space-y-2">
-            {members.map((m) => (
-              <div key={m.id} className="flex items-center gap-3">
-                <span className="text-sm text-sprossa-ink w-32">{m.name}{m.age ? ` (${m.age} J.)` : ""}</span>
-                <input type="range" min="0.25" max="2.0" step="0.05"
-                  // SPR-028: der Slider hatte kein Label – Screenreader lasen nur „Schieberegler".
-                  aria-label={`Portionsfaktor für ${m.name}`}
-                  value={portionFactors[m.id] || 1.0}
-                  onChange={(e) => {
-                    const pf = {...portionFactors};
-                    pf[m.id] = parseFloat(e.target.value);
-                    setPortionFactors(pf);
-                  }}
-                  className="flex-1 accent-sprossa-green" />
-                <span className="text-sm font-bold text-sprossa-ink">{formatMultiplier(portionFactors[m.id] ?? 1)}</span>
-              </div>
-            ))}
+          <p className="mb-1 text-xs text-sprossa-muted">
+            Altersbasierter Vorschlag, manuell überschreibbar. Gleiches Alter
+            ergibt denselben Vorschlag.
+          </p>
+          <div className="space-y-3">
+            {members.map((m) => {
+              const vorschlag = ageBasedPortionFactor(m.age);
+              const manuell = Boolean(manuelleFaktoren[m.id]);
+              return (
+                <div key={m.id} className="rounded-xl border border-sprossa-ink/10 p-3">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <span className="text-sm text-sprossa-ink w-32">{m.name}{m.age ? ` (${m.age} J.)` : ""}</span>
+                    <input type="range" min="0.25" max="2.0" step="0.05"
+                      // SPR-028: der Slider hatte kein Label – Screenreader lasen nur „Schieberegler".
+                      aria-label={`Portionsfaktor für ${m.name}`}
+                      value={portionFactors[m.id] || 1.0}
+                      onChange={(e) => {
+                        const pf = {...portionFactors};
+                        pf[m.id] = parseFloat(e.target.value);
+                        setPortionFactors(pf);
+                        // SPR-009: Regler bewegt = bewusste Entscheidung.
+                        setManuelleFaktoren((prev) => ({ ...prev, [m.id]: true }));
+                      }}
+                      className="flex-1 accent-sprossa-green" />
+                    <span className="text-sm font-bold text-sprossa-ink">{formatMultiplier(portionFactors[m.id] ?? 1)}</span>
+                  </div>
+                  <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-sprossa-muted">
+                    <span>Vorschlag: {formatMultiplier(vorschlag)}</span>
+                    {manuell ? (
+                      <>
+                        <span className="rounded-full bg-sprossa-amber/15 px-2 py-0.5 font-semibold text-sprossa-amber">
+                          manuell angepasst
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPortionFactors((prev) => ({ ...prev, [m.id]: vorschlag }));
+                            setManuelleFaktoren((prev) => ({ ...prev, [m.id]: false }));
+                          }}
+                          className="min-h-11 rounded-lg border border-sprossa-green px-3 font-semibold text-sprossa-green hover:bg-sprossa-sage"
+                        >
+                          Zurücksetzen
+                        </button>
+                      </>
+                    ) : (
+                      <span className="rounded-full bg-sprossa-sage px-2 py-0.5 font-semibold text-sprossa-dark">
+                        automatisch
+                      </span>
+                    )}
+                  </p>
+                </div>
+              );
+            })}
           </div>
           {members.length > 0 && (
             <p className="mt-2 text-xs text-sprossa-muted">
