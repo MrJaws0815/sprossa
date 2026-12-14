@@ -6,8 +6,14 @@
  * Leerflaechen zwischen Tagesname und Gericht. Hier wird die Breite einmal
  * zentral begrenzt, statt in jeder Seite.
  */
+import type { Metadata } from "next";
 import AuthGuard from "../../components/AuthGuard";
 import TabBar from "./TabBar";
+
+/** SPR-029: eigener Seitentitel für das Dashboard. */
+export const metadata: Metadata = {
+  title: { absolute: "Dashboard – Sprossa" },
+};
 
 export default function DashboardLayout({
   children,
