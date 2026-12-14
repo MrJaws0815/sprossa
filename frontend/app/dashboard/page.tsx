@@ -4,13 +4,15 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import SprossMark from "../SprossMark";
 import { authHeaders, cacheLeeren, getApiBase } from "../lib/auth";
+import { formatPortions } from "../lib/numbers";
+import { isoWeek } from "../lib/dates";
 import { CalendarDays } from "lucide-react";
 
 export default function DashboardPage() {
   const router = useRouter();
   const [stats, setStats] = useState({ plannedRecipes: 0, weeksPlanned: 0, groceryItems: 0 });
   const [planCount, setPlanCount] = useState(0);
-  const [weeklyMeals, setWeeklyMeals] = useState<{ day: string; date?: string | null; meal: string; servings?: number | null; recipe_id?: string | null }[]>([]);
+  const [weeklyMeals, setWeeklyMeals] = useState<{ day: string; date?: string | null; meal: string; servings?: number | null; recipe_id?: string | null; multiplier?: number }[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   // F-02/S-01: Das Dashboard beantwortet zuerst "Was kochen wir heute?".
@@ -121,6 +123,10 @@ export default function DashboardPage() {
                           ) / 10
                         : null,
                     recipe_id: s.recipe_id ?? null,
+                    // SPR-005: Der Multiplier muss mit in den Link, sonst
+                    // zeigt das Rezept die Basisportionen (4) statt der
+                    // Planportionen (6,7).
+                    multiplier: Number(s.servings_multiplier ?? 1) || 1,
                   }))
                 );
               }
@@ -131,12 +137,22 @@ export default function DashboardPage() {
 
       const groceryRes = await fetch(`${getApiBase()}/grocery-lists`, { headers });
       if (groceryRes.ok) {
-        const lists = await groceryRes.json();
+        const lists: any[] = await groceryRes.json();
         // F-02: Die Zahl gilt fuer die aktuelle Liste, nicht fuer alle Plaene
         // zusammen (vorher standen dort 506 Artikel aus allen Monaten).
-        const aktuell = Array.isArray(lists) && lists.length > 0 ? lists[0] : null;
-        const total = aktuell?.items?.length ?? 0;
-        setStats((s) => ({ ...s, groceryItems: total }));
+        // U3: Die Liste der laufenden ISO-KW bevorzugen - sonst zaehlt das
+        // Dashboard die aelteste Liste (die API sortiert aufsteigend).
+        const woche = isoWeek(new Date());
+        const aktuell =
+          (Array.isArray(lists)
+            ? lists.find((l) => Number(l?.cw ?? l?.week_number) === woche)
+            : null) ??
+          (Array.isArray(lists) && lists.length > 0 ? lists[0] : null);
+        // SPR-023: "48 Artikel" zaehlte die "Hast du da"-Artikel (Grundvorrat)
+        // und bereits abgehakte mit. Gezaehlt wird, was noch zu kaufen ist.
+        const items: any[] = Array.isArray(aktuell?.items) ? aktuell.items : [];
+        const offen = items.filter((i) => !i?.is_pantry && !i?.is_checked).length;
+        setStats((s) => ({ ...s, groceryItems: offen }));
       }
     } catch (e) {
       setStats({ plannedRecipes: 0, weeksPlanned: 0, groceryItems: 0 });
@@ -225,12 +241,14 @@ export default function DashboardPage() {
                 </h2>
                 <p className="text-sm text-sprossa-muted-strong">
                   {minuten > 0 ? `${minuten} Minuten` : "Zeit wird geladen …"}
-                  {portionen ? ` · ${portionen} Portionen` : ""}
+                  {portionen ? ` · ${formatPortions(portionen)} Portionen` : ""}
                 </p>
                 {m.recipe_id && (
                   <Link
-                    href={`/dashboard/recipes/${m.recipe_id}`}
-                    className="mt-1 w-fit rounded-xl bg-sprossa-green px-5 py-2.5 font-bold text-white hover:bg-sprossa-dark"
+                    // SPR-005: Multiplier mitgeben – das Rezept zeigte sonst
+                    // die Basisportionen (4) statt der Planportionen (6,7).
+                    href={`/dashboard/recipes/${m.recipe_id}?multiplier=${Number(m.servings_multiplier ?? 1) || 1}`}
+                    className="mt-1 inline-flex min-h-11 w-fit items-center rounded-xl bg-sprossa-green px-5 py-2.5 font-bold text-white hover:bg-sprossa-dark"
                   >
                     Rezept öffnen
                   </Link>
@@ -294,27 +312,41 @@ export default function DashboardPage() {
               ? `${meal.date.slice(8, 10)}.${meal.date.slice(5, 7)}.`
               : null;
             return (
-              <div key={day} className="flex items-center justify-between border-b border-sprossa-ink/10 pb-2">
-                <span className="font-medium text-sprossa-ink">
-                  {day}
-                  {datum && (
-                    <span className="ml-1.5 text-xs font-normal text-sprossa-muted">{datum}</span>
-                  )}
-                </span>
-                <span className="text-sm text-sprossa-muted">
-                  {meal ? (
-                    <>
-                      🍽 {meal.recipe_id ? (
-                        <Link href={`/dashboard/recipes/${meal.recipe_id}`} className="hover:underline">
-                          {meal.meal}
-                        </Link>
-                      ) : (
-                        meal.meal
+              <div key={day} className="border-b border-sprossa-ink/10 last:border-b-0">
+                {meal?.recipe_id ? (
+                  // SPR-005: Jeder Eintrag der Wochenvorschau öffnet das Rezept
+                  // mit dem Plan-Multiplier – vorher war nur der Titel ein
+                  // Link ohne Multiplier (Rezept zeigte dadurch 4 statt 6,7).
+                  <Link
+                    href={`/dashboard/recipes/${meal.recipe_id}?multiplier=${meal.multiplier ?? 1}`}
+                    className="flex min-h-11 flex-wrap items-center justify-between gap-2 rounded-lg px-1 py-2 hover:bg-sprossa-sage/60"
+                  >
+                    <span className="font-medium text-sprossa-ink">
+                      {day}
+                      {datum && (
+                        <span className="ml-1.5 text-xs font-normal text-sprossa-muted">{datum}</span>
                       )}
-                      {meal.servings ? <span className="text-sprossa-muted/70"> · {meal.servings} Port.</span> : null}
-                    </>
-                  ) : "📅 Noch kein Plan"}
-                </span>
+                    </span>
+                    <span className="text-sm text-sprossa-muted">
+                      🍽 {meal.meal}
+                      {meal.servings ? (
+                        <span className="text-sprossa-muted/70"> · {formatPortions(meal.servings)} Port.</span>
+                      ) : null}
+                    </span>
+                  </Link>
+                ) : (
+                  <div className="flex min-h-11 flex-wrap items-center justify-between gap-2 px-1 py-2">
+                    <span className="font-medium text-sprossa-ink">
+                      {day}
+                      {datum && (
+                        <span className="ml-1.5 text-xs font-normal text-sprossa-muted">{datum}</span>
+                      )}
+                    </span>
+                    <span className="text-sm text-sprossa-muted">
+                      {meal ? <>🍽 {meal.meal}</> : "📅 Noch kein Plan"}
+                    </span>
+                  </div>
+                )}
               </div>
             );
           })}
