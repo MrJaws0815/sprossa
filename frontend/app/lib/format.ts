@@ -37,6 +37,8 @@ const COUNT_UNITS = new Set([
 ]);
 
 const GRAM_UNITS = new Set(["g", "gramm", "ml", "milliliter"]);
+/** Portionen sind immer ganzzahlig – "6,7 Portionen" plant niemand (SPR-004). */
+const PORTION_UNITS = new Set(["portion", "portionen", "pers.", "personen"]);
 const KILO_UNITS = new Set(["kg", "kilogramm", "l", "liter"]);
 
 function normalizeUnit(unit: string | null | undefined): string {
@@ -78,7 +80,11 @@ export function formatQuantity(
   let value: number;
   let decimals: number;
 
-  if (COUNT_UNITS.has(u)) {
+  if (PORTION_UNITS.has(u)) {
+    // "6,7 Portionen" → 7 (SPR-004). Gilt in beiden Modi.
+    value = Math.max(1, Math.round(raw));
+    decimals = 0;
+  } else if (COUNT_UNITS.has(u)) {
     if (mode === "rezept") {
       // SPR-004: Nicht teilbare Stuecke (Dose, Zehe, Bund) werden auf 0,5
       // gerundet – "3,4 Dosen" kauft niemand. Prise ist immer ganzzahlig.
@@ -88,9 +94,9 @@ export function formatQuantity(
           : Math.max(0.5, roundTo(raw, 0.5));
         decimals = u === "prise" || u === "prisen" ? 0 : 1;
       } else {
-        // Teilbare Stuecke (Zwiebel, Zitrone) bleiben genau: 0,3 Zwiebel
-        // ist in einem skalierten Rezept korrekt.
-        value = Math.max(0.1, roundTo(raw, 0.1));
+        // SPR-004/AK: "keine Nachkommastelle ausser ,5 bei Stueck" – auch
+        // teilbare Stuecke gehen auf halbe Schritte (1,7 Zwiebeln -> 1,5).
+        value = Math.max(0.5, roundTo(raw, 0.5));
         decimals = 1;
       }
     } else {
@@ -159,8 +165,9 @@ export function scaleInstructions(
   return instructions.replace(STEP_QUANTITY_RE, (match, rawQty: string, unit: string) => {
     const raw = Number.parseFloat(rawQty.replace(",", "."));
     if (!Number.isFinite(raw)) return match;
-    const scaled = formatQuantity(raw * multiplier, unit, mode);
-    return `${scaled} ${unit}`;
+    // formatQuantity liefert die Einheit bereits mit zurueck (inkl. Umrechnung
+    // g->kg / ml->l). Ein zweites `${unit}` erzeugte "670 ml ml Milch".
+    return formatQuantity(raw * multiplier, unit, mode);
   });
 }
 
