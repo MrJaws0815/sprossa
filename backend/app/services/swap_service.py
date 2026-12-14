@@ -48,7 +48,82 @@ from app.services.plan_generator import (
     _build_ingredient_index,
     _filter_by_allergens,
     _filter_by_diet,
+    calculate_total_portions,
 )
+
+
+# ── SPR-033/034: Swap-Semantik ────────────────────────────────────────────
+_COOK_ONCE_TAG = "cook_once"
+
+
+def _household_multiplier(recipe: Recipe, household_portions: float) -> float:
+    """Normaler Portionsfaktor: Haushaltsportionen / Rezeptbasis."""
+    base = float(getattr(recipe, "servings", None) or 4)
+    if base <= 0:
+        base = 4.0
+    return round(max(household_portions, 0.1) / base, 3)
+
+
+def _is_cook_once_slot(
+    slot: MealSlot,
+    new_recipe: Recipe,
+    old_recipe_id: UUID,
+    all_recipes: list[Recipe],
+) -> bool:
+    """War der getauschte Slot ein Cook-once-Tag (also Quelle eines Reste-Slots)?
+
+    Kriterium ist das ALTE Rezept: nur wenn es cook_once-tauglich ist, gibt es
+    einen abhaengigen Reste-Tag. Ein bereits als Reste markierter Slot ist
+    selbst nie die Quelle (SPR-034-Fall).
+    """
+    if getattr(slot, "is_repeat", False):
+        return False
+    old = next((r for r in all_recipes if r.id == old_recipe_id), None)
+    if old is None:
+        return False
+    return _COOK_ONCE_TAG in (old.tags or [])
+
+
+async def _sync_dependent_repeat_slots(
+    db: AsyncSession,
+    *,
+    slot: MealSlot,
+    old_recipe_id: UUID,
+    new_recipe: Recipe,
+    household_portions: float,
+) -> None:
+    """Zieht die Reste-Slots eines getauschten Cook-once-Tags mit (SPR-033).
+
+    Verknuepfung ist implizit: gleicher Monatsplan, is_repeat=True und
+    recipe_id == altes Quellrezept. Ergebnis haengt an der Eignung des neuen
+    Gerichts:
+    - cook_once-tauglich  -> Reste-Tag bleibt Reste-Tag, zeigt aber das neue
+      Gericht (Multiplikator 2x Haushalt, wie im Generator).
+    - sonst               -> Reste-Tag wird ein normaler Slot mit dem neuen
+      Gericht (kein 🔐-Icon fuer ein Gericht, das nie gekocht wird).
+    """
+    weekly = slot.weekly_plan_id
+    stmt = (
+        select(MealSlot)
+        .join(WeeklyPlan, MealSlot.weekly_plan_id == WeeklyPlan.id)
+        .where(
+            MealSlot.weekly_plan_id == weekly,
+            MealSlot.is_repeat.is_(True),
+            MealSlot.recipe_id == old_recipe_id,
+            MealSlot.id != slot.id,
+        )
+    )
+    dependents = (await db.execute(stmt)).scalars().all()
+    if not dependents:
+        return
+
+    new_is_cook_once = _COOK_ONCE_TAG in (new_recipe.tags or [])
+    base = _household_multiplier(new_recipe, household_portions)
+    for dep in dependents:
+        dep.recipe_id = new_recipe.id
+        dep.is_repeat = new_is_cook_once
+        dep.servings_multiplier = round(base * 2, 3) if new_is_cook_once else base
+    await db.flush()
 
 
 def _slot_payload(slot: MealSlot, recipe: Recipe) -> dict:
@@ -218,6 +293,19 @@ async def swap_slot_recipe(
     # Deduplizieren + normalisieren (wie in plan_generator.py)
     member_allergies = sorted({a.strip().lower() for a in member_allergies if a})
 
+    # SPR-034: Haushaltsportionen – Bezugsgroesse fuer den "normalen"
+    # Multiplikator eines frisch gekochten Gerichts.
+    household_portions = calculate_total_portions([
+        {
+            "member_id": m.id,
+            "age": m.age,
+            "weight_kg": m.weight_kg,
+            "allergies": m.allergies or [],
+            "dietary_goals": m.dietary_goals or {},
+        }
+        for m in members if m.is_active
+    ])
+
     # ── 4. Alle Rezepte laden und filtern (bestehende Logik) ─────────────
     all_recipes = await _load_all_recipes_with_ingredients(db)
     if not all_recipes:
@@ -300,8 +388,31 @@ async def swap_slot_recipe(
         selected = candidates[0]
 
     # ── 7. Slot aktualisieren ───────────────────────────────────────────
+    # SPR-034: Ein getauschter Slot ist ein NEUES Gericht – es ist weder ein
+    # Reste-Tag (is_repeat muss weg, sonst bleibt das 🔐-Icon und die Zutaten
+    # werden von der Einkaufsliste uebersprungen) noch behaelt es den
+    # Cook-once-Multiplikator (sonst "6,7 Portionen" fuer ein frisch gekochtes
+    # Gericht). Portionen = Haushaltsfaktor des neuen Rezepts.
+    old_recipe_id = slot.recipe_id
+    was_cook_once = _is_cook_once_slot(slot, selected, old_recipe_id, filtered)
     slot.recipe_id = selected.id
+    slot.is_repeat = False
+    slot.servings_multiplier = _household_multiplier(selected, household_portions)
     await db.flush()
+
+    # SPR-033: War der getauschte Slot ein Cook-once-Tag, haengt ein Reste-Slot
+    # an ihm. Die Verknuepfung ist implizit ueber (gleicher Plan, is_repeat,
+    # gleiches Quellrezept) – ein eigenes repeat_of_slot_id gibt es im Modell
+    # nicht. Ohne diesen Schritt zeigt der Reste-Tag weiter das alte Gericht,
+    # das niemand mehr kocht, und seine Zutaten fehlen auf der Liste.
+    if was_cook_once:
+        await _sync_dependent_repeat_slots(
+            db,
+            slot=slot,
+            old_recipe_id=old_recipe_id,
+            new_recipe=selected,
+            household_portions=household_portions,
+        )
 
     # Task 74: Einkaufslisten tragen die ISO-Kalenderwoche, nicht den internen
     # Monatszähler (weekly.week_number, 1..5). Maßgeblich ist – genau wie im
