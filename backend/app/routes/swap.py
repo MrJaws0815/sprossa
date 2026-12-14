@@ -22,7 +22,7 @@ class SwapRequest(BaseModel):
 async def slot_alternatives(
     plan_id: UUID,
     slot_id: UUID,
-    limit: int = 3,
+    limit: int = 6,
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):

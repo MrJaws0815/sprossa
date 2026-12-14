@@ -15,6 +15,7 @@ Regeln:
   bleiben stehen. Aggregation über denselben Service wie die initiale
   Listenerstellung (SPR-036).
 """
+import hashlib
 from typing import Optional
 from uuid import UUID
 
@@ -45,12 +46,75 @@ from app.services.plan_generator import (
     _build_ingredient_index,
     _filter_by_allergens,
     _filter_by_diet,
+    _filter_by_dislikes,
+    _parse_dislikes,
     calculate_total_portions,
 )
 
 
 # ── SPR-033/034: Swap-Semantik ────────────────────────────────────────────
 _COOK_ONCE_TAG = "cook_once"
+
+# ── SPR-014: Saison-Fenster für Alternativen ──────────────────────────────
+# Der Planmonat bestimmt, welche Saison-Tags als Vorschlag erlaubt sind.
+# Wintersaison = Herbst + Winter + ganzjährig (Spargel im Dezember war das
+# Symptom). Die Vormonate bleiben als Übergang erlaubt.
+_SEASON_TAGS = {"frühling", "fruehling", "sommer", "herbst", "winter", "saisonal"}
+_SEASON_ALLOWED_BY_MONTH: dict[int, set[str]] = {
+    1: {"winter", "herbst"},
+    2: {"winter", "herbst"},
+    3: {"frühling", "winter"},
+    4: {"frühling", "winter"},
+    5: {"frühling"},
+    6: {"sommer", "frühling"},
+    7: {"sommer", "frühling"},
+    8: {"sommer", "frühling"},
+    9: {"herbst", "sommer"},
+    10: {"herbst", "sommer"},
+    11: {"herbst", "winter"},
+    12: {"winter", "herbst"},
+}
+
+
+def _is_cook_once_recipe(recipe: Recipe) -> bool:
+    """Cook-once-Eignung: Tag ODER Flag.
+
+    Der Generator setzt beides, im Bestand tragen 10 Rezepte nur das Flag.
+    Nur den Tag zu prüfen liess diese als 'nicht cook-once' durchrutschen.
+    """
+    tags = {t.lower().strip() for t in (getattr(recipe, "tags", None) or [])}
+    return bool(getattr(recipe, "cook_once_eat_twice", False)) or _COOK_ONCE_TAG in tags
+
+
+def _season_ok(recipe: Recipe, month: int) -> bool:
+    """True, wenn das Rezept im Zielmonat saisonal vertretbar ist.
+
+    Kein Saison-Tag oder nur 'saisonal' -> ganzjährig erlaubt.
+    """
+    tags = {t.lower().strip() for t in (getattr(recipe, "tags", None) or [])}
+    season_tags = tags & _SEASON_TAGS
+    explicit = season_tags - {"saisonal"}
+    if not explicit:
+        return True
+    allowed = _SEASON_ALLOWED_BY_MONTH.get(month, set())
+    normalized = {"frühling" if t == "fruehling" else t for t in explicit}
+    return bool(normalized & allowed)
+
+
+def _time_budget_minutes(target_minutes: Optional[int]) -> Optional[int]:
+    """Obergrenze 'bis X Min': +20 %, mindestens +10 Minuten."""
+    if target_minutes is None or target_minutes <= 0:
+        return None
+    return max(int(round(target_minutes * 1.2)), target_minutes + 10)
+
+
+def _slot_variation_key(slot_id: UUID, recipe_id: UUID) -> str:
+    """Deterministischer, slot-abhängiger Sortierschlüssel (SPR-014).
+
+    Zwei Tage mit gleichem Zeitfenster sollen nicht dieselbe Liste sehen.
+    """
+    return hashlib.md5(f"{slot_id}:{recipe_id}".encode()).hexdigest()
+
 
 
 def _household_multiplier(recipe: Recipe, household_portions: float) -> float:
@@ -89,16 +153,7 @@ async def _sync_dependent_repeat_slots(
     new_recipe: Recipe,
     household_portions: float,
 ) -> None:
-    """Zieht die Reste-Slots eines getauschten Cook-once-Tags mit (SPR-033).
-
-    Verknuepfung ist implizit: gleicher Monatsplan, is_repeat=True und
-    recipe_id == altes Quellrezept. Ergebnis haengt an der Eignung des neuen
-    Gerichts:
-    - cook_once-tauglich  -> Reste-Tag bleibt Reste-Tag, zeigt aber das neue
-      Gericht (Multiplikator 2x Haushalt, wie im Generator).
-    - sonst               -> Reste-Tag wird ein normaler Slot mit dem neuen
-      Gericht (kein 🔐-Icon fuer ein Gericht, das nie gekocht wird).
-    """
+    """Zieht die Reste-Slots eines getauschten Cook-once-Tags mit (SPR-033)."""
     weekly = slot.weekly_plan_id
     stmt = (
         select(MealSlot)
@@ -171,13 +226,18 @@ async def suggest_slot_alternatives(
     user_id: str,
     plan_id: UUID,
     slot_id: UUID,
-    limit: int = 3,
+    limit: int = 6,
 ) -> list[dict]:
-    """F-04: Bis zu `limit` Alternativen fuer einen Slot.
+    """SPR-014: Bis zu `limit` Alternativen fuer einen Slot.
 
-    Gleiche Constraints wie beim Tausch (Diaet, Allergien, nicht im Plan),
-    zusaetzlich eine aehnliche Zeitklasse: Wenn jemand ein 45-Minuten-Gericht
-    gegen eines mit 90 Minuten tauscht, ist die Auswahl keine Hilfe.
+    Filter (wie beim Tausch, plus Saison/Zeit/Abneigungen):
+    - Ernaehrungsprofil + Allergien des Haushalts
+    - Saison-Tags passend zum Planmonat (Winter = herbst/winter + ganzjaehrig)
+    - Zeitbudget "bis X Min" (+20 % um die Originaldauer statt exakt gleich)
+    - Abneigungen (weiche Praeferenz, wie im Generator)
+    - Rezepte, die im selben Monatsplan schon vorkommen, fliegen raus
+    - deterministisch slot-abhaengige Reihenfolge, damit zwei Tage nicht
+      dieselbe Liste sehen.
     """
     plan_repo = MonthlyPlanRepository(db)
     plan = await plan_repo.get(plan_id)
@@ -196,8 +256,11 @@ async def suggest_slot_alternatives(
     member_repo = MemberRepository(db)
     members = await member_repo.get_active_by_household(plan.household_id)
     member_allergies: list[str] = []
+    member_dislikes: set[str] = set()
     for m in members:
         member_allergies.extend(m.allergies or [])
+        for d in (m.dislikes or []):
+            member_dislikes.add(str(d))
     member_allergies = sorted({a.strip().lower() for a in member_allergies if a})
 
     all_recipes = await _load_all_recipes_with_ingredients(db)
@@ -208,6 +271,19 @@ async def suggest_slot_alternatives(
             filtered, member_allergies, ing_id_to_name, ing_id_to_cat, recipe_ing_ids
         )
 
+    # Abneigungen: Profil + Mitglieder, weiche Regel (wie im Generator).
+    disliked = _parse_dislikes(dietary_profile) | {
+        d.strip().lower() for d in member_dislikes if d and d.strip()
+    }
+    if disliked and filtered:
+        ing_id_to_name, recipe_ing_ids, _cat = _build_ingredient_index(filtered)
+        filtered = _filter_by_dislikes(
+            filtered, disliked, ing_id_to_name, recipe_ing_ids
+        )
+
+    # Saison: Planmonat ist massgeblich, nicht der Tag des Slots.
+    filtered = [r for r in filtered if _season_ok(r, plan.month)]
+
     plan_full = await plan_repo.get_with_weekly(plan_id)
     im_plan: set[UUID] = set()
     for wp in (plan_full.weekly_plans or []) if plan_full else []:
@@ -216,16 +292,42 @@ async def suggest_slot_alternatives(
 
     aktuell = next((r for r in all_recipes if r.id == slot.recipe_id), None)
     ziel_minuten = _minutes(aktuell) if aktuell else None
+    budget = _time_budget_minutes(ziel_minuten)
 
     kandidaten = [
         r for r in filtered
         if r.id != slot.recipe_id and r.id not in im_plan
     ]
 
-    def zeitnaehe(r):
-        return abs(_minutes(r) - ziel_minuten) if ziel_minuten is not None else 0
+    # Zeitfenster: bevorzugt "bis Budget"; der Rest dient als Fallback, damit
+    # ein enger Monatsplan nicht leer laeuft.
+    if budget is not None and ziel_minuten is not None:
+        in_budget = [r for r in kandidaten if 0 < _minutes(r) <= budget]
+        out_budget = sorted(
+            [r for r in kandidaten if r not in in_budget],
+            key=lambda r: abs(_minutes(r) - ziel_minuten),
+        )
+    else:
+        in_budget = list(kandidaten)
+        out_budget = []
 
-    kandidaten.sort(key=zeitnaehe)
+    # Deterministisch pro Slot: gleiche Zeitnaehe wird slot-spezifisch
+    # aufgeloest, damit zwei Tage unterschiedliche Vorschlaege bekommen.
+    # 15-Minuten-Buckets halten die Zeitnaehe grob zusammen.
+    if ziel_minuten is not None:
+        in_budget.sort(key=lambda r: (
+            abs(_minutes(r) - ziel_minuten) // 15,
+            _slot_variation_key(slot_id, r.id),
+        ))
+    else:
+        in_budget.sort(key=lambda r: _slot_variation_key(slot_id, r.id))
+
+    ranked = in_budget + out_budget
+
+    try:
+        limit = max(1, min(int(limit), 20))
+    except (TypeError, ValueError):
+        limit = 6
 
     return [
         {
@@ -233,9 +335,9 @@ async def suggest_slot_alternatives(
             "title": r.title,
             "minutes": _minutes(r),
             "image_url": getattr(r, "image_url", None),
-            "cook_once": bool(getattr(r, "cook_once_eat_twice", False)),
+            "cook_once": _is_cook_once_recipe(r),
         }
-        for r in kandidaten[:limit]
+        for r in ranked[:limit]
     ]
 
 
