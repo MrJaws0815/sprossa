@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import SprossMark from "../../SprossMark";
 import { authHeaders, getApiBase } from "../../lib/auth";
@@ -356,12 +356,45 @@ export default function PlanPage() {
   const [swapSheet, setSwapSheet] = useState<{
     slotId: string; loading: boolean; options: any[]; error: string;
   } | null>(null);
+  // SPR-022: Fokus beim Öffnen in den Dialog, beim Schließen zurück auf den
+  // „Tauschen"-Button. Escape und Klick aufs Overlay schließen (der Kochmodus
+  // konnte das längst, der Tausch-Dialog nicht).
+  const swapDialogRef = useRef<HTMLDivElement | null>(null);
+  const swapTriggerRef = useRef<HTMLElement | null>(null);
+  const swapOffen = swapSheet !== null;
+
+  function schliesseSwapSheet() {
+    setSwapSheet(null);
+  }
+
+  useEffect(() => {
+    if (!swapOffen) {
+      // Fokus zurück auf den Button, der den Dialog geöffnet hat.
+      const zurueck = swapTriggerRef.current;
+      swapTriggerRef.current = null;
+      zurueck?.focus?.();
+      return;
+    }
+    swapDialogRef.current?.focus?.();
+    const beiTaste = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setSwapSheet(null);
+      }
+    };
+    window.addEventListener("keydown", beiTaste);
+    return () => window.removeEventListener("keydown", beiTaste);
+  }, [swapOffen]);
   const [undoInfo, setUndoInfo] = useState<
     { slotId: string; recipeId: string; title: string } | null
   >(null);
 
   async function openSwapSheet(slotId: string) {
     if (!activePlanId) return;
+    // Fokus-Rückweg merken (SPR-022) – der aktive Button ist der „Tauschen"-
+    // Knopf der Zeile.
+    swapTriggerRef.current =
+      (document.activeElement as HTMLElement | null) ?? null;
     setSwapSheet({ slotId, loading: true, options: [], error: "" });
     try {
       const r = await fetch(
@@ -668,13 +701,16 @@ export default function PlanPage() {
           className="fixed inset-0 z-50 flex items-end justify-center bg-sprossa-ink/40 sm:items-center"
           role="dialog"
           aria-modal="true"
-          onClick={() => setSwapSheet(null)}
+          aria-labelledby="swap-title"
+          onClick={() => schliesseSwapSheet()}
         >
           <div
-            className="w-full max-w-lg rounded-t-2xl bg-white p-5 shadow-xl sm:rounded-2xl"
+            ref={swapDialogRef}
+            tabIndex={-1}
+            className="w-full max-w-lg rounded-t-2xl bg-white p-5 shadow-xl outline-none sm:rounded-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <h2 className="font-display text-xl font-bold text-sprossa-ink">
+            <h2 id="swap-title" className="font-display text-xl font-bold text-sprossa-ink">
               Anderes Gericht wählen
             </h2>
             {swapSheet.loading && (
@@ -705,7 +741,7 @@ export default function PlanPage() {
               ))}
             </div>
             <button
-              onClick={() => setSwapSheet(null)}
+              onClick={() => schliesseSwapSheet()}
               className="mt-4 w-full rounded-xl border-2 border-sprossa-muted/30 px-4 py-3 font-semibold text-sprossa-ink"
             >
               Abbrechen
