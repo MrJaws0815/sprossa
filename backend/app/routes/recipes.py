@@ -1,0 +1,122 @@
+"""SPR-049: Rezept-Katalog-Routen (Liste + Detail).
+
+Diese Datei uebernimmt die beiden GET-Routen aus `family.py`, damit die
+Rezept-Detailantwort unabhaengig vom Family-Router gepflegt werden kann
+(dort bleibt alles andere). Der Router wird in `main.py` VOR dem Family-Router
+registriert, damit die Pfade /recipes und /recipes/{id} hier aufloesen.
+
+- SPR-049: das Detail liefert `allergens`/`allergen_labels` explizit
+  (RecipeDetailOut) statt der leeren Defaults.
+"""
+from typing import Optional
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.database import get_db
+from app.core.dependencies import get_current_user_id
+from app.core.ownership import get_user_households
+from app.repositories.recipe import RecipeRepository
+from app.schemas.api import RecipeDetailOut, RecipeOut
+from app.services.enrich import allergene_anzeigen, tags_anzeigen
+
+router = APIRouter(tags=["recipes"])
+
+
+def _recipe_out(recipe) -> RecipeOut:
+    """Listen-Darstellung eines Rezepts (ohne Zutaten)."""
+    return RecipeOut(
+        id=recipe.id,
+        title=recipe.title,
+        description=recipe.description,
+        image_url=recipe.image_url,
+        servings=recipe.servings,
+        prep_time_minutes=recipe.prep_time_minutes,
+        cook_time_minutes=recipe.cook_time_minutes,
+        difficulty=recipe.difficulty,
+        instructions=recipe.instructions,
+        kid_friendly_tip=recipe.kid_friendly_tip,
+        cook_once_eat_twice=recipe.cook_once_eat_twice,
+        tags=list(recipe.tags or []),
+        tag_labels=tags_anzeigen(list(recipe.tags or [])),
+        allergens=list(recipe.allergens or []),
+        allergen_labels=allergene_anzeigen(list(recipe.allergens or [])),
+        created_at=recipe.created_at,
+    )
+
+
+@router.get("/recipes", response_model=list[RecipeOut])
+async def list_recipes(
+    planned_only: bool = False,
+    search: Optional[str] = None,
+    difficulty: Optional[str] = None,
+    max_time: Optional[int] = None,
+    tag: Optional[str] = None,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """Listet Rezepte, optional gefiltert.
+
+    Alle Filter sind UND-verknuepft. Ohne Parameter kommt die bisherige
+    Gesamtmenge (abwaertskompatibel).
+    """
+    repo = RecipeRepository(db)
+    household_ids = [h.id for h in await get_user_households(db, user_id)]
+    recipes = await repo.list_filtered(
+        household_ids=household_ids,
+        planned_only=planned_only,
+        search=search,
+        difficulty=difficulty,
+        max_time=max_time,
+        tag=tag,
+    )
+    return [_recipe_out(r) for r in recipes]
+
+
+@router.get("/recipes/{rid}", response_model=RecipeDetailOut)
+async def get_recipe(
+    rid: UUID,
+    multiplier: float = Query(1.0, ge=0.1, le=20),
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """Einzelrezept inklusive Zutaten und Allergenen (SPR-049)."""
+    repo = RecipeRepository(db)
+    recipe = await repo.get_with_ingredients(rid)
+    if not recipe:
+        raise HTTPException(status_code=404)
+    scaled_servings = round(recipe.servings * multiplier, 1)
+    allergens = list(recipe.allergens or [])
+    return RecipeDetailOut(
+        id=recipe.id,
+        title=recipe.title,
+        description=recipe.description,
+        image_url=recipe.image_url,
+        servings=scaled_servings,
+        prep_time_minutes=recipe.prep_time_minutes,
+        cook_time_minutes=recipe.cook_time_minutes,
+        difficulty=recipe.difficulty,
+        instructions=recipe.instructions,
+        kid_friendly_tip=recipe.kid_friendly_tip,
+        cook_once_eat_twice=recipe.cook_once_eat_twice,
+        tags=list(recipe.tags or []),
+        tag_labels=tags_anzeigen(list(recipe.tags or [])),
+        allergens=allergens,
+        allergen_labels=allergene_anzeigen(allergens),
+        ingredients=[
+            {
+                "id": ri.id,
+                "ingredient_id": ri.ingredient_id,
+                "ingredient_name": ri.ingredient.name if ri.ingredient else None,
+                "name": ri.ingredient.name if ri.ingredient else None,
+                "category": ri.ingredient.category if ri.ingredient else None,
+                "quantity": round(ri.quantity * multiplier, 2) if ri.quantity else ri.quantity,
+                "unit": ri.unit,
+                "is_optional": ri.is_optional,
+                "substitution_note": ri.substitution_note,
+            }
+            for ri in (recipe.ingredients or [])
+        ],
+        created_at=recipe.created_at,
+    )

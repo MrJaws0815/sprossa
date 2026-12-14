@@ -203,18 +203,22 @@ export default function RecipeDetailPage() {
   const normalizeTip = (s: string) => s.toLowerCase().replace(/[.!?]+$/, "").replace(/\s+/g, " ").trim();
   const showKidTip = kidTip.length > 15 && !TRIVIAL_TIPS.map(normalizeTip).includes(normalizeTip(kidTip));
 
-  // SPR-017: Allergene sind eigene Daten, keine Tag-Chips. Das Detail liefert
-  // (noch) keine `allergens`/`allergen_labels` – bis das Backend sie mitgibt,
-  // werden die Allergen-Slugs aus der Vokabelliste aus den Tags herausgezogen
-  // und als „enthält: …" gerendert.
+  // SPR-049: Das Detail liefert `allergens`/`allergen_labels` direkt. Das UI
+  // leitet die Liste nicht mehr aus Tags + Vokabular ab: fehlt das Feld,
+  // bleibt sie leer (kein Raten). Nur die gelieferten Slugs werden bei
+  // fehlenden Labels uebersetzt.
   const rohTags: string[] = Array.isArray(recipe.tags) ? recipe.tags : [];
   const istAllergenTag = (t: string) =>
     allergenSlugs.has(t) || LEGACY_ALLERGEN_SLUGS.includes(t);
   const sichtbareTags = rohTags.filter((t) => !istAllergenTag(t));
+  const allergenSlugsAmRezept: string[] = Array.isArray(recipe.allergens)
+    ? recipe.allergens
+    : [];
   const allergenLabels: string[] =
-    Array.isArray(recipe.allergen_labels) && recipe.allergen_labels.length > 0
+    Array.isArray(recipe.allergen_labels) &&
+    recipe.allergen_labels.length === allergenSlugsAmRezept.length
       ? recipe.allergen_labels
-      : rohTags.filter(istAllergenTag).map((t) => tagAnzeige(t, tagVokabular));
+      : allergenSlugsAmRezept.map((s: string) => tagAnzeige(s, tagVokabular));
 
   return (
     <section className="mx-auto max-w-[820px] py-8">

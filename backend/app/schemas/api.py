@@ -198,16 +198,31 @@ class RecipeOut(BaseModel):
     instructions: Optional[str] = None
     kid_friendly_tip: Optional[str] = None
     cook_once_eat_twice: bool
-    tags: Optional[list[str]] = []
+    tags: list[str] = []
     # F-05/F-06: Anzeigenamen statt Roh-Slugs, Allergene getrennt
-    tag_labels: Optional[list[str]] = None
-    allergens: Optional[list[str]] = []
-    allergen_labels: Optional[list[str]] = None
+    tag_labels: list[str] = []
+    # SPR-049: Kanonische Allergen-Slugs (Quelle: Recipe.allergens) und
+    # Klartext-Labels. Immer beide Felder, leer statt null - das UI soll
+    # nicht aus Tags raten muessen.
+    allergens: list[str] = []
+    allergen_labels: list[str] = []
     ingredients: list[RecipeIngredientOut] = []
     created_at: datetime
 
     class Config:
         from_attributes = True
+
+
+class RecipeDetailOut(RecipeOut):
+    """SPR-049: Einzelrezept liefert Allergene explizit mit.
+
+    Eigener Typ, damit die Detailroute beide Felder garantiert befuellt und
+    Aenderungen an der Liste die Detailantwort nicht stillschweigend
+    mitverschieben.
+    """
+
+    allergens: list[str] = []
+    allergen_labels: list[str] = []
 
 
 # -- Plans ------------------------------------------------------------------
