@@ -230,6 +230,11 @@ class MonthlyPlanCreate(BaseModel):
     # true = neu mischen. Ohne Flag ist die Generierung reproduzierbar
     # (gleicher Monat + gleiche Config => gleicher Plan, z. B. fuer Tests).
     reshuffle: bool = False
+    # SPR-045: Tage bis einschließlich heute (bzw. bis zum Ende der laufenden
+    # Woche) bleiben unangetastet; neu geplant wird erst ab morgen.
+    only_from_tomorrow: bool = False
+    # SPR-045: Manuell getauschte Slots bleiben nach der Neuplanung erhalten.
+    keep_swaps: bool = False
 
     @model_validator(mode="after")
     def _validate_month_scope(self):

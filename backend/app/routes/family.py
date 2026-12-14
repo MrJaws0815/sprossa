@@ -1,6 +1,6 @@
 """Recipe + Ingredient + Plan + Grocery API-Routen (Postgres-persistent)."""
 import secrets
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 from uuid import UUID
 from typing import Optional
 
@@ -14,9 +14,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.database import (
     GroceryItem,
     GroceryList,
+    MealSlot,
     MonthlyPlan,
     PantryItem,
+    PlanSnapshot,
     RecipeRating,
+    WeeklyPlan,
 )
 
 from app.core.database import get_db
@@ -44,11 +47,13 @@ from app.services.grocery_engine import (
     build_export_txt,
     generate_and_persist_grocery_list,
     grocery_item_display_name,
-    is_pantry_staple,
     iso_year_by_week,
+    iso_year_week,
+    is_pantry_staple,
     schedule_for_grocery_list,
     shopping_days_from_profile,
     sort_by_gang,
+    sync_grocery_list_for_week,
 )
 from app.repositories.household import HouseholdRepository
 from app.repositories.member import MemberRepository
@@ -401,6 +406,429 @@ async def get_recipe(
 
 # ─── Plan-Generierung ────────────────────────────────────────────────────
 
+# ─── SPR-045: Undo-Fenster + teilweise Neuplanung ────────────────────────
+# Die Plan-Generierung ersetzt Wochen, Slots und Einkaufslisten eines Plans
+# in-place. Vorher wird der alte Stand als JSON gesichert (24 h gültig).
+# Danach können vergangene Tage/laufende Woche und manuell getauschte Slots
+# aus der Sicherung zurückgeschrieben werden.
+
+_UNDO_FENSTER = timedelta(hours=24)
+
+
+def _iso(d) -> Optional[str]:
+    return d.isoformat() if d is not None else None
+
+
+def _datum(value) -> Optional[date]:
+    return date.fromisoformat(value) if value else None
+
+
+async def _plan_state(db: AsyncSession, plan_id: UUID) -> dict:
+    """Serialisiert Wochen, Slots, Einkaufslisten eines Monatsplans."""
+    from sqlalchemy.orm import selectinload
+
+    weeks = (
+        await db.execute(
+            select(WeeklyPlan)
+            .where(WeeklyPlan.monthly_plan_id == plan_id)
+            .options(selectinload(WeeklyPlan.meal_slots))
+            .order_by(WeeklyPlan.week_number)
+        )
+    ).scalars().all()
+    lists = (
+        await db.execute(
+            select(GroceryList)
+            .where(GroceryList.monthly_plan_id == plan_id)
+            .options(selectinload(GroceryList.items))
+            .order_by(GroceryList.week_number.nullslast(), GroceryList.generated_at)
+        )
+    ).scalars().all()
+
+    return {
+        "weeks": [
+            {
+                "id": str(w.id),
+                "week_number": w.week_number,
+                "start_date": _iso(w.start_date),
+                "notes": w.notes,
+                "slots": [
+                    {
+                        "id": str(s.id),
+                        "day_of_week": s.day_of_week,
+                        "date": _iso(s.date),
+                        "meal_type": s.meal_type,
+                        "recipe_id": str(s.recipe_id),
+                        "servings_multiplier": s.servings_multiplier,
+                        "is_repeat": s.is_repeat,
+                        "original_meal_slot_id": (
+                            str(s.original_meal_slot_id) if s.original_meal_slot_id else None
+                        ),
+                        "manually_swapped_at": (
+                            s.manually_swapped_at.isoformat()
+                            if s.manually_swapped_at else None
+                        ),
+                    }
+                    for s in sorted(
+                        (w.meal_slots or []),
+                        key=lambda s: (s.date or date.max, s.day_of_week, s.meal_type),
+                    )
+                ],
+            }
+            for w in weeks
+        ],
+        "grocery_lists": [
+            {
+                "id": str(g.id),
+                "week_number": g.week_number,
+                "is_master_list": g.is_master_list,
+                "generated_at": g.generated_at.isoformat() if g.generated_at else None,
+                "items": [
+                    {
+                        "id": str(i.id),
+                        "ingredient_id": str(i.ingredient_id),
+                        "quantity_total": i.quantity_total,
+                        "unit": i.unit,
+                        "quantity_purchased": i.quantity_purchased,
+                        "is_checked": i.is_checked,
+                        "category_override": i.category_override,
+                        "notes": i.notes,
+                    }
+                    for i in (g.items or [])
+                ],
+            }
+            for g in lists
+        ],
+    }
+
+
+async def _snapshot_plan(
+    db: AsyncSession, plan: MonthlyPlan, reason: str
+) -> PlanSnapshot:
+    """Legt eine 24-h-Sicherung des aktuellen Planstands an."""
+    jetzt = datetime.now(UTC)
+    # Abgelaufene Sicherungen der Vorgängerläufe aufräumen.
+    await db.execute(sa_delete(PlanSnapshot).where(PlanSnapshot.expires_at < jetzt))
+    snapshot = PlanSnapshot(
+        household_id=plan.household_id,
+        monthly_plan_id=plan.id,
+        created_at=jetzt,
+        expires_at=jetzt + _UNDO_FENSTER,
+        reason=reason,
+        payload={
+            "plan": {
+                "status": plan.status,
+                "focus_tags": list(plan.focus_tags or []),
+                "generated_at": plan.generated_at.isoformat() if plan.generated_at else None,
+                "notes": plan.notes,
+                "total_portions": plan.total_portions,
+            },
+            **(await _plan_state(db, plan.id)),
+        },
+    )
+    db.add(snapshot)
+    await db.flush()
+    return snapshot
+
+
+async def _wochen_und_slots(
+    db: AsyncSession, plan_id: UUID
+) -> list[tuple[WeeklyPlan, list[MealSlot]]]:
+    """Wochen + Slots frisch aus der DB (keine gecachte Relationship).
+
+    Nach der Plan-Generierung sind die Relationships im Identity-Map nicht
+    verlässlich gefüllt - die Slots wurden über Repositories angelegt.
+    """
+    weeks = list(
+        (
+            await db.execute(
+                select(WeeklyPlan)
+                .where(WeeklyPlan.monthly_plan_id == plan_id)
+                .order_by(WeeklyPlan.week_number)
+            )
+        ).scalars().all()
+    )
+    ergebnis: list[tuple[WeeklyPlan, list[MealSlot]]] = []
+    for week in weeks:
+        slots = list(
+            (
+                await db.execute(
+                    select(MealSlot)
+                    .where(MealSlot.weekly_plan_id == week.id)
+                    .order_by(MealSlot.date, MealSlot.meal_type)
+                )
+            ).scalars().all()
+        )
+        ergebnis.append((week, slots))
+    return ergebnis
+
+
+async def _merge_alter_stand(
+    db: AsyncSession,
+    plan_id: UUID,
+    payload: dict,
+    *,
+    keep_until: Optional[date],
+    keep_swaps: bool,
+) -> dict:
+    """Schreibt alte Slots in den neuen Plan zurück (SPR-045).
+
+    `keep_until`: alle Slots mit Datum <= diesem Tag bleiben unverändert.
+    `keep_swaps`: zusätzlich alle Slots, die manuell getauscht wurden.
+    Zuordnung über das Kalenderdatum (Fallback: Woche + Wochentag + Mahlzeit).
+    """
+    wochen = await _wochen_und_slots(db, plan_id)
+    if not wochen:
+        return {"kept_days": 0, "kept_swaps": 0}
+
+    new_by_date: dict[date, MealSlot] = {}
+    new_by_key: dict[tuple, MealSlot] = {}
+    week_fenster = []
+    for w, slots in wochen:
+        for s in slots:
+            if s.date is not None:
+                new_by_date[s.date] = s
+            new_by_key[(w.week_number, s.day_of_week, s.meal_type)] = s
+        if w.start_date is not None:
+            week_fenster.append((w, w.start_date, w.start_date + timedelta(days=6)))
+
+    alt_slots = [s for w in payload.get("weeks", []) for s in w.get("slots", [])]
+    ziel_slots: list[dict] = []
+    for s in alt_slots:
+        d = _datum(s.get("date"))
+        ist_alt = d is not None and keep_until is not None and d <= keep_until
+        ist_getauscht = bool(s.get("manually_swapped_at"))
+        if not ist_alt and not (keep_swaps and ist_getauscht):
+            continue
+        ziel_slots.append(s)
+
+    behalten_tage = 0
+    behalten_swaps = 0
+    geschuetzte_daten: set[date] = set()
+    for s in ziel_slots:
+        d = _datum(s.get("date"))
+        ziel = new_by_date.get(d) if d is not None else None
+        if ziel is None and d is None:
+            ziel = new_by_key.get(
+                (s.get("week_number"), s.get("day_of_week"), s.get("meal_type"))
+            )
+        if ziel is None and d is not None:
+            # Kein neuer Slot an diesem Tag → in der passenden neuen Woche anlegen.
+            for w, start, ende in week_fenster:
+                if start <= d <= ende:
+                    ziel = MealSlot(
+                        weekly_plan_id=w.id,
+                        day_of_week=s["day_of_week"],
+                        date=d,
+                        meal_type=s["meal_type"],
+                        recipe_id=UUID(s["recipe_id"]),
+                        servings_multiplier=s.get("servings_multiplier") or 1.0,
+                        is_repeat=bool(s.get("is_repeat")),
+                    )
+                    db.add(ziel)
+                    new_by_date[d] = ziel
+                    break
+        if ziel is None:
+            continue
+
+        ziel.day_of_week = s["day_of_week"]
+        ziel.meal_type = s["meal_type"]
+        ziel.recipe_id = UUID(s["recipe_id"])
+        ziel.servings_multiplier = s.get("servings_multiplier") or 1.0
+        ziel.is_repeat = bool(s.get("is_repeat"))
+        # Event-Listener setzt beim recipe_id-Wechsel manually_swapped_at neu;
+        # hier den echten Tausch-Zeitpunkt erhalten (bzw. dauerhaft None).
+        swapped = s.get("manually_swapped_at")
+        ziel.manually_swapped_at = (
+            datetime.fromisoformat(swapped) if swapped else None
+        )
+        if d is not None:
+            geschuetzte_daten.add(d)
+        if swapped:
+            behalten_swaps += 1
+        else:
+            behalten_tage += 1
+
+    # Neue Slots, die im geschützten Zeitraum liegen, aber im alten Stand
+    # fehlten, entfernen - sonst stehen dort Gerichte ohne Einkaufstag.
+    for d, slot in list(new_by_date.items()):
+        if keep_until is not None and d <= keep_until and d not in geschuetzte_daten:
+            await db.delete(slot)
+            new_by_date.pop(d, None)
+
+    await db.flush()
+    return {"kept_days": behalten_tage, "kept_swaps": behalten_swaps}
+
+
+async def _einkauf_nach_merge(
+    db: AsyncSession,
+    plan: MonthlyPlan,
+    supermarket: Optional[str],
+) -> None:
+    """Baut die Einkaufslisten des Plans nach dem Slot-Merge neu auf.
+
+    Die Listen des neuen Plans passen sonst nicht mehr zu den zurückgeholten
+    Gerichten. Bei einer Wochenliste werden vorhandene Häkchen per Diff
+    erhalten (sync_grocery_list_for_week), bei Monatslisten neu aufgebaut.
+    """
+    from types import SimpleNamespace
+    from typing import cast
+
+    wochen = await _wochen_und_slots(db, plan.id)
+    if not wochen:
+        return
+    # Master-Listen erkennen: alle vorhandenen Listen sind Monatslisten.
+    vorhandene = (
+        await db.execute(
+            select(GroceryList).where(GroceryList.monthly_plan_id == plan.id)
+        )
+    ).scalars().all()
+    is_master = bool(vorhandene) and all(g.is_master_list for g in vorhandene)
+    if not vorhandene:
+        return
+
+    if is_master:
+        await db.execute(
+            sa_delete(GroceryItem).where(
+                GroceryItem.grocery_list_id.in_(
+                    select(GroceryList.id).where(GroceryList.monthly_plan_id == plan.id)
+                )
+            )
+        )
+        await db.execute(
+            sa_delete(GroceryList).where(GroceryList.monthly_plan_id == plan.id)
+        )
+        all_slots = [s for _, slots in wochen for s in slots]
+        if all_slots:
+            dummy = cast(WeeklyPlan, SimpleNamespace(meal_slots=all_slots))
+            await generate_and_persist_grocery_list(
+                dummy, db,
+                household_id=plan.household_id,
+                monthly_plan_id=plan.id,
+                week_number=None,
+                supermarket=supermarket,
+            )
+        return
+
+    for w, slots in wochen:
+        if w.start_date is None or not slots:
+            continue
+        iso_jahr, kw = iso_year_week(w.start_date)
+        del iso_jahr
+        dummy = cast(WeeklyPlan, SimpleNamespace(meal_slots=slots))
+        await sync_grocery_list_for_week(
+            dummy, db,
+            household_id=plan.household_id,
+            monthly_plan_id=plan.id,
+            week_number=kw,
+            supermarket=supermarket,
+        )
+
+
+async def _apply_plan_state(db: AsyncSession, plan: MonthlyPlan, payload: dict) -> int:
+    """Setzt einen gesicherten Planstand wieder ein (Restore).
+
+    Vorhandene Wochen/Slots/Einkaufslisten des Plans werden entfernt und aus
+    dem Snapshot neu angelegt; IDs bleiben erhalten.
+    """
+    await db.execute(
+        sa_delete(GroceryItem).where(
+            GroceryItem.grocery_list_id.in_(
+                select(GroceryList.id).where(GroceryList.monthly_plan_id == plan.id)
+            )
+        )
+    )
+    await db.execute(
+        sa_delete(GroceryList).where(GroceryList.monthly_plan_id == plan.id)
+    )
+    await db.execute(
+        sa_delete(MealSlot).where(
+            MealSlot.weekly_plan_id.in_(
+                select(WeeklyPlan.id).where(WeeklyPlan.monthly_plan_id == plan.id)
+            )
+        )
+    )
+    await db.execute(
+        sa_delete(WeeklyPlan).where(WeeklyPlan.monthly_plan_id == plan.id)
+    )
+    await db.flush()
+
+    meta = payload.get("plan") or {}
+    plan.status = meta.get("status") or plan.status
+    plan.focus_tags = meta.get("focus_tags") or []
+    plan.notes = meta.get("notes")
+    plan.total_portions = meta.get("total_portions")
+    if meta.get("generated_at"):
+        plan.generated_at = datetime.fromisoformat(meta["generated_at"])
+
+    wiederhergestellte_slots = 0
+    self_refs: list[tuple[MealSlot, str]] = []
+    for w in payload.get("weeks", []):
+        weekly = WeeklyPlan(
+            id=UUID(w["id"]),
+            household_id=plan.household_id,
+            monthly_plan_id=plan.id,
+            week_number=w["week_number"],
+            start_date=_datum(w.get("start_date")),
+            notes=w.get("notes"),
+        )
+        db.add(weekly)
+        await db.flush()
+        for s in w.get("slots", []):
+            slot = MealSlot(
+                id=UUID(s["id"]),
+                weekly_plan_id=weekly.id,
+                day_of_week=s["day_of_week"],
+                date=_datum(s.get("date")),
+                meal_type=s["meal_type"],
+                recipe_id=UUID(s["recipe_id"]),
+                servings_multiplier=s.get("servings_multiplier") or 1.0,
+                is_repeat=bool(s.get("is_repeat")),
+            )
+            db.add(slot)
+            wiederhergestellte_slots += 1
+            if s.get("original_meal_slot_id"):
+                self_refs.append((slot, s["original_meal_slot_id"]))
+            if s.get("manually_swapped_at"):
+                slot.manually_swapped_at = datetime.fromisoformat(
+                    s["manually_swapped_at"]
+                )
+        await db.flush()
+
+    for slot, ref in self_refs:
+        slot.original_meal_slot_id = UUID(ref)
+
+    for g in payload.get("grocery_lists", []):
+        gl = GroceryList(
+            id=UUID(g["id"]),
+            household_id=plan.household_id,
+            monthly_plan_id=plan.id,
+            week_number=g.get("week_number"),
+            is_master_list=bool(g.get("is_master_list")),
+            generated_at=(
+                datetime.fromisoformat(g["generated_at"])
+                if g.get("generated_at") else datetime.now(UTC)
+            ),
+        )
+        db.add(gl)
+        await db.flush()
+        for i in g.get("items", []):
+            db.add(
+                GroceryItem(
+                    id=UUID(i["id"]),
+                    grocery_list_id=gl.id,
+                    ingredient_id=UUID(i["ingredient_id"]),
+                    quantity_total=i["quantity_total"],
+                    unit=i["unit"],
+                    quantity_purchased=i.get("quantity_purchased"),
+                    is_checked=bool(i.get("is_checked")),
+                    category_override=i.get("category_override"),
+                    notes=i.get("notes"),
+                )
+            )
+    await db.flush()
+    return wiederhergestellte_slots
+
+
 @router.post("/plans/generate", status_code=201)
 async def generate_plan(
     body: MonthlyPlanCreate,
@@ -497,9 +925,45 @@ async def generate_plan(
         variant_seed=secrets.randbelow(1_000_000) + 1 if body.reshuffle else 0,
     )
 
+    # SPR-045: Vor der Neuplanung den alten Stand sichern (24 h Undo-Fenster).
+    vorheriger_plan = (
+        await db.execute(
+            select(MonthlyPlan)
+            .where(
+                MonthlyPlan.household_id == household_id,
+                MonthlyPlan.month == body.month,
+                MonthlyPlan.year == body.year,
+            )
+            .order_by(MonthlyPlan.generated_at.asc().nulls_first(), MonthlyPlan.id.asc())
+        )
+    ).scalars().first()
+    undo_snapshot = None
+    if vorheriger_plan is not None:
+        undo_snapshot = await _snapshot_plan(db, vorheriger_plan, "regenerate")
+
     monthly = await generate_and_persist_monthly_plan(config, db)
     # Flag vor commit lesen: expire_on_commit entfernt Custom-Attribute.
     was_created = bool(getattr(monthly, "was_created", True))
+
+    # SPR-045: Vergangene Tage/laufende Woche und getauschte Slots zurückholen.
+    merge_info = {"kept_days": 0, "kept_swaps": 0}
+    if undo_snapshot is not None and (body.only_from_tomorrow or body.keep_swaps):
+        heute = date.today()
+        wochen_ende = heute + timedelta(days=7 - heute.isoweekday())
+        merge_info = await _merge_alter_stand(
+            db,
+            monthly.id,
+            undo_snapshot.payload,
+            keep_until=wochen_ende if body.only_from_tomorrow else None,
+            keep_swaps=body.keep_swaps,
+        )
+        if merge_info["kept_days"] or merge_info["kept_swaps"] or body.only_from_tomorrow:
+            profil = household.dietary_profile or {}
+            await _einkauf_nach_merge(
+                db,
+                monthly,
+                profil.get("preferred_supermarket"),
+            )
 
     # Einkaufslisten werden vom Generator bereits fuer ALLE Wochen angelegt
     # (mit ISO-Kalenderwoche). Hier nur noch die erste Liste referenzieren,
@@ -549,6 +1013,16 @@ async def generate_plan(
         "grocery_list": grocery_list_id,
         "grocery_items": grocery_items_count,
         "weekly_plans": weeks_data,
+        # SPR-045: Flags, Merge-Ergebnis und Undo-Fenster.
+        "only_from_tomorrow": body.only_from_tomorrow,
+        "keep_swaps": body.keep_swaps,
+        "kept_days": merge_info["kept_days"],
+        "kept_swaps": merge_info["kept_swaps"],
+        "undo": {
+            "available": undo_snapshot is not None,
+            "expires_in_hours": 24,
+            "restore_url": f"/api/v1/plans/{monthly.id}/restore",
+        },
     }
 
 
@@ -618,6 +1092,53 @@ async def get_plan(
         notes=plan.notes,
         total_portions=plan.total_portions,
     )
+
+
+@router.post("/plans/{plan_id}/restore")
+async def restore_plan(
+    plan_id: UUID,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """SPR-045: Stellt den Planstand vor der letzten Neuplanung wieder her.
+
+    Das Undo-Fenster beträgt 24 h. Nach dem Restore ist der Snapshot
+    verbraucht (einmal wiederherstellbar). Ohne gültigen Snapshot → 404.
+    """
+    repo = MonthlyPlanRepository(db)
+    plan = await repo.get(plan_id)
+    plan = await require_plan_owner(db, user_id, plan)  # IDOR-Schutz
+
+    jetzt = datetime.now(UTC)
+    await db.execute(sa_delete(PlanSnapshot).where(PlanSnapshot.expires_at < jetzt))
+    snapshot = (
+        await db.execute(
+            select(PlanSnapshot)
+            .where(
+                PlanSnapshot.monthly_plan_id == plan_id,
+                PlanSnapshot.expires_at >= jetzt,
+            )
+            .order_by(PlanSnapshot.created_at.desc())
+        )
+    ).scalars().first()
+    if snapshot is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Kein Undo-Stand vorhanden (Fenster 24 h abgelaufen).",
+        )
+
+    snapshot_created = snapshot.created_at.isoformat()
+    slots = await _apply_plan_state(db, plan, snapshot.payload)
+    await db.delete(snapshot)
+    await db.commit()
+
+    return {
+        "restored": True,
+        "plan_id": str(plan_id),
+        "restored_at": jetzt.isoformat(),
+        "snapshot_created_at": snapshot_created,
+        "meal_slots_total": slots,
+    }
 
 
 # ─── Weekly Plan Detail ───────────────────────────────────────────────────

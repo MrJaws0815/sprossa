@@ -238,6 +238,12 @@ class MealSlot(Base):
     original_meal_slot_id: Mapped[Optional[uuid.UUID]] = mapped_column(
         UUID(as_uuid=True), ForeignKey("meal_slots.id"), nullable=True
     )
+    # SPR-045: Zeitpunkt des letzten manuellen Tauschs. Wird automatisch
+    # gesetzt, sobald `recipe_id` eines PERSISTENTEN Slots geändert wird
+    # (siehe Event-Listener unten) – nicht beim Anlegen into der Planung.
+    manually_swapped_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
     weekly_plan: Mapped["WeeklyPlan"] = relationship("WeeklyPlan", back_populates="meal_slots")
     recipe: Mapped["Recipe"] = relationship("Recipe")
@@ -461,6 +467,56 @@ class FeedbackItem(Base):
     votes: Mapped[list["FeedbackVote"]] = relationship(
         "FeedbackVote", back_populates="item", cascade="all, delete-orphan"
     )
+
+
+# -- SPR-045: Undo-Fenster ---------------------------------------------------
+
+class PlanSnapshot(Base):
+    """24-h-Sicherung eines Monatsplans vor einer Neuplanung.
+
+    Die Plan-Generierung ersetzt Wochen/Slots eines Plans in-place. Damit
+    "Neu planen" rueckgaengig gemacht werden kann, wird der alte Stand vorher
+    als JSON abgelegt. Abgelaufene Snapshots werden beim naechsten Zugriff
+    geloescht; `POST /plans/{id}/restore` spielt den juengsten gueltigen zurueck.
+    """
+
+    __tablename__ = "plan_snapshots"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    household_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("households.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    monthly_plan_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("monthly_plans.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    # Grund der Sicherung (z. B. "regenerate") - fuer Bericht/Debugging.
+    reason: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
+    payload: Mapped[dict] = mapped_column(JSON, nullable=False)
+
+
+# SPR-045: Ein manueller Tausch aendert `recipe_id` eines bereits gespeicherten
+# Slots. Genau das markiert den Slot als "getauscht" - die Planung selbst legt
+# neue Slots an (kein Setzen von recipe_id auf persistenten Objekten).
+from sqlalchemy import event as _sa_event  # noqa: E402
+
+
+@_sa_event.listens_for(MealSlot.recipe_id, "set", retval=False)
+def _mark_manual_swap(target: MealSlot, value, oldvalue, initiator) -> None:  # noqa: ANN001
+    if oldvalue is None or value == oldvalue:
+        return
+    state = target.__dict__.get("_sa_instance_state")
+    # Nur bestehende Zeilen: beim INSERT ist die Instanz noch nicht persistent.
+    if state is None or not state.persistent:
+        return
+    target.manually_swapped_at = _utcnow()
 
 
 class FeedbackVote(Base):
