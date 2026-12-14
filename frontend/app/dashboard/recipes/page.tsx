@@ -1,14 +1,38 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { authHeaders, getApiBase } from "../../lib/auth";
+import { formatNumber, formatPortions } from "../../lib/numbers";
+import { filtereRezepte, sucheToken } from "../../../lib/recipe-filter";
 import { BookOpen, UtensilsCrossed } from "lucide-react";
+
+/**
+ * SPR-018 (Filter) + SPR-019 (Suche) + SPR-029 (Titel).
+ *
+ * Vorher: ein einziges <select> mit ~130 vermischten Tags (Küche, Ernährung,
+ * Saison, Gerichtstyp, Allergene, teils ohne Wert) – unbrauchbar als Filter.
+ * Die Suche ging als ein String ans Backend (`ILIKE '%käse spätzle%'`) und
+ * fand deshalb nichts, obwohl „Käsespätzle" im Katalog steht.
+ *
+ * Jetzt: gruppierte Chips mit Mehrfachauswahl, Allergene als eigener
+ * „ohne …"-Filter, token-basierte Suche mit ä/ae-Normalisierung. Gefiltert
+ * wird clientseitig über den einmal geladenen Katalog (545 Rezepte) – das
+ * Backend kennt nur einen `tag` und eine Stringsuche.
+ */
 
 const difficultyLabels: Record<string, string> = {
   easy: "Einfach",
   medium: "Mittel",
   hard: "Fortgeschritten",
 };
+
+/** Gruppen der Tag-Chips: Slug-Gruppe des Backends → Überschrift. */
+const GRUPPEN: { key: string; titel: string; offen: boolean }[] = [
+  { key: "kueche", titel: "Küche", offen: false },
+  { key: "diaet", titel: "Ernährung", offen: true },
+  { key: "saison", titel: "Saison", offen: true },
+  { key: "gericht", titel: "Gang", offen: false },
+];
 
 function normalizeList(payload: any): any[] {
   if (Array.isArray(payload)) return payload;
@@ -19,34 +43,68 @@ function normalizeList(payload: any): any[] {
 
 export default function RecipesPage() {
   const [recipes, setRecipes] = useState<any[]>([]);
-  const [tagOptions, setTagOptions] = useState<string[]>([]);
-  // F-05: Slug -> Anzeigename (Filterwert bleibt der Slug)
+  // Slug -> Anzeigename (Filterwert bleibt der Slug)
   const [tagLabels, setTagLabels] = useState<Map<string, string>>(new Map());
+  const [vocab, setVocab] = useState<{ slug: string; label: string; gruppe: string }[]>([]);
+  const [allergene, setAllergene] = useState<{ slug: string; label: string }[]>([]);
   const [plannedIds, setPlannedIds] = useState<Set<string>>(new Set());
   const [search, setSearch] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [difficulty, setDifficulty] = useState("");
   const [maxTime, setMaxTime] = useState("");
-  const [tag, setTag] = useState("");
+  const [tags, setTags] = useState<string[]>([]);
+  const [ohne, setOhne] = useState<string[]>([]);
   const [filterPlanned, setFilterPlanned] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [visibleCount, setVisibleCount] = useState(12);
+  const ausUrlGelesen = useRef(false);
 
-  // Suche entprellen, damit nicht bei jedem Tastendruck neu geladen wird
+  // SPR-018: Filter und Suche stehen in der URL (?q=&tag=&ohne=&time=&geplant=1).
+  // Gelesen wird direkt aus window.location – kein useSearchParams, damit die
+  // Seite nicht in ein Suspense-Boundary muss.
   useEffect(() => {
-    const t = setTimeout(() => setDebouncedSearch(search.trim()), 300);
-    return () => clearTimeout(t);
-  }, [search]);
+    if (ausUrlGelesen.current) return;
+    ausUrlGelesen.current = true;
+    const p = new URLSearchParams(window.location.search);
+    if (p.get("q")) setSearch(p.get("q") ?? "");
+    if (p.get("difficulty")) setDifficulty(p.get("difficulty") ?? "");
+    if (p.get("time")) setMaxTime(p.get("time") ?? "");
+    if (p.get("tag")) setTags((p.get("tag") ?? "").split(",").filter(Boolean));
+    if (p.get("ohne")) setOhne((p.get("ohne") ?? "").split(",").filter(Boolean));
+    if (p.get("geplant") === "1") setFilterPlanned(true);
+  }, []);
 
-  // Einmalig: verfügbare Tags + geplante Rezept-IDs
+  useEffect(() => {
+    if (!ausUrlGelesen.current) return;
+    const p = new URLSearchParams();
+    if (search.trim()) p.set("q", search.trim());
+    if (difficulty) p.set("difficulty", difficulty);
+    if (maxTime) p.set("time", maxTime);
+    if (tags.length > 0) p.set("tag", tags.join(","));
+    if (ohne.length > 0) p.set("ohne", ohne.join(","));
+    if (filterPlanned) p.set("geplant", "1");
+    const ziel = `/dashboard/recipes${p.toString() ? `?${p.toString()}` : ""}`;
+    if (`${window.location.pathname}${window.location.search}` !== ziel) {
+      window.history.replaceState(null, "", ziel);
+    }
+  }, [search, difficulty, maxTime, tags, ohne, filterPlanned]);
+
+  // Einmalig: Katalog, Vokabular, geplante Rezept-IDs
   useEffect(() => {
     (async () => {
       try {
-        const r = await fetch(`${getApiBase()}/recipes`, { headers: authHeaders() });
+        const [r, v] = await Promise.all([
+          fetch(`${getApiBase()}/recipes`, { headers: authHeaders() }),
+          fetch(`${getApiBase()}/meta/vocabulary`, { headers: authHeaders() }),
+        ]);
         const all = r.ok ? normalizeList(await r.json()) : [];
-        // F-05: Label und Slug getrennt halten - gefiltert wird ueber den
-        // Slug (stabil), angezeigt wird der Klartext.
+        setRecipes(all);
+        if (v.ok) {
+          const vocabData = await v.json();
+          setVocab(Array.isArray(vocabData?.tags) ? vocabData.tags : []);
+          setAllergene(Array.isArray(vocabData?.allergens) ? vocabData.allergens : []);
+        }
+        // Fallback, falls /meta/vocabulary nicht antwortet: Slugs aus den Rezepten.
         const labelMap = new Map<string, string>();
         for (const rec of all) {
           (rec.tags || []).forEach((t: string, i: number) => {
@@ -54,11 +112,10 @@ export default function RecipesPage() {
           });
         }
         setTagLabels(labelMap);
-        setTagOptions([...labelMap.keys()].sort((a, b) =>
-          (labelMap.get(a) || a).localeCompare(labelMap.get(b) || b, "de"),
-        ));
+        setLoading(false);
       } catch (e) {
         setError("Fehler beim Laden der Rezepte");
+        setLoading(false);
       }
 
       try {
@@ -88,38 +145,42 @@ export default function RecipesPage() {
     })();
   }, []);
 
-  const loadRecipes = useCallback(async () => {
-    setLoading(true);
-    setError("");
-    try {
-      const params = new URLSearchParams();
-      if (debouncedSearch) params.set("search", debouncedSearch);
-      if (difficulty) params.set("difficulty", difficulty);
-      if (maxTime) params.set("max_time", maxTime);
-      if (tag) params.set("tag", tag);
-      if (filterPlanned) params.set("planned_only", "true");
-      const qs = params.toString();
-      const r = await fetch(`${getApiBase()}/recipes${qs ? `?${qs}` : ""}`, { headers: authHeaders() });
-      setRecipes(r.ok ? normalizeList(await r.json()) : []);
-    } catch (e) {
-      setError("Fehler beim Laden der Rezepte");
-    }
-    setLoading(false);
-  }, [debouncedSearch, difficulty, maxTime, tag, filterPlanned]);
+  const tagLabel = (slug: string) => tagLabels.get(slug) || slug;
+
+  const tokens = useMemo(() => sucheToken(search), [search]);
+
+  const gefiltert = useMemo(
+    () =>
+      filtereRezepte(recipes, {
+        tokens,
+        tags,
+        ohne,
+        difficulty,
+        maxTime,
+        nurGeplante: filterPlanned,
+        geplanteIds: plannedIds,
+        tagLabel,
+      }),
+    [recipes, difficulty, maxTime, filterPlanned, tags, ohne, tokens, plannedIds],
+  );
 
   useEffect(() => {
     setVisibleCount(12);
-    loadRecipes();
-  }, [loadRecipes]);
+  }, [difficulty, maxTime, filterPlanned, tags, ohne, tokens]);
 
-  const hasFilters = Boolean(search || difficulty || maxTime || tag || filterPlanned);
+  const hasFilters = Boolean(search || difficulty || maxTime || tags.length || ohne.length || filterPlanned);
 
   function resetFilters() {
     setSearch("");
     setDifficulty("");
     setMaxTime("");
-    setTag("");
+    setTags([]);
+    setOhne([]);
     setFilterPlanned(false);
+  }
+
+  function toggle(liste: string[], setter: (v: string[]) => void, wert: string) {
+    setter(liste.includes(wert) ? liste.filter((x) => x !== wert) : [...liste, wert]);
   }
 
   if (loading && recipes.length === 0) return (
@@ -135,19 +196,20 @@ export default function RecipesPage() {
   return (
     <section className="py-8">
       <div className="mb-4"><Link href="/dashboard" className="text-sprossa-green text-sm hover:underline">← Dashboard</Link></div>
-      <h1 className="mb-4 font-display text-3xl font-bold text-sprossa-ink"><BookOpen className="inline size-4 align-[-2px]" aria-hidden="true" /> Rezepte ({recipes.length})</h1>
+      <h1 className="mb-4 font-display text-3xl font-bold text-sprossa-ink"><BookOpen className="inline size-4 align-[-2px]" aria-hidden="true" /> Rezepte ({gefiltert.length})</h1>
 
-      {/* Suche + Filter */}
-      <div className="mb-6 space-y-3">
-        <input type="search" placeholder="🔍 Rezept suchen…"
+      {/* Suche + Basis-Filter */}
+      <div className="mb-4 space-y-3">
+        <input type="search" placeholder={"🔍 Rezept suchen – z. B. „käse spätzle“"}
           value={search} onChange={(e) => setSearch(e.target.value)}
-          className="w-full rounded-xl border border-sprossa-muted/20 px-4 py-3 text-sprossa-ink" />
+          aria-label="Rezepte durchsuchen"
+          className="w-full rounded-xl border-2 border-sprossa-muted/20 bg-white px-4 py-3 text-sprossa-ink" />
 
         <div className="flex flex-wrap items-end gap-3">
           <label className="flex flex-col gap-1 text-xs font-semibold text-sprossa-muted">
             Schwierigkeit
             <select value={difficulty} onChange={(e) => setDifficulty(e.target.value)}
-              className="rounded-xl border border-sprossa-muted/20 bg-white px-3 py-2 text-sm font-normal text-sprossa-ink">
+              className="min-h-11 rounded-xl border-2 border-sprossa-muted/20 bg-white px-3 py-2 text-sm font-normal text-sprossa-ink">
               <option value="">Alle</option>
               <option value="easy">Einfach</option>
               <option value="medium">Mittel</option>
@@ -158,37 +220,106 @@ export default function RecipesPage() {
           <label className="flex flex-col gap-1 text-xs font-semibold text-sprossa-muted">
             Max. Zeit
             <select value={maxTime} onChange={(e) => setMaxTime(e.target.value)}
-              className="rounded-xl border border-sprossa-muted/20 bg-white px-3 py-2 text-sm font-normal text-sprossa-ink">
+              className="min-h-11 rounded-xl border-2 border-sprossa-muted/20 bg-white px-3 py-2 text-sm font-normal text-sprossa-ink">
               <option value="">Alle</option>
               <option value="15">≤ 15 Min</option>
               <option value="30">≤ 30 Min</option>
               <option value="45">≤ 45 Min</option>
+              <option value="60">≤ 60 Min</option>
             </select>
           </label>
 
-          <label className="flex flex-col gap-1 text-xs font-semibold text-sprossa-muted">
-            Tag / Diet
-            <select value={tag} onChange={(e) => setTag(e.target.value)}
-              className="rounded-xl border border-sprossa-muted/20 bg-white px-3 py-2 text-sm font-normal text-sprossa-ink">
-              <option value="">Alle</option>
-              {tagOptions.map((t) => (
-                <option key={t} value={t}>{tagLabels.get(t) || t}</option>
-              ))}
-            </select>
-          </label>
-
-          <label className="touch-target flex cursor-pointer items-center gap-2 py-2 text-sm text-sprossa-muted">
+          <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-sprossa-muted">
             <input type="checkbox" checked={filterPlanned} onChange={(e) => setFilterPlanned(e.target.checked)}
-              className="h-4 w-4 rounded border-sprossa-muted/30 text-sprossa-green" />
+              className="h-5 w-5 rounded border-sprossa-muted/30 text-sprossa-green" />
             Nur geplante Rezepte
           </label>
 
           {hasFilters && (
-            <button onClick={resetFilters} className="rounded-lg border border-sprossa-muted/30 px-3 py-2 text-sm font-bold text-sprossa-ink hover:bg-sprossa-sage">
+            <button onClick={resetFilters} className="min-h-11 rounded-lg border-2 border-sprossa-muted/30 px-3 text-sm font-bold text-sprossa-ink hover:bg-sprossa-sage">
               Filter zurücksetzen
             </button>
           )}
         </div>
+      </div>
+
+      {/* SPR-018: gruppierte Filter-Chips */}
+      <div className="mb-6 space-y-2">
+        {GRUPPEN.map((g) => {
+          const eintraege = vocab.filter((v) => v.gruppe === g.key);
+          if (eintraege.length === 0) return null;
+          const gewaehlt = tags.filter((t) => eintraege.some((v) => v.slug === t)).length;
+          return (
+            <details key={g.key} open={g.offen || gewaehlt > 0} className="rounded-xl border border-sprossa-ink/10 bg-white/70 p-3">
+              <summary className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-bold text-sprossa-ink">
+                {g.titel}
+                {gewaehlt > 0 && (
+                  <span className="rounded-full bg-sprossa-green px-2 py-0.5 text-[11px] font-extrabold text-white">
+                    {gewaehlt}
+                  </span>
+                )}
+                <span className="ml-auto text-xs font-normal text-sprossa-muted">{eintraege.length}</span>
+              </summary>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {eintraege.map((v) => {
+                  const an = tags.includes(v.slug);
+                  return (
+                    <button
+                      key={v.slug}
+                      type="button"
+                      onClick={() => toggle(tags, setTags, v.slug)}
+                      aria-pressed={an}
+                      className={`inline-flex min-h-11 items-center gap-1 rounded-full border-2 px-3 text-sm ${
+                        an
+                          ? "border-sprossa-green bg-sprossa-green text-white"
+                          : "border-sprossa-muted/25 bg-white text-sprossa-ink hover:border-sprossa-green/50"
+                      }`}
+                    >
+                      {an && <span aria-hidden="true">✓</span>}
+                      {v.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </details>
+          );
+        })}
+
+        {/* Allergene als eigener „ohne …"-Filter */}
+        {allergene.length > 0 && (
+          <details open={ohne.length > 0} className="rounded-xl border border-sprossa-ink/10 bg-white/70 p-3">
+            <summary className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-bold text-sprossa-ink">
+              Allergene
+              {ohne.length > 0 && (
+                <span className="rounded-full bg-sprossa-green px-2 py-0.5 text-[11px] font-extrabold text-white">
+                  {ohne.length}
+                </span>
+              )}
+              <span className="ml-auto text-xs font-normal text-sprossa-muted">ohne …</span>
+            </summary>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {allergene.map((a) => {
+                const an = ohne.includes(a.slug);
+                return (
+                  <button
+                    key={a.slug}
+                    type="button"
+                    onClick={() => toggle(ohne, setOhne, a.slug)}
+                    aria-pressed={an}
+                    className={`inline-flex min-h-11 items-center gap-1 rounded-full border-2 px-3 text-sm ${
+                      an
+                        ? "border-sprossa-green bg-sprossa-green text-white"
+                        : "border-sprossa-muted/25 bg-white text-sprossa-ink hover:border-sprossa-green/50"
+                    }`}
+                  >
+                    {an ? <span aria-hidden="true">✓</span> : <span aria-hidden="true">⊘</span>}
+                    ohne {a.label}
+                  </button>
+                );
+              })}
+            </div>
+          </details>
+        )}
       </div>
 
       {error && (
@@ -199,7 +330,7 @@ export default function RecipesPage() {
 
       {/* Recipe Grid */}
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-        {recipes.length > 0 ? recipes.slice(0, visibleCount).map((r) => (
+        {gefiltert.length > 0 ? gefiltert.slice(0, visibleCount).map((r) => (
           <Link key={r.id} href={`/dashboard/recipes/${r.id}`}
             className="group block overflow-hidden rounded-xl border border-sprossa-ink/10 bg-white transition-all hover:shadow-md hover:border-sprossa-green/40 hover:-translate-y-0.5">
             {r.image_url ? (
@@ -220,8 +351,8 @@ export default function RecipesPage() {
               {r.cook_once_eat_twice && <span className="rounded bg-sprossa-sage px-2 py-0.5 text-xs text-sprossa-dark">⟲ Cook Once</span>}
             </div>
             <div className="mb-2 flex gap-2 text-xs text-sprossa-muted flex-wrap">
-              <span><UtensilsCrossed className="inline size-4 align-[-2px]" aria-hidden="true" /> {r.servings} Port.</span>
-              <span>⏱ {(r.prep_time_minutes||0)+(r.cook_time_minutes||0)} Min</span>
+              <span><UtensilsCrossed className="inline size-4 align-[-2px]" aria-hidden="true" /> {formatPortions(r.servings)} Port.</span>
+              <span>⏱ {formatNumber((r.prep_time_minutes||0)+(r.cook_time_minutes||0), 0, 0)} Min</span>
               <span>📊 {difficultyLabels[r.difficulty] || "Fortgeschritten"}</span>
               {plannedIds.has(r.id) && <span className="text-sprossa-green">✅ im Plan</span>}
             </div>
@@ -236,15 +367,20 @@ export default function RecipesPage() {
             <p className="text-sprossa-muted">
               {hasFilters ? "Keine Rezepte für die gewählten Filter gefunden." : "Keine Rezepte gefunden."}
             </p>
+            {hasFilters && (
+              <button onClick={resetFilters} className="mt-3 min-h-11 rounded-xl border-2 border-sprossa-green px-4 text-sm font-bold text-sprossa-green hover:bg-sprossa-sage">
+                Filter zurücksetzen
+              </button>
+            )}
           </div>
         )}
       </div>
 
       {/* Pagination */}
-      {recipes.length > visibleCount && (
+      {gefiltert.length > visibleCount && (
         <div className="mt-6 text-center">
           <p className="mb-2 text-sm text-sprossa-muted">
-            Zeige {Math.min(visibleCount, recipes.length)} von {recipes.length} Rezepten
+            Zeige {Math.min(visibleCount, gefiltert.length)} von {gefiltert.length} Rezepten
           </p>
           <button onClick={() => setVisibleCount(visibleCount + 12)}
             className="rounded-xl bg-sprossa-green px-6 py-3 font-bold text-white hover:bg-sprossa-dark">
