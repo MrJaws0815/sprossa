@@ -317,93 +317,10 @@ async def vocabulary():
     }
 
 
-@router.get("/recipes", response_model=list[RecipeOut])
-async def list_recipes(
-    planned_only: bool = False,
-    search: Optional[str] = None,
-    difficulty: Optional[str] = None,
-    max_time: Optional[int] = None,
-    tag: Optional[str] = None,
-    user_id: str = Depends(get_current_user_id),
-    db: AsyncSession = Depends(get_db),
-):
-    """Listet Rezepte, optional gefiltert (Suche, Schwierigkeit, Zeit, Tag).
-
-    planned_only=True: nur Rezepte, die in MealSlots der Pläne des Users vorkommen.
-    """
-    repo = RecipeRepository(db)
-    household_ids = [h.id for h in await get_user_households(db, user_id)]
-    recipes = await repo.list_filtered(
-        household_ids=household_ids,
-        planned_only=planned_only,
-        search=search,
-        difficulty=difficulty,
-        max_time=max_time,
-        tag=tag,
-    )
-    return [
-        RecipeOut(
-            id=r.id, title=r.title,
-            description=r.description,
-            image_url=r.image_url,
-            servings=r.servings,
-            prep_time_minutes=r.prep_time_minutes,
-            cook_time_minutes=r.cook_time_minutes,
-            difficulty=r.difficulty,
-            instructions=r.instructions,
-            kid_friendly_tip=r.kid_friendly_tip,
-            cook_once_eat_twice=r.cook_once_eat_twice,
-            tags=r.tags or [],
-            tag_labels=tags_anzeigen(list(r.tags or [])),
-            allergens=list(r.allergens or []),
-            allergen_labels=allergene_anzeigen(list(r.allergens or [])),
-            created_at=r.created_at,
-        )
-        for r in recipes
-    ]
-
-
-@router.get("/recipes/{rid}", response_model=RecipeOut)
-async def get_recipe(
-    rid: UUID,
-    multiplier: float = Query(1.0, ge=0.1, le=20),
-    user_id: str = Depends(get_current_user_id),
-    db: AsyncSession = Depends(get_db),
-):
-    repo = RecipeRepository(db)
-    recipe = await repo.get_with_ingredients(rid)
-    if not recipe:
-        raise HTTPException(status_code=404)
-    scaled_servings = round(recipe.servings * multiplier, 1)
-    return RecipeOut(
-        id=recipe.id, title=recipe.title,
-        description=recipe.description,
-        image_url=recipe.image_url,
-        servings=scaled_servings,
-        prep_time_minutes=recipe.prep_time_minutes,
-        cook_time_minutes=recipe.cook_time_minutes,
-        difficulty=recipe.difficulty,
-        instructions=recipe.instructions,
-        kid_friendly_tip=recipe.kid_friendly_tip,
-        cook_once_eat_twice=recipe.cook_once_eat_twice,
-        tags=recipe.tags or [],
-        ingredients=[
-            {
-                "id": ri.id,
-                "ingredient_id": ri.ingredient_id,
-                "ingredient_name": ri.ingredient.name if ri.ingredient else None,
-                "name": ri.ingredient.name if ri.ingredient else None,
-                "category": ri.ingredient.category if ri.ingredient else None,
-                "quantity": round(ri.quantity * multiplier, 2) if ri.quantity else ri.quantity,
-                "unit": ri.unit,
-                "is_optional": ri.is_optional,
-                "substitution_note": ri.substitution_note,
-            }
-            for ri in (recipe.ingredients or [])
-        ],
-        created_at=recipe.created_at,
-    )
-
+# ─── Rezepte ────────────────────────────────────────────────────────────
+# SPR-049/046: GET /recipes und GET /recipes/{rid} liegen in
+# routes/recipes.py (Detail-Schema mit allergens, Server-Filter).
+# Die alten Handler hier waren nach der Router-Umstellung toter Code.
 
 # ─── Plan-Generierung ────────────────────────────────────────────────────
 

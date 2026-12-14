@@ -283,7 +283,7 @@ async def test_grocery_list_aus_weekly_plan(db, demo_household):
 @pytest.mark.asyncio
 async def test_recipe_detail_liefert_instructions_und_zutat_metadaten(db, demo_household):
     """BUG 1: RecipeOut enthält instructions; Zutaten liefern name + category."""
-    from app.routes.family import get_recipe, list_recipes
+    from app.routes.recipes import get_recipe, list_recipes  # SPR-049: Handler umgezogen
 
     recipe = demo_household["recipes"][0]
     recipe.instructions = "1. Zutaten schneiden.\n2. Kochen."
@@ -306,7 +306,7 @@ async def test_recipe_detail_liefert_instructions_und_zutat_metadaten(db, demo_h
 @pytest.mark.asyncio
 async def test_recipe_detail_skaliert_portionen(db, demo_household):
     """Bug 76: get_recipe skaliert servings und Zutat-Mengen via multiplier."""
-    from app.routes.family import get_recipe
+    from app.routes.recipes import get_recipe  # SPR-049: Handler umgezogen
 
     recipe = demo_household["recipes"][0]
 
@@ -470,7 +470,7 @@ async def test_grocery_generate_nutzt_iso_kalenderwoche(db, demo_household):
 async def test_recipes_planned_only_filter(db, demo_household):
     """BUG 5: planned_only=True liefert nur Rezepte aus MealSlots der User-Pläne."""
     from sqlalchemy import select
-    from app.routes.family import list_recipes
+    from app.routes.recipes import list_recipes  # SPR-049: Handler umgezogen
 
     config = GeneratorConfig(
         household_id=demo_household["household"].id,
