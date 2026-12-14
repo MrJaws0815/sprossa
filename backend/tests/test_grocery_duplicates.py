@@ -103,14 +103,17 @@ def _liste(items: list[dict]) -> list[dict]:
 
 
 def test_gramm_und_stueck_werden_eine_zeile() -> None:
+    # SPR-012: gemischte Einheiten werden in EINE Einheit umgerechnet
+    # (vorher stand "800 g + 2 Stück" in der Liste).
     eintraege = _liste([
         ("Karotten", 800, "g"),
         ("Karotten", 2, "Stück"),
     ])
     karotten = [i for i in eintraege if "Karotte" in i["name"]]
     assert len(karotten) == 1, f"Karotten doppelt: {karotten}"
-    menge = f"{karotten[0]['total_quantity']} {karotten[0]['unit']}"
-    assert "800" in menge and "Stück" in menge and "g" in menge, menge
+    assert karotten[0]["unit"] == "g", karotten[0]
+    # 2 Karotten à ~70 g → 800 g + 140 g
+    assert 900 <= karotten[0]["total_quantity"] <= 950, karotten[0]
 
 
 def test_gramm_und_kilo_werden_summiert() -> None:
@@ -142,8 +145,10 @@ def test_el_und_tl_werden_summiert() -> None:
     ])
     senf = [i for i in eintraege if "Senf" in i["name"]]
     assert len(senf) == 1
-    assert senf[0]["total_quantity"] == 7  # 2 EL = 6 TL
-    assert senf[0]["unit"] == "TL"
+    # SPR-036: Löffelmengen erscheinen ab 2 EL in EL (2 EL + 1 TL = 7 TL
+    # = 2,3 EL) – eine Zeile, eine Einheit.
+    assert senf[0]["unit"] == "EL"
+    assert senf[0]["total_quantity"] == 2.3
 
 
 def test_kombinierte_einheit_wird_nicht_gerundet() -> None:

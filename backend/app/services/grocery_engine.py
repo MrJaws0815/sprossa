@@ -13,7 +13,7 @@ import io
 import re
 from collections import defaultdict
 from datetime import date, timedelta
-from typing import Iterable, Optional, Sequence
+from typing import Any, Iterable, Optional, Sequence
 from uuid import UUID
 
 from sqlalchemy import select
@@ -129,42 +129,113 @@ def get_gang_order(
     return SUPERMARKET_GANG_ORDERS.get(key, SUPERMARKET_GANG_ORDERS["rewe"])
 
 
-# ─── Zutaten-Gruppierungsregeln (Task 81) ────────────────────────────────
-# Rezepte behalten ihre spezifische Zutat; nur die EINKAUFSLISTE gruppiert
-# Varianten (z. B. Kartoffeln (festkochend) + Kartoffeln (mehligkochend)).
-# Regeln werden auf den normalisierten Namen (ohne Klammerzusätze, lowercase)
-# angewendet. Reihenfolge ist wichtig: spezifische Regeln VOR generischen.
-INGREDIENT_GROUP_RULES: list[tuple[str, str, Optional[tuple[str, ...]]]] = [
-    # (Regex, Gruppenname, optionale erlaubte Kategorien)
-    (r"^s[uü](?:ß|ss)?kartoffeln?$", "Süsskartoffeln", ("gemüse", "gemuese", "vegetables")),
-    (r"^(?:junge\s+)?kartoffeln?$", "Kartoffeln", ("gemüse", "gemuese", "vegetables")),
-    (r"(?:cherry)?tomaten?$", "Tomaten", ("gemüse", "gemuese", "vegetables")),
-    (r"^knoblauch(?:zehe|zehen)?(?:\s*\(.*\))?$", "Knoblauch", None),
-    (r"^zwiebeln?$", "Zwiebeln", ("gemüse", "gemuese", "vegetables")),
+# ─── Zutaten-Gruppierungsregeln (Task 81, SPR-012) ────────────────────────
+# Rezepte behalten ihre spezifische Zutat; nur die EINKAUFSLISTE fasst
+# Varianten, Synonyme und Schreibweisen zu EINEM Posten zusammen.
+#
+# SPR-012: Ein Eintrag ist (Regex, Anzeigename, erlaubte Kategorien, Variante).
+#  - Der Anzeigename ist kanonisch und in korrekter deutscher Schreibweise
+#    (keine ae/oe/ue-Ersatzschreibungen wie "Kaese").
+#  - Regeln mit Kategorie-Liste greifen nur in passenden Abteilungen, damit
+#    z. B. "Paprika" (Gemüse) nicht das Gewürz "Paprikapulver" einsaugt.
+#  - "Variante" ist ein optionales Label für den Klammerzusatz; sonst wird es
+#    aus dem Originalnamen abgeleitet ("Kartoffeln (festkochend)").
+INGREDIENT_GROUP_RULES: list[tuple[str, str, Optional[tuple[str, ...]], Optional[str]]] = [
+    # (Regex, Gruppenname, optionale erlaubte Kategorien, Varianten-Label)
+    (r"^s[uü](?:ß|ss)?kartoffeln$", "Süßkartoffeln", ("gemüse", "gemuese", "vegetables"), None),
+    (r"^(?:junge\s+)?kartoffeln$", "Kartoffeln", ("gemüse", "gemuese", "vegetables"), None),
+    (r"(?:cherry)?tomaten$", "Tomaten", ("gemüse", "gemuese", "vegetables"), None),
+    # SPR-012: Knoblauch ist Gemüse – vorher je nach Rezept "Sonstiges".
+    (r"^knoblauch(?:zehe|zehen)?$", "Knoblauch", None, None),
+    (r"^zwiebeln?$", "Zwiebeln", ("gemüse", "gemuese", "vegetables"), None),
     # S-06: Synonyme zusammenfuehren (S-06 nennt Porree = Lauch)
-    (r"^(?:lauch|porree)$", "Lauch", None),
-    (r"^(?:brühe|bruehe|gemüsebrühe|gemuesebruehe|h[üu]hnerbr[üu]he|gem[üu]sebr[üu]he)$", "Gemüsebrühe", None),
+    (r"^(?:lauch|porree)$", "Lauch", None, None),
+    # Brühen: "Brühe"/"Gemüsebrühe" sind ein Artikel, Hühner-/Rinderbrühe
+    # bleiben getrennt (verschiedene Produkte, SPR-012 nur Kategorie-Fix).
+    (r"^(?:brühe|bruehe|gemüsebrühe|gemuesebruehe)$", "Gemüsebrühe", None, None),
+    (r"^(?:h[üu]hnerbr[üu]he|huehnerbruehe)$", "Hühnerbrühe", None, None),
+    (r"^(?:rinderbr[üu]he|rinderbruehe)$", "Rinderbrühe", None, None),
     # S-06: Sauerrahm = Sour Cream
-    (r"^(?:sauerrahm|sour\s*cream|schmand)$", "Sauerrahm", None),
-    (r"^(?:äpfel|aepfel|apfel)$", "Aepfel", ("obst", "fruit", "fruits")),
-    (r"^(?:karotten|m[oö]hren|mohrr(?:ü|ue)ben)$", "Karotten", ("gemüse", "gemuese", "vegetables")),
-    (r"paprika$", "Paprika", ("gemüse", "gemuese", "vegetables")),
-    (r"^(?:käse|kaese)$", "Kaese", ("milchprodukte", "milchprodukte & eier", "dairy", "dairy & eggs", "käse")),
-    (r"^mehl$", "Mehl", ("backwaren", "bread", "bakery", "backzutaten", "baking", "grains")),
-    (r"^reis$", "Reis", ("vorrat", "vorrat & konserven", "konserven", "pantry", "getreide", "reis & getreide")),
-    (r"^nudeln?$", "Nudeln", ("vorrat", "vorrat & konserven", "konserven", "pantry", "nudeln")),
-    (r"^butter$", "Butter", ("milchprodukte", "milchprodukte & eier", "dairy", "dairy & eggs")),
-    (r"^milch$", "Milch", ("milchprodukte", "milchprodukte & eier", "dairy", "dairy & eggs")),
-    (r"^sahne$", "Sahne", ("milchprodukte", "milchprodukte & eier", "dairy", "dairy & eggs")),
-    (r"^joghurt$", "Joghurt", ("milchprodukte", "milchprodukte & eier", "dairy", "dairy & eggs")),
-    (r"^quark$", "Quark", ("milchprodukte", "milchprodukte & eier", "dairy", "dairy & eggs")),
-    (r"^eier?$", "Eier", ("milchprodukte", "milchprodukte & eier", "dairy", "dairy & eggs", "eier", "eggs")),
+    (r"^(?:sauerrahm|sour\s*cream|schmand)$", "Sauerrahm", None, None),
+    (r"^(?:äpfel|aepfel|apfel)$", "Äpfel", ("obst", "fruit", "fruits"), None),
+    (r"^(?:karotten|m[oö]hren|moehren|mohrr(?:ü|ue)ben)$", "Karotten", ("gemüse", "gemuese", "vegetables"), None),
+    (r"^paprika$", "Paprika", ("gemüse", "gemuese", "vegetables"), None),
+    (r"^(?:käse|kaese)$", "Käse", ("milchprodukte", "milchprodukte & eier", "dairy", "dairy & eggs", "käse"), None),
+    (r"^mehl$", "Mehl", ("backwaren", "bread", "bakery", "backzutaten", "baking", "grains"), None),
+    (r"^reis$", "Reis", ("vorrat", "vorrat & konserven", "konserven", "pantry", "getreide", "reis & getreide"), None),
+    (r"^nudeln?$", "Nudeln", ("vorrat", "vorrat & konserven", "konserven", "pantry", "nudeln"), None),
+    (r"^butter$", "Butter", ("milchprodukte", "milchprodukte & eier", "dairy", "dairy & eggs"), None),
+    (r"^milch$", "Milch", ("milchprodukte", "milchprodukte & eier", "dairy", "dairy & eggs"), None),
+    (r"^sahne$", "Sahne", ("milchprodukte", "milchprodukte & eier", "dairy", "dairy & eggs"), None),
+    (r"^joghurt$", "Joghurt", ("milchprodukte", "milchprodukte & eier", "dairy", "dairy & eggs"), None),
+    (r"^quark$", "Quark", ("milchprodukte", "milchprodukte & eier", "dairy", "dairy & eggs"), None),
+    # SPR-012: "Ei (1 Stück)" + "Eier (3 Stück)" waren zwei Zeilen.
+    (r"^(?:ei|eier|h[üu]hnerei(?:er)?|huehnerei(?:er)?)$", "Eier", None, None),
+    # SPR-012: "Paprika edelsüß" + "Paprikapulver (edelsüß)" waren zwei Zeilen.
+    # Nur Pulver-/Edelsüß-Formen – die Gemüsepaprika bleibt eigener Artikel.
+    (r"^(?:paprikapulver|paprika\s+edels[uü](?:ß|ss)|edels[uü](?:ß|ss)e?s?\s+paprikapulver|"
+     r"paprikapulver\s+edels[uü](?:ß|ss)|paprikapulver\s+edels[uü](?:ß|ss)e?s?)$",
+     "Paprikapulver (edelsüß)", None, None),
+    (r"^(?:paprikapulver\s+rosenscharf|paprika\s+rosenscharf)$", "Paprikapulver (rosenscharf)", None, None),
+    # SPR-012: "Schwarzer Pfeffer" ↔ "Pfeffer" ↔ "Pfeffer (grob)"
+    (r"^(?:(?:schwarz|wei(?:ß|ss)|grob|fein|gemahlen|gestoßen|gestossen)e?[rs]?\s+)?"
+     r"pfeffer(?:k[oö]rner)?"
+     r"(?:\s+(?:schwarz|wei(?:ß|ss)|grob|fein|gemahlen|gestoßen|gestossen))?$", "Pfeffer", None, None),
+    # SPR-012: "Kreuzkümmelsamen" ↔ "Kreuzkümmel"
+    (r"^kreuzk[uü]mmel(?:samen)?$", "Kreuzkümmel", None, None),
+    (r"^k[uü]mmel(?:samen)?$", "Kümmel", None, None),
+    # SPR-012: Öl/Olivenöl/Rapsöl/Pflanzenöl waren vier Zeilen.
+    (r"^(?:öl|oel)$", "Öl", None, None),
+    (r"^(?:pflanzenöl|pflanzenoel|rapsöl|rapsol|olivenöl|olivenoel|sonnenblumenöl|sonnenblumenoel|"
+     r"keimöl|keimol|erdnussöl|erdnussoel|distelöl|disteloel)$", "Öl", None, None),
+    # SPR-012: Zitronensaft stand unter "Obst".
+    (r"^zitronensaft$", "Zitronensaft", None, None),
 ]
 
 _GROUP_RULES_COMPILED = [
-    (re.compile(pattern, re.IGNORECASE), group, categories)
-    for pattern, group, categories in INGREDIENT_GROUP_RULES
+    (re.compile(pattern, re.IGNORECASE), group, categories, variant)
+    for pattern, group, categories, variant in INGREDIENT_GROUP_RULES
 ]
+
+# SPR-012: Schreibweisen mit ae/oe/ue werden auf Umlaute abgebildet. Bewusst
+# nur bekannte Wörter – ein pauschales ae→ä würde "Zuckerschoten" o. ä. zerlegen.
+_UMLAUT_TOKENS: dict[str, str] = {
+    "kaese": "käse", "oel": "öl", "aepfel": "äpfel", "moehren": "möhren",
+    "bruehe": "brühe", "gemuese": "gemüse", "gewuerze": "gewürze",
+    "haehnchen": "hähnchen", "huehner": "hühner", "huehnerei": "hühnerei",
+    "wuerfel": "würfel", "kuemmel": "kümmel", "edelsuess": "edelsüß",
+    "suess": "süß", "susses": "süßes", "weiss": "weiß", "weis": "weiß",
+    "heiss": "heiß", "gross": "groß", "groesse": "größe", "muesli": "müsli",
+    "toepfe": "töpfe", "spaetzle": "spätzle", "kloesse": "klöße",
+    "sauerrahm": "sauerrahm", "paeckchen": "päckchen", "ruecken": "rücken",
+    "waehe": "wähe", "bueffel": "büffel", "moertele": "mörtele",
+}
+
+# SPR-012: Öl-Varianten erscheinen als Klammerzusatz statt als eigene Zeile.
+_OIL_VARIANTS: dict[str, str] = {
+    "olivenöl": "Olivenöl", "olivenoel": "Olivenöl",
+    "rapsöl": "Rapsöl", "rapsol": "Rapsöl",
+    "pflanzenöl": "Pflanzenöl", "pflanzenoel": "Pflanzenöl",
+    "sonnenblumenöl": "Sonnenblumenöl", "sonnenblumenoel": "Sonnenblumenöl",
+    "keimöl": "Keimöl", "keimol": "Keimöl",
+    "erdnussöl": "Erdnussöl", "erdnussoel": "Erdnussöl",
+    "distelöl": "Distelöl", "disteloel": "Distelöl",
+}
+
+
+def _fix_umlauts(text: str) -> str:
+    """Ersetzt bekannte ae/oe/ue-Schreibweisen durch Umlaute (SPR-012)."""
+    value = str(text or "")
+
+    def _ersetze(match: re.Match) -> str:
+        wort = match.group(0)
+        ersatz = _UMLAUT_TOKENS.get(wort.lower())
+        if not ersatz:
+            return wort
+        return ersatz if wort.islower() else ersatz[:1].upper() + ersatz[1:]
+
+    return re.sub(r"[A-Za-zÄÖÜäöüß]+", _ersetze, value)
+
 
 _PAREN_RE = re.compile(r"\s*\([^)]*\)")
 
@@ -201,29 +272,71 @@ def _strip_preparation(name: str) -> str:
 
 
 def _normalize_ingredient_name(name: str) -> str:
-    """Entfernt Klammerzusätze, normalisiert Whitespace und lowercase."""
-    return _strip_preparation(name).lower()
+    """Entfernt Klammerzusätze, normalisiert Whitespace/Umlaute und lowercase."""
+    return _fix_umlauts(_strip_preparation(name)).lower()
+
+
+# SPR-012: Kategorie-Korrekturen. Die Rezeptdaten führen einzelne Zutaten in
+# der falschen Abteilung (Knoblauch mal "Sonstiges", Zitronensaft unter
+# "Obst", Rinderbrühe unter "Gewürze", Kabeljau unter "Fleisch").
+_FISCH_RE = re.compile(
+    r"(?:fisch|kabeljau|lachs|seelachs|forelle|garnelen|krabben|scampi|muschel|"
+    r"thunfisch|sardine|hering|makrele|wolfsbarsch|dorade|zander|hecht|scholle|"
+    r"pangasius|tilapia|heilbutt|seezunge)",
+    re.IGNORECASE,
+)
+_NICHT_FISCH_RE = re.compile(r"(?:fischsauce|fischso(?:ß|ss)e|fischbr[üu]he|fischgew[üu]rz)", re.IGNORECASE)
+
+
+def canonical_category(name: str, category: Optional[str] = None) -> Optional[str]:
+    """Liefert die korrigierte Abteilung einer Zutat (SPR-012)."""
+    normalized = _normalize_ingredient_name(name)
+    if not normalized:
+        return category
+    if _FISCH_RE.search(normalized) and not _NICHT_FISCH_RE.search(normalized):
+        return "Fisch"
+    if normalized.startswith("knoblauch"):
+        return "Gemüse"
+    if normalized.startswith("zitronensaft"):
+        return "Vorrat & Konserven"
+    if normalized.endswith(("brühe", "bruehe", "fond")):
+        return "Vorrat & Konserven"
+    return category
+
+
+def canonical_ingredient(
+    name: str, category: Optional[str] = None
+) -> tuple[str, Optional[str]]:
+    """Bildet (kanonischer Anzeigename, korrigierte Kategorie) einer Zutat.
+
+    SPR-012: EIN Artikel pro Zutat. "Ei", "Eier", "Kaese (geriebener käse)",
+    "Paprika edelsüß", "Paprikapulver (edelsüß)" und "Schwarzer Pfeffer"
+    landen jeweils auf demselben kanonischen Namen. Die Schreibweise ist
+    korrektes Deutsch (Umlaute statt ae/oe/ue).
+    """
+    normalized = _normalize_ingredient_name(name)
+    cat = str(category or "").strip() or None
+    if not normalized:
+        return "", cat
+    niedrig = cat.lower() if cat else ""
+    for regex, group, allowed, _variant in _GROUP_RULES_COMPILED:
+        if allowed is not None and niedrig and niedrig not in allowed:
+            continue
+        if regex.match(normalized):
+            return group, canonical_category(group, cat)
+    display = _fix_umlauts(_strip_preparation(name))
+    return display, canonical_category(display, cat)
 
 
 def _group_key(name: str, category: Optional[str] = None) -> str:
-    """Liefert den Gruppenschlüssel für eine Zutat.
+    """Liefert den Gruppenschlüssel (kanonischer Name) für eine Zutat.
 
     Varianten (z. B. "Kartoffeln (festkochend)") werden auf ihren Grundnamen
     ("Kartoffeln") abgebildet. Kategorien schützen vor Fehlgruppierungen
     (z. B. Kartoffelklöße aus der Vorrat-Abteilung bleiben eigenständig).
     """
-    normalized = _normalize_ingredient_name(name)
-    if not normalized:
-        return ""
-    cat = str(category or "").strip().lower()
-    for regex, group, allowed in _GROUP_RULES_COMPILED:
-        if allowed is not None and cat and cat not in allowed:
-            continue
-        if regex.match(normalized):
-            return group
-    # Kein Treffer: bereinigter Name (ohne Klammer-/Zubereitungszusatz).
-    # Der Zusatz erscheint als Varianten-Hinweis am Listeneintrag.
-    return _strip_preparation(name) or " ".join(str(name or "").split()).strip()
+    canon, _cat = canonical_ingredient(name, category)
+    return canon
 
 
 _REDUNDANT_VARIANTS: frozenset[str] = frozenset({
@@ -231,9 +344,27 @@ _REDUNDANT_VARIANTS: frozenset[str] = frozenset({
     # ("Karotten (möhren)", "Knoblauch (zehen)", "Zwiebeln (zwiebel)").
     "möhren", "moehren", "mohrrüben", "mohrrueben",
     "zehe", "zehen", "zwiebel", "zwiebeln", "porree",
+    # SPR-012: Singular/Plural derselben Zutat ist keine Variante.
+    "ei", "eier", "hühnerei", "hühnereier", "huehnerei", "huehnereier",
+    "kartoffel", "tomate", "apfel", "äpfel",
     # Reifegrad/Zustand ohne Einkaufsrelevanz ("Bananen (reife)")
     "reif", "reife", "reifer", "reifes", "klein", "kleine", "gross", "große",
 })
+
+# SPR-012: Bei diesen Synonym-Gruppen ist jede Schreibweise dieselbe Zutat –
+# kein Varianten-Zusatz ("Pfeffer (schwarzer)" ist kein anderer Artikel).
+_SILENT_VARIANT_GROUPS: frozenset[str] = frozenset({
+    "Pfeffer", "Kreuzkümmel", "Kümmel", "Eier", "Käse",
+    "Paprikapulver (edelsüß)", "Paprikapulver (rosenscharf)",
+    "Zitronensaft", "Gemüsebrühe", "Hühnerbrühe", "Rinderbrühe", "Sauerrahm",
+})
+
+# Zahlen-/Mengenangaben im Klammerzusatz sind keine Variante
+# ("Naturjoghurt (3,5%)" ≠ andere Joghurt-Sorte).
+_NUMERIC_PAREN_RE = re.compile(
+    r"^\s*\d+(?:[,.]\d+)?\s*(?:%|g|kg|ml|l|stück|stk|dose|dosen|el|tl|zehe|zehen)?\s*$",
+    re.IGNORECASE,
+)
 
 
 def _variant_suffix(name: str, group: str) -> str:
@@ -243,29 +374,40 @@ def _variant_suffix(name: str, group: str) -> str:
       "Kartoffeln (festkochend)", "Kartoffeln" -> "festkochend"
       "Kartoffeln", "Kartoffeln"              -> ""
       "Junge Kartoffeln", "Kartoffeln"        -> "junge"
+      "Olivenöl", "Öl"                        -> "Olivenöl"  (SPR-012)
     """
     raw = str(name or "").strip()
     lowered = raw.lower()
+    key = _normalize_ingredient_name(name)
     group_lower = group.lower()
-    if lowered in _REDUNDANT_VARIANTS:
+    # SPR-012: Öle/Schreibweisen tragen ein explizites Varianten-Label.
+    if group == "Öl" and key in _OIL_VARIANTS:
+        return _OIL_VARIANTS[key]
+    if lowered in _REDUNDANT_VARIANTS or key in _REDUNDANT_VARIANTS:
         return ""
     # Klammerinhalt extrahieren
     match = re.search(r"\(([^)]*)\)", raw)
     if match:
-        inhalt = match.group(1).strip().lower()
+        inhalt = _fix_umlauts(match.group(1).strip().lower())
+        if _NUMERIC_PAREN_RE.match(inhalt):
+            return ""
+        # SPR-012: Zubereitungshinweise sind keine Variante
+        # ("Frühlingszwiebeln (zum garnieren, optional)").
+        if _PREP_RE.search(inhalt):
+            return ""
         return "" if inhalt in _REDUNDANT_VARIANTS else inhalt
     # Kein Klammerzusatz: Differenz zum Gruppennamen
-    if lowered == group_lower:
+    if lowered == group_lower or key == group_lower:
         return ""
-    if lowered.endswith(group_lower):
-        prefix = raw[: -len(group)].strip(" -,")
-        return prefix.lower()
-    if lowered.startswith(group_lower):
-        suffix = raw[len(group):].strip(" -,")
-        if suffix.split(",")[0].strip().lower() in _REDUNDANT_VARIANTS:
+    if key.endswith(group_lower):
+        prefix = key[: -len(group_lower)].strip(" -,")
+        return "" if prefix in _REDUNDANT_VARIANTS else prefix
+    if key.startswith(group_lower):
+        suffix = key[len(group_lower):].strip(" -,")
+        if suffix.split(",")[0].strip() in _REDUNDANT_VARIANTS:
             return ""
-        return suffix.lower()
-    return lowered
+        return suffix
+    return key
 
 
 def _gang_table(
@@ -375,11 +517,15 @@ def group_by_gang(
 
 
 def _format_quantity(value: float) -> str:
-    """3.0 → '3', 2.5 → '2,5' (deutsche Dezimalschreibweise)."""
-    number = round(float(value), 2)
-    if number == int(number):
-        return str(int(number))
-    return f"{number:.2f}".rstrip("0").rstrip(".").replace(".", ",")
+    """3.0 → '3', 2.5 → '2,5', 3.333 → '3,3' (deutsche Dezimalschreibweise).
+
+    SPR-036: Nie mehr als EINE Nachkommastelle – "251,25 g" und
+    "3,35 Stück" waren nach einem Tausch in der Liste.
+    """
+    number = round(float(value), 1)
+    if abs(number - round(number)) < 1e-9:
+        return str(int(round(number)))
+    return f"{number:.1f}".replace(".", ",")
 
 
 def build_export_rows(
@@ -511,6 +657,26 @@ def _is_leftover_ingredient(name: str) -> bool:
     return bool(_LEFTOVER_RE.search(str(name or "")))
 
 
+# SPR-012: "Gekochter Reis (vom Vortag)" ist ein Rest, kein Einkaufsposten.
+_PREPARED_LEFTOVER_RE = re.compile(
+    r"^(?:gekochte?[rs]?|vorgekochte?[rs]?|gebratene?[rs]?|gedünstete?[rs]?|"
+    r"gero?estete?[rs]?|gegrillte?[rs]?)\s+",
+    re.IGNORECASE,
+)
+
+
+def _is_prepared_leftover(name: str) -> bool:
+    """True für bereits zubereitete Reste ("Gekochter Reis (vom Vortag)").
+
+    Solche Posten gehören nicht auf die Einkaufsliste – man kauft Reis,
+    nicht gekochten Reis (SPR-012).
+    """
+    if _is_leftover_ingredient(name):
+        return True
+    cleaned = _strip_preparation(str(name or "")).strip()
+    return bool(cleaned) and bool(_PREPARED_LEFTOVER_RE.match(cleaned))
+
+
 def _is_plain_water(name: str) -> bool:
     """Leitungswasser gehoert nie auf die Einkaufsliste.
 
@@ -537,20 +703,45 @@ _UNIT_TABLE: dict[str, tuple[str, float, str]] = {
     # Löffel: 1 EL = 3 TL (Küchenstandard)
     "tl": ("spoon", 1.0, "TL"), "teelöffel": ("spoon", 1.0, "TL"), "teeloeffel": ("spoon", 1.0, "TL"),
     "el": ("spoon", 3.0, "TL"), "esslöffel": ("spoon", 3.0, "TL"), "essloeffel": ("spoon", 3.0, "TL"),
-    # Zählbares: nur identische Einheit wird summiert
+    # Zählbares: nur identische Einheit wird summiert (Grundform ist Singular,
+    # die Pluralform setzt _plural_unit beim Formatieren – SPR-012).
     "stück": ("count", 1.0, "Stück"), "stk": ("count", 1.0, "Stück"), "st": ("count", 1.0, "Stück"),
-    "zehe": ("count", 1.0, "Zehe"), "zehen": ("count", 1.0, "Zehen"),
-    "bund": ("count", 1.0, "Bund"), "dose": ("count", 1.0, "Dose"), "dosen": ("count", 1.0, "Dosen"),
-    "packung": ("count", 1.0, "Packung"), "packungen": ("count", 1.0, "Packungen"),
+    "zehe": ("count", 1.0, "Zehe"), "zehen": ("count", 1.0, "Zehe"),
+    "bund": ("count", 1.0, "Bund"), "dose": ("count", 1.0, "Dose"), "dosen": ("count", 1.0, "Dose"),
+    "packung": ("count", 1.0, "Packung"), "packungen": ("count", 1.0, "Packung"),
     "päckchen": ("count", 1.0, "Päckchen"), "paeckchen": ("count", 1.0, "Päckchen"),
-    "scheibe": ("count", 1.0, "Scheibe"), "scheiben": ("count", 1.0, "Scheiben"),
-    "stange": ("count", 1.0, "Stange"), "stangen": ("count", 1.0, "Stangen"),
-    "prise": ("pinch", 1.0, "Prise"), "prisen": ("pinch", 1.0, "Prisen"),
+    "scheibe": ("count", 1.0, "Scheibe"), "scheiben": ("count", 1.0, "Scheibe"),
+    "stange": ("count", 1.0, "Stange"), "stangen": ("count", 1.0, "Stange"),
+    "prise": ("pinch", 1.0, "Prise"), "prisen": ("pinch", 1.0, "Prise"),
+    "schale": ("count", 1.0, "Schale"), "schalen": ("count", 1.0, "Schale"),
+}
+
+# SPR-012: Pluralformen für die Anzeige ("5 Dosen", "10 Zehen" – nicht
+# "5 Dose", "10 Zehe"). Schlüssel ist die kanonische Grundform.
+_UNIT_PLURAL: dict[str, str] = {
+    "Dose": "Dosen", "Zehe": "Zehen", "Packung": "Packungen",
+    "Scheibe": "Scheiben", "Stange": "Stangen", "Prise": "Prisen",
+    "Schale": "Schalen", "Bund": "Bund", "Stück": "Stück",
+    "Päckchen": "Päckchen", "TL": "TL", "EL": "EL", "g": "g", "ml": "ml",
 }
 
 # Reihenfolge, in der eine Einheit die Hauptmenge stellt (g vor Stück usw.)
 _UNIT_PRIORITY: dict[str, int] = {
     "mass": 0, "volume": 1, "spoon": 2, "count": 3, "pinch": 4, "other": 5,
+}
+
+# SPR-012: Durchschnittsgewicht pro Stück für die Umrechnung Stück → Gramm.
+# Nur für Zutaten, bei denen "3 Stück" und "250 g" dasselbe meinen; sonst
+# bleibt die kombinierte Zeile (dann aber sauber gerundet).
+_GRAMS_PER_PIECE: dict[str, float] = {
+    "karotten": 70.0, "möhren": 70.0, "zwiebeln": 75.0, "kartoffeln": 120.0,
+    "tomaten": 100.0, "äpfel": 150.0, "eier": 55.0, "paprika": 150.0,
+    "zucchini": 200.0, "gurken": 300.0, "lauch": 200.0, "knoblauch": 5.0,
+    "schalotten": 30.0, "frühlingszwiebeln": 15.0, "ingwer": 15.0, "chili": 10.0,
+    "rote bete": 150.0, "sellerie": 80.0, "kohlrabi": 300.0, "brokkoli": 400.0,
+    "blumenkohl": 600.0, "aubergine": 250.0, "kürbis": 1000.0, "pastinake": 100.0,
+    "radieschen": 10.0, "limette": 60.0, "zitrone": 100.0, "banane": 120.0,
+    "birne": 160.0, "avocado": 200.0, "süßkartoffeln": 200.0,
 }
 
 
@@ -567,65 +758,50 @@ def _unit_info(unit: str | None) -> tuple[str, float, str]:
     return (f"other:{key}", 1.0, raw)
 
 
+def _plural_unit(unit: str, quantity: float) -> str:
+    """Liefert die Anzeige-Einheit passend zur Menge (SPR-012).
+
+    "1 Dose" / "5 Dosen", "1 Zehe" / "10 Zehen". Unbekannte Einheiten und
+    Sammelbegriffe ("Stück", "g", "ml", "EL") bleiben unverändert.
+    """
+    label = str(unit or "")
+    if abs(float(quantity or 0)) <= 1.0001:
+        return label
+    return _UNIT_PLURAL.get(label, label)
+
+
+def _grams_per_piece(name: str) -> Optional[float]:
+    """Durchschnittsgewicht einer Zutat pro Stück (SPR-012 Stück→Gramm)."""
+    key = _normalize_ingredient_name(name)
+    return _GRAMS_PER_PIECE.get(key) or _GRAMS_PER_PIECE.get(_group_key(name).lower())
+
+
+def _spoons_to_el(quantity_tl: float) -> tuple[float, str]:
+    """TL-Mengen ab 2 EL als EL ausdrücken ("10 TL" → "3,3 EL", SPR-036)."""
+    if quantity_tl >= 6:
+        return round(quantity_tl / 3, 1), "EL"
+    return round(quantity_tl, 1), "TL"
+
+
 def _format_part(quantity: float, unit: str) -> str:
-    """Formatiert einen Mengenteil für kombinierte Einheiten ("g + 2 Stück").
-
-    Löffel werden ab 3 TL in EL ausgedrückt - "4,5 TL" will niemand lesen.
-    """
-    if unit == "TL" and quantity >= 3:
-        el = quantity / 3
-        if abs(el - round(el * 2) / 2) < 1e-9:
-            return f"{_format_quantity(round(el, 2))} EL"
-    return f"{_format_quantity(quantity)} {unit}".strip()
-
-
-def _merge_unit_variants(aggregated: dict[tuple[str, str], "GroceryItemBuilder"]) -> dict[str, "GroceryItemBuilder"]:
-    """Fasst je Zutaten-Gruppe alle Einheiten-Varianten zu EINER Zeile zusammen.
-
-    Gleiche Familie ist schon vorher summiert; hier bleiben nur noch
-    nicht-umrechenbare Kombinationen übrig (z. B. 800 g + 2 Stück Karotten).
-    Die Hauptmenge steht vorn, der Rest wird angehängt: "800 g + 2 Stück".
-    """
-    nach_gruppe: dict[str, list[GroceryItemBuilder]] = defaultdict(list)
-    for builder in aggregated.values():
-        nach_gruppe[builder.group_key].append(builder)
-
-    merged: dict[str, GroceryItemBuilder] = {}
-    for group_key, builders in nach_gruppe.items():
-        if len(builders) == 1:
-            merged[group_key] = builders[0]
-            continue
-        builders.sort(
-            key=lambda b: (
-                _UNIT_PRIORITY.get(_unit_info(b.unit)[0], 5),
-                -b.total_quantity,
-            )
-        )
-        primary = builders[0]
-        # Loefel: 4,5 TL liest niemand gern - ab 3 TL in EL umrechnen.
-        if primary.unit == "TL" and primary.total_quantity >= 3:
-            essloeffel = primary.total_quantity / 3
-            if abs(essloeffel - round(essloeffel * 2) / 2) < 1e-9:  # halbe EL sind ok
-                primary.total_quantity = round(essloeffel, 2)
-                primary.unit = "EL"
-        extras = [_format_part(b.total_quantity, b.unit) for b in builders[1:]]
-        # Höchstens zwei Zusatzteile und 60 Zeichen (Spaltenbreite) - sonst
-        # läuft der INSERT in ein "value too long".
-        primary.unit = " + ".join([primary.unit] + [e for e in extras if e][:2])[:60]
-        for b in builders[1:]:
-            primary.notes.extend(b.notes)
-            primary.variants.update(b.variants)
-        merged[group_key] = primary
-    return merged
+    """Formatiert einen Mengenteil für kombinierte Einheiten ("g + 2 Stück")."""
+    qty, label = (quantity, unit)
+    if unit == "TL":
+        qty, label = _spoons_to_el(quantity)
+    return f"{_format_quantity(qty)} {_plural_unit(label, qty)}".strip()
 
 
 def round_to_purchasable(quantity: float, unit: str) -> float:
     """B-06: Mengen auf kaufbare/kochbare Werte runden.
 
-    - Stueck: ganze Zahlen, ab 0.5 auf halbe Stueck (0.8 Wuerfel -> 1)
-    - g/ml: auf 10/25/50 je nach Groesse
-    - TL/EL/Prise/Bund/Zehe: ganze Zahlen
+    SPR-036: Ergebnis hat nie mehr als EINE Nachkommastelle.
+    - Stück/Dose/Zehe/Bund/Packung/Scheibe: immer aufrunden (halbe Stücke
+      kann man nicht kaufen)
+    - g/ml: auf 10/25/50/100 je nach Größe
+    - TL/EL/Prise: auf 1 Nachkommastelle
     """
+    import math
+
     try:
         q = float(quantity)
     except (TypeError, ValueError):
@@ -634,26 +810,25 @@ def round_to_purchasable(quantity: float, unit: str) -> float:
         return q
 
     u = (unit or "").strip().lower()
-    # Zusammengefasste Einheiten ("g + 2 Stück") nicht runden: die Zahl gehört
-    # nur zur ersten Einheit.
     if "+" in u:
-        return round(q, 2)
-    if u in {"stück", "stueck", "stk", "st", "stk."}:
-        # S-06: Ein halbes Stueck kann man nicht kaufen - immer aufrunden.
-        # Vorher stand "Zwiebeln 0,5 Stück" in der Liste.
+        # Zusammengefasste Einheiten: die Teilmengen sind bereits gerundet.
+        return round(q, 1)
+    if u in {
+        "stück", "stueck", "stk", "st", "stk.", "dose", "dosen", "zehe", "zehen",
+        "packung", "packungen", "päckchen", "paeckchen", "scheibe", "scheiben",
+        "stange", "stangen", "schale", "schalen", "bund", "portion", "portionen",
+        "zweig", "zweige", "kopf", "köpfe",
+    }:
+        # S-06/SPR-003: ganze Stücke – unter 1 immer 1 (0,2 Stück kauft man
+        # nicht), darüber kaufmännisch gerundet.
         if q < 1:
             return 1.0
-        return float(round(q))
-    if u in {"tl", "el", "prise", "prüse", "bund", "zehe", "zehen", "dose", "dosen",
-             "päckchen", "paeckchen", "packung", "packungen"}:
         return float(max(1, round(q)))
-    # S-06: Gebinde mit Stueck-Charakter immer aufrunden - "0,46 Schale Kresse"
-    # oder "3,7 Scheiben Brot" kann man nicht kaufen.
-    if u in {"schale", "schalen", "scheibe", "scheiben", "portion", "portionen",
-             "stange", "stangen", "zweig", "zweige", "kopf", "köpfe"}:
-        import math
-
-        return float(max(1, math.ceil(q)))
+    if u in {"tl", "el"}:
+        return float(max(0.5, round(q, 1)))
+    if u in {"prise", "prisen", "prüse"}:
+        # Eine Prise ist zählbar – "1,2 Prisen" ist keine sinnvolle Angabe.
+        return float(max(1, round(q)))
     if u in {"g", "ml"}:
         if q < 25:
             return float(max(10, round(q / 10) * 10))
@@ -662,7 +837,174 @@ def round_to_purchasable(quantity: float, unit: str) -> float:
         if q < 500:
             return float(round(q / 50) * 50)
         return float(round(q / 100) * 100)
-    return round(q, 2)
+    return round(q, 1)
+
+
+
+# ─── SPR-036: EIN Aggregationspfad für alle Wege ─────────────────────────
+# Initiale Listenerstellung, Neuplanung ("Monat aktualisieren") und Tausch
+# liefen vorher durch zwei Codepfade: die eine Stelle rundete kaufmännisch,
+# die andere rechnete Rohsummen weiter ("251,25 g + 3,35 Stück"). Beide Wege
+# sammeln jetzt über GroceryAggregator.add(); Rundung, Einheiten-Umrechnung,
+# Pluralformen und Benennung passieren ausschließlich in finish().
+
+class GroceryAggregator:
+    """Sammelt Rezept-Zutaten und liefert kaufbare Einkaufslisten-Zeilen.
+
+    Aggregationsschlüssel ist (kanonischer Name, Einheiten-Familie).
+    """
+
+    def __init__(self) -> None:
+        self._acc: dict[tuple[str, str], dict[str, Any]] = {}
+        self._variants: dict[str, set[str]] = defaultdict(set)
+        self._ids: dict[str, list] = defaultdict(list)
+
+    def add(
+        self,
+        ingredient_id,
+        name: str,
+        category: Optional[str],
+        quantity: float,
+        unit: Optional[str],
+        note: Optional[str] = None,
+    ) -> None:
+        name = str(name or "")
+        if not name or _is_plain_water(name) or _is_prepared_leftover(name):
+            return
+        canon, cat = canonical_ingredient(name, category)
+        family, factor, canunit = _unit_info(str(unit or ""))
+        key = (canon, family)
+        acc: Optional[dict[str, Any]] = self._acc.get(key)
+        if acc is None:
+            acc = {
+                "group": canon,
+                "name": canon,
+                "category": cat,
+                "family": family,
+                "quantity": 0.0,
+                "unit": canunit,
+                "notes": [],
+            }
+            self._acc[key] = acc
+        try:
+            acc["quantity"] += float(quantity) * factor
+        except (TypeError, ValueError):
+            pass
+        acc["unit"] = canunit or acc["unit"]
+        if note and str(note) not in acc["notes"]:
+            acc["notes"].append(str(note))
+        if ingredient_id is not None and ingredient_id not in self._ids[canon]:
+            self._ids[canon].append(ingredient_id)
+        variant = _variant_suffix(name, canon)
+        # Kanonische Namen mit Klammer tragen ihre Variante bereits
+        # ("Paprikapulver (edelsüß)") – kein doppelter Zusatz.
+        if variant and canon not in _SILENT_VARIANT_GROUPS and " (" not in canon:
+            self._variants[canon].add(variant)
+
+    def finish(self, supermarket: Optional[str] = None, round_purchases: bool = True) -> list[dict]:
+        """Fasst je Zutat alle Einheiten-Varianten zu EINER Zeile zusammen.
+
+        Reihenfolge: Supermarkt-Gang, dann Name. Mit `round_purchases=False`
+        bleiben die Summen exakt (Legacy-API `build_grocery_list`), die
+        Formatierungsregeln sind aber identisch.
+        """
+        order = get_gang_order(supermarket)
+        rows: list[dict] = []
+        for group, accs in self._by_group().items():
+            rows.append(self._finalize_group(group, accs, round_purchases))
+        return sorted(
+            rows,
+            key=lambda r: (gang_sort_index(r["category"], order), r["name"].lower()),
+        )
+
+    def _by_group(self) -> dict[str, list[dict]]:
+        grouped: dict[str, list[dict]] = defaultdict(list)
+        for acc in self._acc.values():
+            grouped[acc["group"]].append(acc)
+        return grouped
+
+    def _finalize_group(self, group: str, accs: list[dict[str, Any]], round_purchases: bool = True) -> dict:
+        variants = sorted(v for v in self._variants.get(group, set()) if v)
+        accs.sort(key=lambda a: (_UNIT_PRIORITY.get(a["family"], 5), -a["quantity"]))
+
+        # SPR-012: Gemischte Einheiten in EINE Einheit umrechnen.
+        #  - Stück → Gramm, wenn das Stückgewicht der Zutat bekannt ist
+        #    ("Karotten 250 g + 3 Stück" → "450 g")
+        #  - EL/TL → ml (1 EL = 15 ml, 1 TL = 5 ml), wenn zusätzlich eine
+        #    Volume-Angabe existiert ("Öl 100 ml + 2 EL" → "130 ml")
+        # Nur so bleibt eine Zeile je Zutat – ohne falsche Umrechnung bei
+        # Zutaten ohne hinterlegtes Stückgewicht.
+        mass = next((a for a in accs if a["family"] == "mass"), None)
+        volume = next((a for a in accs if a["family"] == "volume"), None)
+        counts = [a for a in accs if a["family"] == "count"]
+        spoons = [a for a in accs if a["family"] == "spoon"]
+        gpp = _grams_per_piece(group)
+
+        verbraucht: set[int] = set()
+        primary: Optional[dict[str, Any]] = None
+        if mass is not None and counts and gpp:
+            for c in counts:
+                mass["quantity"] += c["quantity"] * gpp
+                verbraucht.add(id(c))
+            primary = mass
+        if volume is not None and spoons:
+            for s in spoons:
+                # Spoon-Mengen sind intern immer in TL (1 EL = 3 TL = 15 ml).
+                volume["quantity"] += s["quantity"] * 5.0
+                verbraucht.add(id(s))
+            if primary is None:
+                primary = volume
+        if primary is None:
+            primary = accs[0]
+        verbraucht.add(id(primary))
+
+        rest = [a for a in accs if id(a) not in verbraucht]
+
+        # SPR-036: Rundung EINMAL, zentral – nie mehr als eine Nachkommastelle.
+        if round_purchases:
+            quantity = round_to_purchasable(primary["quantity"], primary["unit"])
+        else:
+            quantity = round(float(primary["quantity"]), 1)
+        unit_label = _plural_unit(primary["unit"], quantity)
+        if primary["unit"] == "TL":
+            quantity, el_unit = _spoons_to_el(quantity)
+            unit_label = el_unit
+
+        extras: list[str] = []
+        for extra in rest[:2]:
+            part_qty = (
+                round_to_purchasable(extra["quantity"], extra["unit"])
+                if round_purchases
+                else round(float(extra["quantity"]), 1)
+            )
+            if part_qty <= 0:
+                continue
+            extras.append(_format_part(part_qty, extra["unit"]))
+        if extras:
+            unit_label = " + ".join([unit_label] + extras)[:60]
+
+        name = group
+        if variants:
+            name = f"{group} ({', '.join(variants)})"
+
+        notes: list[str] = []
+        for acc in accs:
+            for n in acc["notes"]:
+                if n not in notes:
+                    notes.append(n)
+
+        return {
+            "group": group,
+            "ingredient_id": next(iter(self._ids.get(group, [])), None),
+            "ingredient_ids": list(self._ids.get(group, [])),
+            "name": name,
+            "base_name": group,
+            "category": primary["category"] or "other",
+            "quantity": quantity,
+            "unit": unit_label,
+            "notes": notes,
+            "variants": variants,
+        }
 
 
 def build_grocery_list(
@@ -682,66 +1024,44 @@ def build_grocery_list(
         "items": [ { "ingredient_id": UUID, "name": str, "category": str, "total_quantity": float, "unit": str }, ... ],
         "grouped": { "vegetables": [...], "meat": [...], ... }
     }
-    """
-    # Task 81: Varianten derselben Zutatengruppe werden NUR in der Einkaufsliste
-    # zusammengefasst – Rezept-Zutaten (recipe_ingredients) bleiben unverändert.
-    # Aggregationsschlüssel ist (group_key, unit): Mengen werden nur bei
-    # identischer Einheit summiert.
-    aggregated: dict[tuple[str, str], GroceryItemBuilder] = {}
-    group_variants: dict[str, set[str]] = defaultdict(set)
 
+    Nutzt denselben Aggregator wie der Persist-Pfad (SPR-036). Mengen bleiben
+    hier exakt (Rundung erst beim Persistieren), damit Summen nachvollziehbar
+    bleiben – die Formatierungsregeln sind aber identisch.
+    """
+    aggregator = GroceryAggregator()
     for slot in weekly_plan.get("meal_slots", []):
         if slot.get("is_repeat", False):
             continue  # CookOnce-EatTwice: nur einmal einkaufen
-
         recipe_id = slot["recipe_id"]
         servings_mult = slot.get("servings_multiplier", 1.0)
-
-        recipe_ingredients = _get_recipe_ingredients(recipe_id)
-
-        for ri in recipe_ingredients:
+        for ri in _get_recipe_ingredients(recipe_id):
             iid = ri["ingredient_id"]
             info = ingredients_lookup.get(iid, {"name": "?", "category": "other"})
-            name = info["name"]
-            category = info["category"]
-            if _is_plain_water(name) or _is_leftover_ingredient(name):
-                continue  # Wasser/Vortagsreste kauft niemand ein (B-10, S-06)
-            gkey = _group_key(name, category)
-            # Einheiten-Familie statt Rohstring: kg/g und l/ml landen in
-            # derselben Zeile, statt doppelt aufzutauchen.
-            family, factor, canonical = _unit_info(str(ri["unit"] or ""))
-            key = (gkey, family)
-            if key not in aggregated:
-                base_name = name if gkey == _normalize_ingredient_name(name) else gkey
-                aggregated[key] = GroceryItemBuilder(iid, gkey, base_name, category)
-            builder = aggregated[key]
-            qty = ri["quantity"] * servings_mult * factor
-            builder.add(qty, canonical, ri.get("substitution_note"))
-            suffix = _variant_suffix(name, gkey)
-            if suffix:
-                group_variants[gkey].add(suffix)
+            aggregator.add(
+                iid,
+                info["name"],
+                info["category"],
+                float(ri["quantity"]) * float(servings_mult),
+                ri["unit"],
+                ri.get("substitution_note"),
+            )
 
-    # Ein Zeile pro Zutat (Einheiten-Varianten zusammenfassen)
-    aggregated = _merge_unit_variants(aggregated)
-
-    # In Supermarkt-Gang-Reihenfolge sortieren (Werbeaussage "nach Gängen gruppiert")
     order = get_gang_order(supermarket)
-    items = sort_by_gang(
-        (
-            {
-                "ingredient_id": str(builder.ingredient_id),
-                "name": builder.display_name(group_variants[builder.group_key]),
-                "category": builder.category,
-                # Rundung erst beim Persistieren (B-06): die In-Memory-Aggregation
-                # bleibt exakt, damit Summen nachvollziehbar sind.
-                "total_quantity": round(builder.total_quantity, 2),
-                "unit": builder.unit,
-                "notes": builder.notes,
-            }
-            for builder in aggregated.values()
-        ),
-        gang_order=order,
-    )
+    rows = aggregator.finish(supermarket, round_purchases=False)
+    items = [
+        {
+            "ingredient_id": str(row["ingredient_id"]),
+            "name": row["name"],
+            "category": row["category"],
+            # Rundung erst beim Persistieren (B-06) – aber nie mehr als eine
+            # Nachkommastelle (SPR-036).
+            "total_quantity": round(row["quantity"], 1),
+            "unit": row["unit"],
+            "notes": row["notes"],
+        }
+        for row in rows
+    ]
 
     # Gruppieren – Schlüssel in Gang-Reihenfolge (dict bewahrt Insertion-Order)
     grouped: dict[str, list] = defaultdict(list)
@@ -819,8 +1139,16 @@ def _normalize_for_pantry(name: str | None) -> str:
     derselbe Grundvorrat wie "Salz", "Pflanzenöl" und "Pfeffer". Vorher
     landeten genau diese Varianten in der normalen Einkaufsliste, waehrend
     die Basisversion im Vorrat verschwand (Befund 01.12.2026).
+
+    SPR-012: Der Abgleich läuft über den KANONISCHEN Namen, damit
+    "Schwarzer Pfeffer" ↔ "Pfeffer" und "Kreuzkümmelsamen" ↔ "Kreuzkümmel"
+    dieselbe Zutat sind (vorher stand dieselbe Zutat gleichzeitig auf der
+    Liste und in "Hast du da").
     """
-    return _normalize_ingredient_name(str(name or ""))
+    canon = canonical_ingredient(str(name or ""))[0]
+    # Varianten-Klammer ("Paprikapulver (edelsüß)") für den Vorratsabgleich
+    # abwerfen – der Grundvorrat ist das Pulver.
+    return canon.split(" (")[0].strip().lower()
 
 
 def is_pantry_staple(name: str | None, unit: str | None = None) -> bool:
@@ -964,6 +1292,85 @@ async def iso_year_by_week(
     return mapping
 
 
+async def _load_plan_recipes(weekly_plan, db: AsyncSession) -> tuple[dict, dict]:
+    """Lädt Rezepte (mit Zutaten) und den Ingredient-Lookup eines Plans."""
+    meal_slots = list(getattr(weekly_plan, "meal_slots", []) or [])
+    recipe_ids = list({s.recipe_id for s in meal_slots})
+    recipe_repo = RecipeRepository(db)
+    recipes: dict = {}
+    for rid in recipe_ids:
+        recipe = await recipe_repo.get_with_ingredients(rid)
+        if recipe:
+            recipes[rid] = recipe
+    ing_repo = IngredientRepository(db)
+    lookup = {
+        i.id: {"name": i.name, "category": i.category}
+        for i in await ing_repo.get_all()
+    }
+    return recipes, lookup
+
+
+async def aggregate_plan_slots(weekly_plan, db: AsyncSession) -> list[dict]:
+    """SPR-036: der EINE Aggregationspfad für Einkaufslisten.
+
+    Wird von der initialen Listenerstellung, der Neuplanung und dem Tausch
+    genutzt. Rundung, Einheiten-Umrechnung, Pluralformen, Kategorien und
+    Dubletten-Zusammenführung passieren ausschließlich im Aggregator –
+    kein zweiter Codepfad, keine abweichenden Formatierungsregeln.
+    """
+    recipes, lookup = await _load_plan_recipes(weekly_plan, db)
+    aggregator = GroceryAggregator()
+    for slot in list(getattr(weekly_plan, "meal_slots", []) or []):
+        if slot.is_repeat:
+            continue  # CookOnce-EatTwice: nur einmal einkaufen
+        recipe = recipes.get(slot.recipe_id)
+        if not recipe:
+            continue
+        for ri in recipe.ingredients:
+            info = lookup.get(ri.ingredient_id, {"name": "?", "category": "other"})
+            aggregator.add(
+                ri.ingredient_id,
+                info["name"],
+                info["category"],
+                float(ri.quantity or 0) * float(slot.servings_multiplier or 1.0),
+                ri.unit,
+                ri.substitution_note,
+            )
+    return aggregator.finish()
+
+
+def _row_notes(row: dict) -> Optional[str]:
+    """Baut den notes-String eines Listeneintrags (Varianten + Hinweise)."""
+    parts: list[str] = []
+    variants = row.get("variants") or []
+    if variants:
+        parts.append(f"Varianten: {', '.join(variants)}")
+    parts.extend(str(n) for n in (row.get("notes") or []) if n)
+    return "; ".join(parts) if parts else None
+
+
+async def _create_items(db: AsyncSession, grocery_list: GroceryListModel, rows: list[dict]) -> None:
+    """Schreibt Aggregator-Zeilen als GroceryItems (eine Zeile je Zutat)."""
+    gi_repo = GroceryItemRepository(db)
+    used: set = set()
+    for row in rows:
+        candidates = [i for i in (row.get("ingredient_ids") or []) if i is not None]
+        ingredient_id = next((i for i in candidates if i not in used), None)
+        if ingredient_id is None:
+            ingredient_id = candidates[0] if candidates else row.get("ingredient_id")
+        if ingredient_id is None:
+            continue
+        used.add(ingredient_id)
+        await gi_repo.create(
+            grocery_list_id=grocery_list.id,
+            ingredient_id=ingredient_id,
+            quantity_total=row["quantity"],
+            unit=row["unit"],
+            category_override=row["category"],
+            notes=_row_notes(row),
+        )
+
+
 async def generate_and_persist_grocery_list(
     weekly_plan: WeeklyPlan,
     db: AsyncSession,
@@ -975,80 +1382,12 @@ async def generate_and_persist_grocery_list(
 ) -> GroceryListModel:
     """Generiert eine Einkaufsliste aus einem WeeklyPlan und persistiert sie.
 
-    Lädt Rezept-Zutaten aus der DB, aggregiert sie (CookOnce-Respekt),
-    und schreibt GroceryList + GroceryItems in die Datenbank.
-
-    Task 81: Varianten derselben Zutatengruppe werden NUR hier (Einkaufsliste)
-    zusammengefasst; RecipeIngredients bleiben unverändert. Task 82: Sortierung
-    nach supermarkt-spezifischer Gang-Reihenfolge. Task 85: segment_label wird
-    (falls vorhanden) als Hinweis an die Liste gehängt.
+    Aggregation über `aggregate_plan_slots` (SPR-036) – dieselbe Funktion,
+    die auch der Tausch benutzt. Für das inkrementelle Update einer
+    bestehenden Liste siehe `sync_grocery_list_for_week` (SPR-035).
     """
-    # Lade alle Recipe-IDs aus den MealSlots
-    meal_slots = weekly_plan.meal_slots
-    recipe_ids = list({s.recipe_id for s in meal_slots})
+    rows = await aggregate_plan_slots(weekly_plan, db)
 
-    # Rezepte mit Zutaten laden
-    recipe_repo = RecipeRepository(db)
-    recipes_with_ingredients = {}
-    for rid in recipe_ids:
-        recipe = await recipe_repo.get_with_ingredients(rid)
-        if recipe:
-            recipes_with_ingredients[rid] = recipe
-
-    # Ingredient-Lookup (Name, Kategorie)
-    ing_repo = IngredientRepository(db)
-    all_ingredients = await ing_repo.get_all()
-    ingredient_lookup = {i.id: {"name": i.name, "category": i.category} for i in all_ingredients}
-
-    # Aggregieren – Task 81: nach group_key statt ingredient_id gruppieren,
-    # aber nur bei identischer Einheit (unit-aware). Rezept-Zutaten bleiben
-    # unverändert; nur diese Einkaufslisten-Aggregation fasst Varianten zusammen.
-    aggregated: dict[tuple[str, str], GroceryItemBuilder] = {}
-    group_variants: dict[str, set[str]] = defaultdict(set)
-    used_ingredient_ids: set[UUID] = set()
-
-    # Basis-Zutaten (Name == Gruppenname) für stabile Anzeigenamen finden.
-    name_to_ingredient_id: dict[str, UUID] = {}
-    for iid, info in ingredient_lookup.items():
-        key = str(info.get("name", "")).strip().lower()
-        name_to_ingredient_id.setdefault(key, iid)
-
-    for slot in meal_slots:
-        if slot.is_repeat:
-            continue  # CookOnce-EatTwice: nur einmal einkaufen
-
-        recipe = recipes_with_ingredients.get(slot.recipe_id)
-        if not recipe:
-            continue
-
-        servings_mult = slot.servings_multiplier
-
-        for ri in recipe.ingredients:
-            iid = ri.ingredient_id
-            info = ingredient_lookup.get(iid, {"name": "?", "category": "other"})
-            name = info["name"]
-            category = info["category"]
-            if _is_plain_water(name) or _is_leftover_ingredient(name):
-                continue  # Wasser/Vortagsreste kauft niemand ein (B-10, S-06)
-            gkey = _group_key(name, category)
-            family, factor, canonical = _unit_info(str(ri.unit or ""))
-            key = (gkey, family)
-            if key not in aggregated:
-                base_name = name if gkey == _normalize_ingredient_name(name) else gkey
-                base_id = name_to_ingredient_id.get(gkey.strip().lower())
-                rep_id = base_id if base_id is not None else iid
-                aggregated[key] = GroceryItemBuilder(rep_id, gkey, base_name, category)
-            builder = aggregated[key]
-            qty = ri.quantity * servings_mult * factor
-            builder.add(qty, canonical, ri.substitution_note)
-            suffix = _variant_suffix(name, gkey)
-            if suffix:
-                group_variants[gkey].add(suffix)
-
-    # GroceryList anlegen – segment_label wird (falls vorhanden) an die
-    # generierten_at-Liste als Hinweis angehängt; das DB-Modell hat kein
-    # eigenes Label-Feld. Der Aufrufer (family.py/API) leitet das Label aus
-    # week_number + Segment-Index ab (Fallback).
     gl_repo = GroceryListRepository(db)
     grocery_list = await gl_repo.create(
         household_id=household_id,
@@ -1063,50 +1402,7 @@ async def generate_and_persist_grocery_list(
         except Exception:
             pass
 
-    # GroceryItems anlegen – direkt in Supermarkt-Gang-Reihenfolge, damit
-    # API-Antworten ohne zusätzliche Sortierung gangweise gelesen werden.
-    gi_repo = GroceryItemRepository(db)
-    # Einheiten-Varianten zu einer Zeile verschmelzen (z. B. "800 g + 2 Stück")
-    merged_builders: list[GroceryItemBuilder] = list(_merge_unit_variants(aggregated).values())
-    order = get_gang_order(supermarket)
-    ordered_builders = sorted(
-        merged_builders,
-        key=lambda b: (
-            gang_sort_index(b.category, order),
-            b.display_name(group_variants[b.group_key]).lower(),
-        ),
-    )
-    for builder in ordered_builders:
-        display = builder.display_name(group_variants[builder.group_key])
-        notes_parts: list[str] = []
-        # Varianten nur dann als Hinweis ablegen, wenn es echte Zusätze gibt.
-        variants = sorted(v for v in group_variants.get(builder.group_key, set()) if v)
-        if variants and display != builder.name:
-            notes_parts.append(f"Varianten: {', '.join(variants)}")
-        if builder.notes:
-            notes_parts.extend(str(n) for n in builder.notes if n)
-        ingredient_id = builder.ingredient_id
-        # Doppelte ingredient_id innerhalb derselben Liste vermeiden
-        # (z. B. gleiche Gruppe in verschiedenen Einheiten).
-        if ingredient_id in used_ingredient_ids:
-            # Alternative Varianten-ID suchen (nicht bereits verwendet).
-            alt = next(
-                (iid for iid in ingredient_lookup if iid not in used_ingredient_ids
-                 and _group_key(ingredient_lookup[iid]["name"], ingredient_lookup[iid]["category"]) == builder.group_key),
-                None,
-            )
-            if alt is not None:
-                ingredient_id = alt
-        used_ingredient_ids.add(ingredient_id)
-        await gi_repo.create(
-            grocery_list_id=grocery_list.id,
-            ingredient_id=ingredient_id,
-            quantity_total=round_to_purchasable(builder.total_quantity, builder.unit),
-            unit=builder.unit,
-            category_override=builder.category,
-            notes="; ".join(notes_parts) if notes_parts else None,
-        )
-
+    await _create_items(db, grocery_list, rows)
     await db.refresh(grocery_list)
     return grocery_list
 

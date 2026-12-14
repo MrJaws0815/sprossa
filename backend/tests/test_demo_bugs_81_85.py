@@ -37,8 +37,8 @@ def test_group_key_kartoffel_varianten():
     assert _group_key("Kartoffeln (festkochend)", "Gemüse") == "Kartoffeln"
     assert _group_key("Kartoffeln (mehligkochend)", "Gemüse") == "Kartoffeln"
     assert _group_key("Junge Kartoffeln", "Gemüse") == "Kartoffeln"
-    # Süsskartoffeln sind eine eigene Gruppe
-    assert _group_key("Süsskartoffeln", "Gemüse") == "Süsskartoffeln"
+    # Süsskartoffeln sind eine eigene Gruppe (SPR-012: korrekte Umlaute)
+    assert _group_key("Süsskartoffeln", "Gemüse") == "Süßkartoffeln"
     # Vorrat-Kartoffelprodukte bleiben eigenständig (kein Match → Originalname)
     # S-06: Zubereitungs-/Zustandszusatz wandert in den Varianten-Hinweis,
     # der Artikelname bleibt sauber ("Kartoffelklöße" statt
@@ -99,8 +99,10 @@ def test_verschiedene_einheiten_werden_nicht_summiert():
     result = build_grocery_list(plan, ingredients)
     kartoffeln = [i for i in result["items"] if "Kartoffeln" in i["name"]]
     assert len(kartoffeln) == 1, f"doppelt: {kartoffeln}"
-    assert kartoffeln[0]["total_quantity"] == 500.0
-    assert kartoffeln[0]["unit"] == "g + 2 Stück"
+    # SPR-012: gemischte Einheiten werden in EINE Einheit umgerechnet –
+    # 500 g + 2 Kartoffeln (à ~120 g) = 740 g, statt "500 g + 2 Stück".
+    assert kartoffeln[0]["unit"] == "g"
+    assert kartoffeln[0]["total_quantity"] == 740.0
 
 
 # ─── Task 82 – Supermarkt-spezifische Gang-Reihenfolge ─────────────────────
