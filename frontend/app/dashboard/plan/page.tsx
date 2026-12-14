@@ -1,11 +1,13 @@
 "use client";
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import SprossMark from "../../SprossMark";
 import { authHeaders, getApiBase } from "../../lib/auth";
 import { trackEvent } from "../../lib/analytics";
-import { germanMonthYear } from "../../lib/dates";
+import { germanMonthYear, kwRange } from "../../lib/dates";
+import { istAktuellerMonat, monatAuswahl, monatsSchluessel, sortierePlaene } from "../../../lib/plans";
+import { formatNumber, formatPortions } from "../../lib/numbers";
 import { CalendarDays } from "lucide-react";
 const dayNames = ["Montag","Dienstag","Mittwoch","Donnerstag","Freitag","Samstag","Sonntag"];
 
@@ -22,6 +24,7 @@ function allowedMonths(): { month: number; year: number }[] {
   ];
 }
 
+
 /** Portionsskalierung: total_portions / recipe.servings, deutsches Komma. */
 function scaledServingsLabel(slot: any): string {
   const multiplier = Number(slot?.servings_multiplier ?? 1);
@@ -31,11 +34,38 @@ function scaledServingsLabel(slot: any): string {
   if (!Number.isFinite(base)) return "";
   const scaled = base * multiplier;
   if (!Number.isFinite(scaled)) return "";
-  return `angepasst: ${scaled.toFixed(1).replace(".", ",")} Portionen`;
+  return `angepasst: ${formatPortions(scaled)} Portionen`;
+}
+
+/** SPR-024: Wochen-Chips heissen überall „KW 51 · 14.–20.12.". */
+function weekLabel(w: any): string {
+  if (w?.start_date) {
+    const start = new Date(`${w.start_date}T00:00:00`);
+    if (!Number.isNaN(start.getTime())) return kwRange(start);
+  }
+  return `KW ${w?.cw ?? w?.week_number}`;
+}
+
+/** Das laufende Kalenderdatum (ohne Uhrzeit) – für „liegt heute in dieser Woche?". */
+function heute0(): Date {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  return d;
+}
+
+function wocheEnthaeltHeute(w: any): boolean {
+  if (!w?.start_date) return false;
+  const start = new Date(`${w.start_date}T00:00:00`);
+  if (Number.isNaN(start.getTime())) return false;
+  const ende = new Date(start);
+  ende.setDate(ende.getDate() + 7);
+  const heute = heute0();
+  return heute >= start && heute < ende;
 }
 
 export default function PlanPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [plans, setPlans] = useState<any[]>([]);
   const [activePlanId, setActivePlanId] = useState<string | null>(null);
   const [activePlanLabel, setActivePlanLabel] = useState("–");
@@ -61,11 +91,29 @@ export default function PlanPage() {
     setConfirmReq(null);
   };
   const monthOptions = allowedMonths();
+  // SPR-010: EIN Steuerelement. Monat und Jahr leben nur noch in diesem
+  // Zustand; der frühere <select> daneben war die zweite, nur einseitig
+  // gekoppelte Quelle.
   const [genMonth, setGenMonth] = useState(monthOptions[0].month);
   const [genYear, setGenYear] = useState(monthOptions[0].year);
 
+  // SPR-011: eigener Neuplanungs-Dialog mit konkreten Zahlen und Optionen.
+  const [regen, setRegen] = useState<null | {
+    planId: string;
+    label: string;
+    dishes: number | null;
+    checked: number | null;
+    counting: boolean;
+    nurAbMorgen: boolean;
+    swapsBehalten: boolean;
+    laufenderMonat: boolean;
+  }>(null);
+  // SPR-011: Toast nach der Neuplanung ("Dezember 2026 neu geplant").
+  const [regenToast, setRegenToast] = useState<string | null>(null);
+
   useEffect(() => {
     loadData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function loadData(preferred?: { month: number; year: number }) {
@@ -73,62 +121,143 @@ export default function PlanPage() {
       const r = await fetch(`${getApiBase()}/plans`, { headers: authHeaders() });
       if (!r.ok) { setLoading(false); return; }
       const data: any[] = await r.json();
-      setPlans(data);
+      // SPR-010: Die API liefert Jan, Nov, Dez (Sortierung nach Monat ohne
+      // Jahr). Hier chronologisch nach Jahr, dann Monat.
+      const sortiert = sortierePlaene(data);
+      setPlans(sortiert);
 
-      // Bevorzugt: explizit angeforderter Plan (z. B. gerade generiert),
-      // dann aktueller Monat, sonst der erste Plan.
+      // Bevorzugt: URL-Parameter ?month=2026-12, dann explizit angeforderter
+      // Plan (z. B. gerade generiert), dann aktueller Monat, sonst der erste.
       const now = new Date();
       const currentMonth = now.getMonth() + 1;
       const currentYear = now.getFullYear();
-      let target = preferred
-        ? data.find(p => p.month === preferred.month && p.year === preferred.year)
+      const ausUrl = searchParams.get("month");
+      const [urlYear, urlMonth] = (ausUrl ?? "").split("-").map(Number);
+      let target = Number.isFinite(urlMonth)
+        ? sortiert.find((p) => p.month === urlMonth && p.year === urlYear)
         : undefined;
-      if (!target) target = data.find(p => p.month === currentMonth && p.year === currentYear);
-      if (!target && data.length > 0) target = data[0];
-      if (target) await selectPlan(target);
-    } catch(e) { setError("Fehler beim Laden der Pläne"); }
+      if (!target && preferred) {
+        target = sortiert.find((p) => p.month === preferred.month && p.year === preferred.year);
+      }
+      if (!target) target = sortiert.find((p) => p.month === currentMonth && p.year === currentYear);
+      if (!target && sortiert.length > 0) target = sortiert[sortiert.length - 1];
+      if (target) {
+        await selectPlan(target, Number(searchParams.get("week")) || undefined);
+      } else if (Number.isFinite(urlMonth)) {
+        setGenMonth(urlMonth);
+        setGenYear(urlYear);
+        setActivePlanLabel(germanMonthYear(urlMonth, urlYear));
+      }
+    } catch (e) { setError("Fehler beim Laden der Pläne"); }
     setLoading(false);
   }
 
-  async function selectPlan(p: any) {
+  async function selectPlan(p: any, weekNr?: number) {
     setActivePlanId(p.id);
     setActivePlanLabel(germanMonthYear(p.month, p.year));
+    setGenMonth(p.month);
+    setGenYear(p.year);
     try {
       const r = await fetch(`${getApiBase()}/plans/${p.id}/weeks`, { headers: authHeaders() });
-      const w = r.ok ? await r.json() : [];
+      const w: any[] = r.ok ? await r.json() : [];
       setWeeks(w);
       // F-01: Standard ist die WOCHE, in der wir gerade sind - nicht die erste
       // des Monats. Ein Plan, der im November in der Kalenderwoche 44 aufschlaegt,
       // obwohl heute KW 48 ist, wirkt wie ein Fehler.
-      const heute = new Date();
-      heute.setHours(0, 0, 0, 0);
-      const aktuell = (w as any[]).findIndex((x) => {
-        if (!x?.start_date) return false;
-        const start = new Date(`${x.start_date}T00:00:00`);
-        const ende = new Date(start);
-        ende.setDate(ende.getDate() + 7);
-        return heute >= start && heute < ende;
-      });
-      setSelectedWeek(aktuell >= 0 ? aktuell : 0);
-    } catch(e) { setError("Fehler beim Laden der Pläne"); }
+      // SPR-010: ?week=3 aus der URL hat Vorrang.
+      const ausUrl = weekNr != null ? (w as any[]).findIndex((x) => Number(x?.week_number) === weekNr) : -1;
+      const aktuell = (w as any[]).findIndex((x) => wocheEnthaeltHeute(x));
+      setSelectedWeek(ausUrl >= 0 ? ausUrl : aktuell >= 0 ? aktuell : 0);
+    } catch (e) { setError("Fehler beim Laden der Pläne"); }
   }
 
-  async function generatePlan() {
-    // Prüfe ob schon ein Plan für die Auswahl existiert (Backend macht Upsert)
-    const existing = plans.find(p => p.month === genMonth && p.year === genYear);
+  /** Monat ohne bestehenden Plan auswählen (dann kann er generiert werden). */
+  function selectMonatOhnePlan(month: number, year: number) {
+    setGenMonth(month);
+    setGenYear(year);
+    setActivePlanId(null);
+    setActivePlanLabel(germanMonthYear(month, year));
+    setWeeks([]);
+    setSelectedWeek(0);
+  }
+
+  // SPR-010: Monat/Woche in der URL spiegeln (?month=2026-12&week=3), damit
+  // Zurück-Button und geteilte Links denselben Stand zeigen. history.replaceState
+  // statt router.replace: kein zusätzlicher Navigations-Zyklus, kein Rerender.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(searchParams.toString());
+    params.set("month", monatsSchluessel(genMonth, genYear));
+    const wn = weeks[selectedWeek]?.week_number;
+    if (wn != null) params.set("week", String(wn));
+    else params.delete("week");
+    const ziel = `/dashboard/plan?${params.toString()}`;
+    if (`${window.location.pathname}${window.location.search}` !== ziel) {
+      window.history.replaceState(null, "", ziel);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [genMonth, genYear, selectedWeek, weeks]);
+
+  /**
+   * SPR-011: konkrete Zahlen für den Bestätigungsdialog.
+   * „Gerichte" = Anzahl Mahlzeiten im Zielmonat, „abgehakte Artikel" = Häkchen
+   * auf den Einkaufslisten der Wochen dieses Plans. Beides wird gemessen, nicht
+   * geschätzt – der Dialog nennt echte Zahlen statt „es geht etwas verloren".
+   */
+  async function zaehleVerluste(plan: any): Promise<{ dishes: number | null; checked: number | null }> {
+    // „Gerichte" = die tatsächlich geplanten Mahlzeiten (Slots). recipe_count
+    // der Planliste zählt nur unterschiedliche Rezepte – für den Dialog ist
+    // die Zahl der Plätze relevant, die neu gewürfelt werden.
+    let dishes: number | null =
+      typeof plan?.recipe_count === "number" ? plan.recipe_count : null;
+    let checked = 0;
+    try {
+      const w = await fetch(`${getApiBase()}/plans/${plan.id}/weeks`, { headers: authHeaders() });
+      const weeksOfPlan: any[] = w.ok ? await w.json() : [];
+      const slots = weeksOfPlan.reduce((n, x) => n + (x?.meal_slots?.length ?? 0), 0);
+      if (slots > 0) dishes = slots;
+      const cws = new Set(weeksOfPlan.map((x) => Number(x?.cw)).filter((n) => Number.isFinite(n)));
+      const gl = await fetch(`${getApiBase()}/grocery-lists`, { headers: authHeaders() });
+      const lists: any[] = gl.ok ? await gl.json() : [];
+      const passend = (lists || []).filter((l) => cws.has(Number(l?.cw ?? l?.week_number)));
+      for (const l of passend) {
+        const d = await fetch(`${getApiBase()}/grocery-lists/${l.id}`, { headers: authHeaders() });
+        if (!d.ok) continue;
+        const full = await d.json();
+        checked += (full?.items || []).filter((i: any) => i?.is_checked).length;
+      }
+    } catch {
+      /* Zahlen sind eine Zusatzinfo – der Dialog funktioniert auch ohne */
+    }
+    return { dishes, checked };
+  }
+
+  async function oeffneRegenDialog() {
+    const existing = plans.find((p) => p.month === genMonth && p.year === genYear);
     const label = germanMonthYear(genMonth, genYear);
-    const action = existing ? "aktualisiert" : "generiert";
-    if (existing) {
-      const ok = await askConfirm(
-        `Für ${label} existiert bereits ein Plan.`,
-        "Beim Fortfahren wird er aktualisiert: bereits getauschte Gerichte und Häkchen auf der Einkaufsliste gehen verloren.",
-      );
-      if (!ok) return;
-    } else {
+    if (!existing) {
       const ok = await askConfirm(`Neuen Plan für ${label} generieren?`);
       if (!ok) return;
+      await generatePlan(label, false);
+      return;
     }
+    const laufenderMonat =
+      existing.month === new Date().getMonth() + 1 && existing.year === new Date().getFullYear();
+    setRegen({
+      planId: existing.id,
+      label,
+      dishes: typeof existing.recipe_count === "number" ? existing.recipe_count : null,
+      checked: null,
+      counting: true,
+      nurAbMorgen: laufenderMonat,
+      swapsBehalten: false,
+      laufenderMonat,
+    });
+    const zahlen = await zaehleVerluste(existing);
+    setRegen((prev) => (prev ? { ...prev, ...zahlen, counting: false } : prev));
+  }
 
+  async function generatePlan(label: string, existing: boolean) {
     setLoading(true);
     setError("");
     const phasen = [
@@ -149,7 +278,15 @@ export default function PlanPage() {
         headers: { "Content-Type": "application/json", ...authHeaders() },
         // Beim Aktualisieren neu mischen: ohne "reshuffle" liefert der
         // deterministische Seed exakt denselben Plan ("Gerichte ändern sich nicht").
-        body: JSON.stringify({ month: genMonth, year: genYear, reshuffle: Boolean(existing) }),
+        // SPR-011: only_from_tomorrow / keep_swaps sind die beiden Optionen aus
+        // dem Dialog (Backend-Unterstützung siehe docs/e2e-fixstatus-w1-frontend.md).
+        body: JSON.stringify({
+          month: genMonth,
+          year: genYear,
+          reshuffle: Boolean(existing),
+          only_from_tomorrow: Boolean(regen?.nurAbMorgen),
+          keep_swaps: Boolean(regen?.swapsBehalten),
+        }),
       });
       if (!res.ok) {
         // 422 (Monats-Scope) / 400 (keine saisonal passenden Rezepte):
@@ -160,21 +297,38 @@ export default function PlanPage() {
           : err?.detail;
         setError(
           detail
-            ? `Plan für ${label} konnte nicht ${action} werden: ${detail}`
-            : `Plan für ${label} konnte nicht ${action} werden.`
+            ? `Plan für ${label} konnte nicht ${existing ? "aktualisiert" : "generiert"} werden: ${detail}`
+            : `Plan für ${label} konnte nicht ${existing ? "aktualisiert" : "generiert"} werden.`
         );
         clearInterval(phaseTimer);
         setGenPhase(null);
         setLoading(false);
         return;
       }
-      trackEvent("plan_generated", { month: genMonth, year: genYear, action });
+      trackEvent("plan_generated", { month: genMonth, year: genYear, action: existing ? "aktualisiert" : "generiert" });
       await loadData({ month: genMonth, year: genYear });
-    } catch(e) { setError("Fehler beim Laden der Pläne"); }
+      if (existing) {
+        // SPR-011: Toast statt stillem Neuaufbau.
+        setRegenToast(`${label} neu geplant`);
+      }
+    } catch (e) { setError("Fehler beim Laden der Pläne"); }
     clearInterval(phaseTimer);
     setGenPhase(null);
     setLoading(false);
   }
+
+  async function regenBestaetigen() {
+    if (!regen) return;
+    const { label } = regen;
+    setRegen(null);
+    await generatePlan(label, true);
+  }
+
+  useEffect(() => {
+    if (!regenToast) return;
+    const t = setTimeout(() => setRegenToast(null), 10000);
+    return () => clearTimeout(t);
+  }, [regenToast]);
 
   // F-04: Erst auswaehlen, dann tauschen - und rueckgaengig machen koennen.
   const [swapSheet, setSwapSheet] = useState<{
@@ -271,7 +425,9 @@ export default function PlanPage() {
     await handleSwap(info.slotId, info.recipeId, true);
   }
 
-  function currentCW() { const d=new Date(); const s=d.getTime(); const y=d.getFullYear(); const jan1=new Date(y,0,1); const days=Math.floor((s-jan1.getTime())/86400000); return Math.ceil((days+jan1.getDay()+1)/7); }
+  // SPR-010: Ein Steuerelement – alle Monate mit Plan plus die zwei planbaren
+  // Monate, chronologisch sortiert, mit dem laufenden Monat als "aktuell".
+  const monatChips = useMemo(() => monatAuswahl(plans, allowedMonths()), [plans]);
 
   // F-11: Waehrend der Generierung den Fortschritt zeigen statt eines
   // leeren Skeletons - der Vorgang dauert rund zehn Sekunden.
@@ -302,44 +458,63 @@ export default function PlanPage() {
     </section>
   );
 
+  const zielLabel = germanMonthYear(genMonth, genYear);
+  const zielHatPlan = plans.some((p) => p.month === genMonth && p.year === genYear);
+
   return (
     <section className="py-8">
       <div className="mb-4"><Link href="/dashboard" className="inline-flex min-h-[44px] items-center text-sprossa-green text-sm">← Dashboard</Link></div>
 
-      <div className="mb-6 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+      <div className="mb-4 flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
         <h1 className="flex items-center gap-2 font-display text-3xl font-bold text-sprossa-ink"><SprossMark size={26} color="#3A7D44" /><span>{activePlanLabel}</span></h1>
-        <div className="flex flex-wrap items-center gap-2">
-          <label className="flex items-center gap-1 text-sm text-sprossa-muted">
-            <span className="sr-only">Monat</span>
-            <select
-              value={`${genYear}-${String(genMonth).padStart(2, "0")}`}
-              onChange={(e) => {
-                const [year, month] = e.target.value.split("-").map(Number);
-                setGenYear(year);
-                setGenMonth(month);
-              }}
-              className="rounded-xl border border-sprossa-muted/20 bg-white px-3 py-2 text-sm text-sprossa-ink"
-            >
-              {monthOptions.map((o) => (
-                <option
-                  key={`${o.year}-${o.month}`}
-                  value={`${o.year}-${String(o.month).padStart(2, "0")}`}
-                >
-                  {germanMonthYear(o.month, o.year)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button onClick={generatePlan} className="rounded-xl bg-sprossa-green px-4 py-2 font-bold text-white hover:bg-sprossa-dark">
-            {plans.some(p => p.month === genMonth && p.year === genYear)
-              ? `${germanMonthYear(genMonth, genYear)} aktualisieren`
-              : `Plan für ${germanMonthYear(genMonth, genYear)} generieren`}
-          </button>
-        </div>
+        <button
+          onClick={oeffneRegenDialog}
+          // SPR-011: Der Seiten-Button ist sekundär – die destruktive Aktion
+          // sitzt im Dialog und ist dort rot. Vorher war beides dasselbe Grün.
+          className="inline-flex min-h-[44px] items-center rounded-xl border-2 border-sprossa-green px-4 text-sm font-bold text-sprossa-green hover:bg-sprossa-sage"
+        >
+          {zielHatPlan ? `${zielLabel} aktualisieren` : `Plan für ${zielLabel} generieren`}
+        </button>
       </div>
-      {plans.some(p => p.month === genMonth && p.year === genYear) && (
+
+      {/* SPR-010: EIN Steuerelement (Monat-Chips) statt Chips + Dropdown. */}
+      <div className="mb-3 flex flex-wrap gap-2">
+        {monatChips.map((m) => {
+          const aktiv = m.month === genMonth && m.year === genYear;
+          const aktuell = istAktuellerMonat(m.month, m.year);
+          return (
+            <button
+              key={monatsSchluessel(m.month, m.year)}
+              onClick={() => {
+                const p = plans.find((x) => x.month === m.month && x.year === m.year);
+                if (p) void selectPlan(p);
+                else selectMonatOhnePlan(m.month, m.year);
+              }}
+              aria-pressed={aktiv}
+              className={`inline-flex min-h-[44px] items-center gap-2 rounded-lg px-3 text-sm font-bold ${
+                aktiv
+                  ? "bg-sprossa-green text-white"
+                  : m.hasPlan
+                    ? "border border-sprossa-muted/30 text-sprossa-ink"
+                    : "border border-dashed border-sprossa-muted/40 text-sprossa-muted"
+              }`}
+            >
+              {germanMonthYear(m.month, m.year)}
+              {aktiv && <span aria-hidden="true">✓</span>}
+              {aktuell && (
+                <span className={`rounded-full px-2 py-0.5 text-[11px] font-extrabold uppercase tracking-wide ${aktiv ? "bg-white/20" : "bg-sprossa-sage text-sprossa-dark"}`}>
+                  aktuell
+                </span>
+              )}
+              {!m.hasPlan && <span className="text-[11px] font-normal">· noch kein Plan</span>}
+            </button>
+          );
+        })}
+      </div>
+
+      {zielHatPlan && (
         <p className="mb-4 text-sm text-sprossa-muted">
-          Für {germanMonthYear(genMonth, genYear)} existiert bereits ein Plan – er wird aktualisiert.
+          Für {zielLabel} existiert bereits ein Plan – „aktualisieren" würfelt ihn neu.
         </p>
       )}
 
@@ -349,24 +524,7 @@ export default function PlanPage() {
         </div>
       )}
 
-      {/* Archiv: Letzte 12 Pläne */}
-      {plans.length > 0 && (
-        <div className="mb-4 flex flex-wrap gap-2">
-          {plans.filter((_, i) => i < 12).map(p => {
-            const label = germanMonthYear(p.month, p.year);
-            const now = new Date();
-            const isCurrent = p.month === now.getMonth() + 1 && p.year === now.getFullYear();
-            return (
-              <button key={p.id} onClick={() => selectPlan(p)}
-                className={`min-h-[44px] rounded-lg px-3 text-sm font-bold ${activePlanId===p.id ? "bg-sprossa-green text-white" : isCurrent ? "bg-sprossa-dark text-white" : "border border-sprossa-muted/30 text-sprossa-ink"}`}>
-                {label}{isCurrent ? " ★" : ""}
-              </button>
-            );
-          })}
-        </div>
-      )}
-
-      {/* Keine Pläne */}
+      {/* Kein Plan für die Auswahl */}
       {plans.length === 0 && (
         <div className="rounded-xl border border-sprossa-ink/10 bg-white p-8 text-center">
           <CalendarDays className="mx-auto mb-3 size-8 text-sprossa-green" aria-hidden="true" />
@@ -375,18 +533,29 @@ export default function PlanPage() {
             Wähle einen Monat – die Gerichte richten sich nach euren Küchen,
             eurem Zeitbudget und den Allergien im Haushalt.
           </p>
-          <button onClick={generatePlan} className="rounded-xl bg-sprossa-green px-6 py-2 font-bold text-white"><CalendarDays className="inline size-4 align-[-2px]" aria-hidden="true" /> Ersten Plan generieren</button>
+          <button onClick={oeffneRegenDialog} className="inline-flex min-h-[44px] items-center rounded-xl bg-sprossa-green px-6 font-bold text-white"><CalendarDays className="inline size-4 align-[-2px]" aria-hidden="true" /> Ersten Plan generieren</button>
         </div>
       )}
 
-      {/* Wochen */}
+      {plans.length > 0 && !zielHatPlan && (
+        <div className="rounded-xl border border-sprossa-ink/10 bg-white p-8 text-center">
+          <p className="font-display text-lg font-semibold text-sprossa-ink">Noch kein Plan für {zielLabel}</p>
+          <p className="mx-auto mt-1 mb-4 max-w-sm text-sm text-sprossa-muted">
+            Der Monat ist planbar – ein Klick erzeugt Gerichte und Einkaufsliste.
+          </p>
+          <button onClick={oeffneRegenDialog} className="inline-flex min-h-[44px] items-center rounded-xl bg-sprossa-green px-6 font-bold text-white">Plan generieren</button>
+        </div>
+      )}
+
+      {/* Wochen – SPR-024: einheitlich „KW 51 · 14.–20.12." */}
       {weeks.length > 0 && (
         <div className="mb-4 flex flex-wrap gap-2">
-          {weeks.map((w,i) => (
-            <button key={i} onClick={()=>setSelectedWeek(i)}
+          {weeks.map((w, i) => (
+            <button key={i} onClick={() => setSelectedWeek(i)}
+              aria-pressed={selectedWeek === i}
               // min-h 44px: Wochen-Chips sind die Hauptnavigation auf dem Handy
-              className={`min-h-[44px] rounded-lg px-4 text-sm ${selectedWeek===i?"bg-sprossa-green text-white":"border border-sprossa-muted/30 text-sprossa-ink"}`}>
-              Woche {w.week_number}
+              className={`inline-flex min-h-[44px] items-center rounded-lg px-4 text-sm ${selectedWeek === i ? "bg-sprossa-green text-white" : "border border-sprossa-muted/30 text-sprossa-ink"}`}>
+              {weekLabel(w)}
             </button>
           ))}
         </div>
@@ -532,6 +701,107 @@ export default function PlanPage() {
           >
             Rückgängig
           </button>
+        </div>
+      )}
+
+      {/* SPR-011: Toast nach der Neuplanung */}
+      {regenToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed inset-x-4 bottom-24 z-40 mx-auto flex max-w-md items-center justify-between gap-3 rounded-xl bg-sprossa-ink px-4 py-3 text-white shadow-lg sm:bottom-6"
+        >
+          <span className="text-sm">✓ {regenToast}</span>
+          <button
+            onClick={() => setRegenToast(null)}
+            className="shrink-0 rounded-lg bg-white/15 px-3 py-1.5 text-sm font-bold hover:bg-white/25"
+          >
+            Schließen
+          </button>
+        </div>
+      )}
+
+      {/* SPR-011: Neuplanung – konkrete Zahlen, destruktive Aktion getrennt */}
+      {regen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-sprossa-ink/40 px-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="regen-title"
+          onClick={() => setRegen(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 id="regen-title" className="font-display text-xl font-bold text-sprossa-ink">
+              {regen.label} aktualisieren?
+            </h2>
+            <p className="mt-3 text-sm leading-relaxed text-sprossa-muted-strong">
+              {regen.counting ? (
+                <>Verluste werden gezählt …</>
+              ) : (
+                <>
+                  Beim Fortfahren werden{" "}
+                  <strong className="text-sprossa-ink">
+                    alle {formatNumber(regen.dishes ?? 0, 0, 0)} Mahlzeiten
+                  </strong>{" "}
+                  neu gewählt
+                  {regen.checked != null && regen.checked > 0 ? (
+                    <>
+                      {" "}und{" "}
+                      <strong className="text-sprossa-ink">
+                        {formatNumber(regen.checked, 0, 0)} abgehakte Artikel
+                      </strong>{" "}
+                      auf der Einkaufsliste gehen verloren
+                    </>
+                  ) : (
+                    <> – abgehakte Artikel auf der Einkaufsliste bleiben unberührt</>
+                  )}
+                  .
+                </>
+              )}
+            </p>
+
+            <div className="mt-4 space-y-2">
+              {regen.laufenderMonat && (
+                <label className="flex min-h-[44px] cursor-pointer items-center gap-3 rounded-xl border-2 border-sprossa-muted/20 px-3 text-sm text-sprossa-ink">
+                  <input
+                    type="checkbox"
+                    checked={regen.nurAbMorgen}
+                    onChange={(e) => setRegen((p) => (p ? { ...p, nurAbMorgen: e.target.checked } : p))}
+                    className="h-5 w-5 rounded border-sprossa-muted/30 text-sprossa-green"
+                  />
+                  Nur ab morgen neu planen – vergangene Tage bleiben stehen
+                </label>
+              )}
+              <label className="flex min-h-[44px] cursor-pointer items-center gap-3 rounded-xl border-2 border-sprossa-muted/20 px-3 text-sm text-sprossa-ink">
+                <input
+                  type="checkbox"
+                  checked={regen.swapsBehalten}
+                  onChange={(e) => setRegen((p) => (p ? { ...p, swapsBehalten: e.target.checked } : p))}
+                  className="h-5 w-5 rounded border-sprossa-muted/30 text-sprossa-green"
+                />
+                Getauschte Gerichte behalten
+              </label>
+            </div>
+
+            <div className="mt-6 flex gap-3 border-t-2 border-sprossa-muted/15 pt-4">
+              <button
+                onClick={() => setRegen(null)}
+                className="flex-1 rounded-xl border-2 border-sprossa-muted/30 px-4 py-3 font-semibold text-sprossa-ink"
+              >
+                Abbrechen
+              </button>
+              <button
+                onClick={regenBestaetigen}
+                // Rot, nicht Sprossa-Grün: die Aktion löscht Gerichte und Häkchen.
+                className="flex-1 rounded-xl bg-sprossa-error px-4 py-3 font-bold text-white hover:bg-sprossa-terracotta-ink"
+              >
+                Fortfahren
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
