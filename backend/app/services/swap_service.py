@@ -9,30 +9,27 @@ Regeln:
 - Niemals dasselbe Rezept zurückgeben, das bereits im Slot ist.
 - Bevorzugt Rezepte, die im aktuellen Plan noch nicht vorkommen.
 - Kein passendes Rezept → HTTP 409 (kein stiller Fallback).
-- Einkaufsliste: Die betroffene Wochen-Einkaufsliste wird gelöscht und
-  neu generiert. Das ist die einfachste korrekte Variante, da das
-  GroceryList-Modell kein "stale"-Flag besitzt. So wird beim nächsten
-  Abruf automatisch eine aktuelle Liste erzeugt (bzw. hier direkt neu
-  generiert).
+- Einkaufsliste: Die betroffene Wochen-Einkaufsliste wird inkrementell
+  aktualisiert (SPR-035): betroffene Mengen ändern sich, neue Artikel
+  kommen dazu, wegfallende verschwinden – Häkchen unbetroffener Artikel
+  bleiben stehen. Aggregation über denselben Service wie die initiale
+  Listenerstellung (SPR-036).
 """
 from typing import Optional
 from uuid import UUID
 
 from fastapi import HTTPException, status
-from sqlalchemy import delete as sa_delete, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.ownership import require_plan_owner
 from app.models.database import (
-    GroceryItem,
-    GroceryList,
     MealSlot,
     Recipe,
     RecipeIngredient,
     WeeklyPlan,
 )
-from app.repositories.grocery import GroceryListRepository
 from app.repositories.household import HouseholdRepository
 from app.repositories.member import MemberRepository
 from app.repositories.plan import (
@@ -41,8 +38,8 @@ from app.repositories.plan import (
     WeeklyPlanRepository,
 )
 from app.services.grocery_engine import (
-    generate_and_persist_grocery_list,
     iso_year_week,
+    sync_grocery_list_for_week,
 )
 from app.services.plan_generator import (
     _build_ingredient_index,
@@ -426,21 +423,15 @@ async def swap_slot_recipe(
         iso_week = weekly.week_number
     # Hinweis: weekly.week_number bleibt der interne Wochenzähler (1..5).
 
-    # ── 8. Einkaufsliste der betroffenen Woche invalidieren/neu erzeugen
-    # Da das Modell kein "stale"-Flag hat: bestehende Liste + Items der
-    # Woche löschen und neu generieren. So bleibt die Liste korrekt.
-    gl_repo = GroceryListRepository(db)
-    existing_lists = await gl_repo.get_by_plan(plan_id, week_number=iso_week)
-    for gl in existing_lists:
-        await db.execute(
-            sa_delete(GroceryItem).where(GroceryItem.grocery_list_id == gl.id)
-        )
-        await db.execute(sa_delete(GroceryList).where(GroceryList.id == gl.id))
-    await db.flush()
-
+    # ── 8. Einkaufsliste der betroffenen Woche inkrementell aktualisieren
+    # SPR-035: Vorher wurden Liste + Items der Woche gelöscht und neu erzeugt –
+    # damit waren alle Häkchen weg. Jetzt läuft ein Diff: betroffene Mengen
+    # werden angepasst, neue Artikel ergänzt, wegfallende entfernt; Häkchen
+    # unbetroffener Artikel bleiben stehen (Aggregation über denselben
+    # Service wie die initiale Listenerstellung, SPR-036).
     weekly_full = await weekly_repo.get_with_slots(weekly.id)
     if weekly_full:
-        await generate_and_persist_grocery_list(
+        await sync_grocery_list_for_week(
             weekly_full, db,
             household_id=plan.household_id,
             monthly_plan_id=plan_id,

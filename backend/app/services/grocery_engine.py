@@ -1407,6 +1407,127 @@ async def generate_and_persist_grocery_list(
     return grocery_list
 
 
+# ─── SPR-035: Inkrementelles Update statt Neuaufbau ──────────────────────
+# Ein Tausch löschte bisher Liste + Items der Woche und erzeugte sie neu –
+# damit waren alle Häkchen weg. Jetzt werden nur die betroffenen Posten
+# angepasst: Mengen ändern sich, neue Artikel kommen dazu, wegfallende
+# verschwinden. Häkchen unbetroffener Artikel bleiben stehen.
+
+async def sync_grocery_list_for_week(
+    weekly_plan: WeeklyPlan,
+    db: AsyncSession,
+    household_id: UUID,
+    monthly_plan_id: Optional[UUID] = None,
+    week_number: Optional[int] = None,
+    supermarket: Optional[str] = None,
+    segment_label: Optional[str] = None,
+) -> GroceryListModel:
+    """Aktualisiert die Wochen-Einkaufsliste per Diff (SPR-035).
+
+    - unveränderte Artikel bleiben unangetastet (Häkchen bleibt)
+    - geänderte Menge: Häkchen bleibt, solange die Menge nicht steigt
+    - steigt die Menge eines abgehakten Artikels: Artikel wird wieder offen
+      und bekommt den Hinweis "+250 g nachkaufen"
+    - neue Artikel werden ergänzt, wegfallende entfernt
+
+    Gibt es (noch) keine Liste für die Woche oder mehrere Tages-Segmente,
+    wird neu erzeugt – dann gibt es keinen Häkchen-Bestand zu erhalten.
+    """
+    rows = await aggregate_plan_slots(weekly_plan, db)
+
+    gl_repo = GroceryListRepository(db)
+    existing: list[GroceryListModel] = []
+    if monthly_plan_id is not None and week_number is not None:
+        existing = [
+            gl for gl in await gl_repo.get_by_plan(monthly_plan_id, week_number=week_number)
+            if gl.household_id == household_id
+        ]
+    if len(existing) != 1:
+        # Kein Bestand oder mehrere Segmente: sauber neu aufbauen.
+        if len(existing) > 1:
+            from sqlalchemy import delete as sa_delete
+
+            for gl in existing:
+                await db.execute(sa_delete(GroceryItemModel).where(GroceryItemModel.grocery_list_id == gl.id))
+                await db.execute(sa_delete(GroceryListModel).where(GroceryListModel.id == gl.id))
+            await db.flush()
+        return await generate_and_persist_grocery_list(
+            weekly_plan, db,
+            household_id=household_id,
+            monthly_plan_id=monthly_plan_id,
+            week_number=week_number,
+            supermarket=supermarket,
+            segment_label=segment_label,
+        )
+
+    grocery_list = existing[0]
+    gi_repo = GroceryItemRepository(db)
+    items = list(await gi_repo.get_by_list(grocery_list.id))
+
+    # Bestehende Posten nach kanonischem Zutaten-Namen indexieren – so
+    # treffen alte ("Pfeffer (grob)") und neue ("Pfeffer") Zeile zusammen.
+    by_group: dict[str, list] = defaultdict(list)
+    for item in items:
+        raw_name = item.ingredient.name if item.ingredient else ""
+        key = _group_key(raw_name, item.category_override)
+        by_group[key].append(item)
+
+    for row in rows:
+        key = row["group"]
+        matches = by_group.pop(key, [])
+        if not matches:
+            candidates = [i for i in (row.get("ingredient_ids") or []) if i is not None]
+            if not candidates:
+                continue
+            item = GroceryItemModel(
+                grocery_list_id=grocery_list.id,
+                ingredient_id=candidates[0],
+                quantity_total=row["quantity"],
+                unit=row["unit"],
+                category_override=row["category"],
+                notes=_row_notes(row),
+                is_checked=False,
+            )
+            db.add(item)
+            continue
+
+        item = matches[0]
+        # Dubletten derselben Zutat (Altbestand) entfernen.
+        for extra in matches[1:]:
+            await db.delete(extra)
+
+        same_unit = str(item.unit or "") == str(row["unit"] or "")
+        old_qty = float(item.quantity_total or 0)
+        new_qty = float(row["quantity"] or 0)
+
+        if same_unit and abs(old_qty - new_qty) < 1e-6:
+            continue  # unverändert: Zeile komplett in Ruhe lassen
+
+        if same_unit and new_qty > old_qty and item.is_checked:
+            # Mehr gebraucht als schon gekauft → wieder offen + Nachkauf-Hinweis.
+            delta = new_qty - old_qty
+            hint = f"+{_format_quantity(delta)} {_plural_unit(row['unit'], delta)} nachkaufen"
+            notes = _row_notes(row)
+            item.notes = f"{notes}; {hint}" if notes else hint
+            item.is_checked = False
+        else:
+            item.notes = _row_notes(row)
+
+        item.quantity_total = new_qty
+        item.unit = row["unit"]
+        item.category_override = row["category"]
+        item.ingredient_id = item.ingredient_id  # unverändert (stabile ID)
+
+    # Weggefallene Artikel löschen (Zutat kam im neuen Plan nicht mehr vor).
+    for leftover in by_group.values():
+        for item in leftover:
+            await db.delete(item)
+
+    await db.flush()
+    await db.refresh(grocery_list)
+    return grocery_list
+
+
 # ─── SPR-006 / SPR-037: Einkaufstag vor den Gerichten ────────────────────
 # Befund: Die Liste für Mo 14.–So 20.12. trug "Einkauf Sa 19.12." – also den
 # Samstag NACH den Gerichten. Richtig ist der Einkaufstag, ab dem die Liste
