@@ -8,6 +8,7 @@ import Link from "next/link";
 import { authHeaders, getApiBase } from "../../../lib/auth";
 import { formatQuantity, scaleInstructions } from "../../../lib/format";
 import { formatNumber } from "../../../lib/numbers";
+import { LEGACY_ALLERGEN_SLUGS, tagAnzeige } from "../../../../lib/recipe-tags";
 import { CalendarDays, UtensilsCrossed } from "lucide-react";
 
 const TRIVIAL_TIPS = [
@@ -67,6 +68,11 @@ export default function RecipeDetailPage() {
   const searchParams = useSearchParams();
   const [recipe, setRecipe] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  // SPR-017: Slug → Klartext aus GET /meta/vocabulary (dieselbe Quelle wie im
+  // Katalog) + die Menge der Allergen-Slugs, damit sie nicht als Tag-Chips
+  // erscheinen, sondern als „Enthält: …".
+  const [tagVokabular, setTagVokabular] = useState<Map<string, string>>(new Map());
+  const [allergenSlugs, setAllergenSlugs] = useState<Set<string>>(new Set());
   const [checked, setChecked] = useState<Set<string>>(new Set());
   // D-08: Kochmodus
   const [cookOpen, setCookOpen] = useState(false);
@@ -105,6 +111,27 @@ export default function RecipeDetailPage() {
       .then(d => { setRecipe(d); setLoading(false); })
       .catch(() => setLoading(false));
 
+    // SPR-017: Vokabelliste (Slug → Klartext + Allergen-Slugs) parallel laden.
+    // Fällt sie aus, greift der Fallback in lib/recipe-tags.ts.
+    fetch(`${getApiBase()}/meta/vocabulary`, { headers: authHeaders() })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((v) => {
+        if (!v) return;
+        const labels = new Map<string, string>();
+        for (const t of Array.isArray(v.tags) ? v.tags : []) {
+          if (t?.slug && t?.label) labels.set(t.slug, t.label);
+        }
+        setTagVokabular(labels);
+        setAllergenSlugs(
+          new Set(
+            (Array.isArray(v.allergens) ? v.allergens : [])
+              .map((a: any) => a?.slug)
+              .filter(Boolean),
+          ),
+        );
+      })
+      .catch(() => {});
+
     // L-05: bestehende Bewertung laden. Nur setzen, solange der Nutzer nicht
     // selbst schon getippt hat - sonst springt die Auswahl zurueck.
     let abgebrochen = false;
@@ -128,6 +155,19 @@ export default function RecipeDetailPage() {
   const kidTip = (recipe.kid_friendly_tip || "").trim();
   const normalizeTip = (s: string) => s.toLowerCase().replace(/[.!?]+$/, "").replace(/\s+/g, " ").trim();
   const showKidTip = kidTip.length > 15 && !TRIVIAL_TIPS.map(normalizeTip).includes(normalizeTip(kidTip));
+
+  // SPR-017: Allergene sind eigene Daten, keine Tag-Chips. Das Detail liefert
+  // (noch) keine `allergens`/`allergen_labels` – bis das Backend sie mitgibt,
+  // werden die Allergen-Slugs aus der Vokabelliste aus den Tags herausgezogen
+  // und als „enthält: …" gerendert.
+  const rohTags: string[] = Array.isArray(recipe.tags) ? recipe.tags : [];
+  const istAllergenTag = (t: string) =>
+    allergenSlugs.has(t) || LEGACY_ALLERGEN_SLUGS.includes(t);
+  const sichtbareTags = rohTags.filter((t) => !istAllergenTag(t));
+  const allergenLabels: string[] =
+    Array.isArray(recipe.allergen_labels) && recipe.allergen_labels.length > 0
+      ? recipe.allergen_labels
+      : rohTags.filter(istAllergenTag).map((t) => tagAnzeige(t, tagVokabular));
 
   return (
     <section className="mx-auto max-w-[820px] py-8">
@@ -179,23 +219,26 @@ export default function RecipeDetailPage() {
           )}
         </div>
 
-        {/* F-06: Allergene getrennt und in Klartext (EU-14) */}
-        {(recipe.allergen_labels || []).length > 0 && (
+        {/* F-06/SPR-017: Allergene in Klartext als „enthält: …", nicht als
+            Tag-Chips – sonst stehen `gluten` & Co. zwischen Küchen-Tags. */}
+        {allergenLabels.length > 0 && (
           <div className="mt-4 rounded-xl border border-sprossa-ink/10 bg-sprossa-sage/40 p-3">
             <p className="text-xs font-semibold uppercase tracking-wide text-sprossa-muted">
-              Enthält
+              Allergene
             </p>
             <p className="mt-1 text-sm text-sprossa-ink">
-              {(recipe.allergen_labels as string[]).join(", ")}
+              enthält: {allergenLabels.join(", ")}
             </p>
           </div>
         )}
 
-        {/* Tags */}
-        {(recipe.tags || []).length > 0 && (
+        {/* Tags – SPR-017: Slugs über das Label-Mapping des Katalogs anzeigen. */}
+        {sichtbareTags.length > 0 && (
           <div className="flex flex-wrap gap-2 mt-3">
-            {((recipe.tag_labels as string[]) || (recipe.tags as string[]) || []).map((t: string) => (
-              <span key={t} className="rounded-full bg-sprossa-cream px-3 py-1 text-xs font-medium text-sprossa-muted">{t}</span>
+            {sichtbareTags.map((slug: string) => (
+              <span key={slug} className="rounded-full bg-sprossa-cream px-3 py-1 text-xs font-medium text-sprossa-muted">
+                {tagAnzeige(slug, tagVokabular)}
+              </span>
             ))}
           </div>
         )}
@@ -319,3 +362,4 @@ export default function RecipeDetailPage() {
     </section>
   );
 }
+
