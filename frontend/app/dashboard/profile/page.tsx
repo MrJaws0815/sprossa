@@ -390,7 +390,12 @@ export default function ProfilePage() {
       <div className="mb-8 rounded-xl border border-sprossa-ink/10 bg-white p-6">
         <h2 className="mb-4 font-display text-xl font-semibold text-sprossa-ink">🏠 Haushalt & Mitglieder</h2>
         <div className="space-y-3">
-          <input type="text" className="w-full rounded-xl border border-sprossa-muted/20 px-4 py-3 text-sprossa-ink"
+          {/* SPR-028: benanntes Feld statt eines anonymen Textinputs. */}
+          <label htmlFor="haushaltsname" className="block text-sm font-semibold text-sprossa-ink">
+            Name des Haushalts
+          </label>
+          <input id="haushaltsname" type="text" name="household_name" autoComplete="organization"
+            className="w-full rounded-xl border-2 border-sprossa-muted/20 px-4 py-3 text-sprossa-ink"
             value={householdName} onChange={(e) => setHouseholdName(e.target.value)} />
         </div>
 
@@ -603,6 +608,8 @@ export default function ProfilePage() {
               <div key={m.id} className="flex items-center gap-3">
                 <span className="text-sm text-sprossa-ink w-32">{m.name}{m.age ? ` (${m.age} J.)` : ""}</span>
                 <input type="range" min="0.25" max="2.0" step="0.05"
+                  // SPR-028: der Slider hatte kein Label – Screenreader lasen nur „Schieberegler".
+                  aria-label={`Portionsfaktor für ${m.name}`}
                   value={portionFactors[m.id] || 1.0}
                   onChange={(e) => {
                     const pf = {...portionFactors};

@@ -495,6 +495,8 @@ export default function GroceryPage() {
                         type="checkbox"
                         checked={erledigt}
                         onChange={toggle}
+                        // SPR-028: ohne eigenen Namen lesen Screenreader nur „on" vor.
+                        aria-label={`${item.ingredient_name || "Zutat"} abhaken`}
                         className="h-5 w-5 shrink-0 rounded border-sprossa-muted/30 text-sprossa-green"
                       />
                       {/* SPR-023: durchgestrichen UND reduzierte Deckkraft.

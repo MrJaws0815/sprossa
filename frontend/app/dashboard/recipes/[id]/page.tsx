@@ -325,6 +325,8 @@ export default function RecipeDetailPage() {
                               s.has(key) ? s.delete(key) : s.add(key);
                               setChecked(s);
                             }}
+                            // SPR-028: eigener Name – die Checkbox wurde als „on" vorgelesen.
+                            aria-label={`${label} abhaken`}
                             className="h-5 w-5 shrink-0 rounded border-sprossa-muted/30 text-sprossa-green focus:ring-sprossa-green"
                           />
                           <span className={`text-sm ${checked.has(key) ? "line-through text-sprossa-muted" : "text-sprossa-ink"}`}>

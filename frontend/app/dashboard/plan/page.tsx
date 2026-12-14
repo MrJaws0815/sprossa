@@ -725,6 +725,9 @@ export default function PlanPage() {
                   key={o.recipe_id}
                   onClick={() => handleSwap(swapSheet.slotId, o.recipe_id)}
                   disabled={swappingSlotId === swapSheet.slotId}
+                  // SPR-028: zugänglicher Name inkl. Zeit – der Button bestand
+                  // nur aus Bild + Textfragmenten ohne Zusammenhang.
+                  aria-label={`${o.title} wählen${o.minutes > 0 ? `, ${o.minutes} Minuten` : ""}`}
                   className="flex w-full items-center gap-3 rounded-xl border border-sprossa-ink/10 p-3 text-left hover:border-sprossa-green disabled:opacity-50"
                 >
                   {o.image_url && (
