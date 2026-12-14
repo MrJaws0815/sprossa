@@ -26,6 +26,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.core.allergens import TAG_HINWEISE, kanonisch as allergen_kanonisch
 from app.models.database import (
     GroceryItem, GroceryList, Ingredient, MealSlot, MonthlyPlan, Recipe,
     RecipeIngredient, WeeklyPlan,
@@ -859,6 +860,70 @@ def _build_allergen_tags(member_allergies: list[str]) -> set[str]:
     return tags
 
 
+def _plain_norm(value: str) -> str:
+    """Kleinschreibung + Umlaute aufgeloest, ohne Buchstaben-Kollaps.
+
+    ``_norm_allergen`` zieht Doppelbuchstaben zusammen (fuer den
+    Zutatenvergleich noetig); fuer Schluessel-Lookups („nuesse") waere das
+    fatal, deshalb diese separate Normalisierung.
+    """
+    table = str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue", "ß": "ss"})
+    return (value or "").strip().lower().translate(table).replace(" ", "_")
+
+
+# Schreibweisen, die weder in ALLERGENE noch in ALIASE stehen.
+ALLERGEN_NAMEN_ALIASE: dict[str, str] = {
+    "nuss": "schalenfruechte",
+    "nuts": "schalenfruechte",
+    "dairy": "milch",
+    "eier": "ei",
+    "egg": "ei",
+}
+
+
+def _build_allergen_keys(member_allergies: list[str]) -> set[str]:
+    """SPR-002a: Kanonische Allergen-Schluessel der Profil-Allergien.
+
+    Alles laeuft ueber ``app.core.allergens.kanonisch`` - damit treffen alte
+    Profil-Eingaben („laktose", „nuesse") und das strukturierte Rezeptfeld
+    („milch", „schalenfruechte") denselben Schluessel.
+    """
+    keys: set[str] = set()
+    for allergy in member_allergies or []:
+        norm = _plain_norm(str(allergy))
+        if not norm:
+            continue
+        key = allergen_kanonisch(ALLERGEN_NAMEN_ALIASE.get(norm, norm))
+        if key:
+            keys.add(key)
+    return keys
+
+
+def _recipe_allergen_keys(recipe: object) -> set[str] | None:
+    """Allergen-Schluessel eines Rezepts, primaehr aus ``r.allergens``.
+
+    Rueckgabe ``None`` heisst „kein Befund": das Rezept hat weder ein
+    gefuelltes ``allergens``-Feld noch einen Allergen-Tag. Nur dann darf die
+    Tag-Ebene als Hinweis gelten; ein leeres Array ist *keine* Freigabe,
+    sondern unbekannt (Zutaten-Heuristik entscheidet weiter).
+    """
+    raw = getattr(recipe, "allergens", None)
+    if raw:
+        keys = {allergen_kanonisch(_plain_norm(str(a))) for a in raw if a}
+        keys.discard("")
+        if keys:
+            return keys
+
+    # Fallback nur fuer Rezepte ohne strukturierten Befund.
+    tags = getattr(recipe, "tags", None) or []
+    hints: set[str] = set()
+    for tag in tags:
+        hinweis = TAG_HINWEISE.get(_plain_norm(str(tag)))
+        if hinweis:
+            hints.add(allergen_kanonisch(hinweis))
+    return hints or None
+
+
 def _build_allergen_categories(member_allergies: list[str]) -> set[str]:
     """Baut ein Set von ingredient.category-Werten (normalisiert), die Allergene triggern."""
     category_map: dict[str, set[str]] = {
@@ -880,22 +945,31 @@ def _filter_by_allergens(
     ing_id_to_cat: dict[UUID, str],
     recipe_ing_ids: dict[UUID, list[UUID]],
 ) -> list[Recipe]:
-    """Task 17: Entferne Rezepte, deren Zutaten Allergene enthalten."""
+    """Task 17 / SPR-002a: Entferne Rezepte, die ein Allergen enthalten.
+
+    Reihenfolge der Pruefung:
+    1. ``r.allergens`` - strukturierter Befund, kanonisch verglichen.
+    2. Allergen-Tags (``TAG_HINWEISE``) - nur Fallback fuer Rezepte OHNE
+       Befund, sonst wuerde ein leeres Array als Freigabe wirken.
+    3. Zutaten-Heuristik - dritte Stufe, laeuft fuer jedes Rezept. Sie ist
+       der einzige Schutz fuer Rezepte mit leerem ``allergens``-Array, deren
+       Zutaten trotzdem ein Allergen enthalten.
+    """
     if not member_allergies:
         return recipes
 
     allergen_names = _build_allergen_set(member_allergies)
-    allergen_tags = _build_allergen_tags(member_allergies)
+    allergen_keys = _build_allergen_keys(member_allergies)
     allergen_cats = _build_allergen_categories(member_allergies)
 
     filtered: list[Recipe] = []
     for r in recipes:
-        # 1. Tag-Ebene: der Katalog taggt Allergene bereits (gluten, nuesse, ...).
-        recipe_tags = {_norm_allergen(t) for t in (r.tags or [])}
-        if recipe_tags & allergen_tags:
+        # 1./2. Strukturierter Befund, bei fehlendem Befund Tag-Hinweise.
+        recipe_keys = _recipe_allergen_keys(r)
+        if recipe_keys and recipe_keys & allergen_keys:
             continue
 
-        # 2. Zutaten-Ebene: fängt Rezepte, die (noch) nicht getaggt sind.
+        # 3. Zutaten-Ebene: faengt Rezepte, die (noch) nicht befundet sind.
         has_allergen = False
         for ing_id in recipe_ing_ids.get(r.id, []):
             ing_name = _norm_allergen(ing_id_to_name.get(ing_id, ""))

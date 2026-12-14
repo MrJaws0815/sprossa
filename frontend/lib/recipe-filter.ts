@@ -77,10 +77,42 @@ export type FilterOptionen = {
   tagLabel?: (slug: string) => string;
 };
 
+/**
+ * SPR-002a: Alt-Schreibweisen auf die 14 EU-Allergene abbilden.
+ *
+ * Profil- und URL-Eingaben von früher heißen „laktose" bzw. „nuesse", das
+ * strukturierte Rezeptfeld (`RecipeOut.allergens`) führt „milch" und
+ * „schalenfruechte". Ohne Auflösung liefe der „ohne"-Filter bei alten Links
+ * ins Leere.
+ */
+const ALLERGEN_ALIASE: Record<string, string> = {
+  laktose: "milch",
+  milch: "milch",
+  nuesse: "schalenfruechte",
+  nuss: "schalenfruechte",
+  nuts: "schalenfruechte",
+  schalenfruechte: "schalenfruechte",
+  eier: "ei",
+  ei: "ei",
+  egg: "ei",
+  erdnuesse: "erdnuss",
+  erdnuss: "erdnuss",
+  garnelen: "krebstiere",
+  meeresfruechte: "weichtiere",
+  thunfisch: "fisch",
+  lachs: "fisch",
+};
+
+/** Allergen-Slug kanonisch machen (klein, Umlaute aufgelöst, Alt-Namen gemappt). */
+export function kanonischesAllergen(slug: string): string {
+  const n = normalisiereSuche(slug).replace(/ /g, "_");
+  return ALLERGEN_ALIASE[n] ?? n;
+}
+
 export function filtereRezepte<T extends RecipeLike>(rezepte: T[], opt: FilterOptionen): T[] {
   const tokens = opt.tokens ?? [];
   const tags = opt.tags ?? [];
-  const ohne = opt.ohne ?? [];
+  const ohne = (opt.ohne ?? []).map(kanonischesAllergen).filter(Boolean);
   const geplant = opt.geplanteIds instanceof Set ? opt.geplanteIds : new Set(opt.geplanteIds ?? []);
   const maxTime = opt.maxTime ? Number(opt.maxTime) : 0;
 
@@ -92,7 +124,11 @@ export function filtereRezepte<T extends RecipeLike>(rezepte: T[], opt: FilterOp
     }
     if (opt.nurGeplante && r.id != null && !geplant.has(r.id)) return false;
     if (tags.length > 0 && !tags.every((t) => (r.tags ?? []).includes(t))) return false;
-    if (ohne.length > 0 && (r.allergens ?? []).some((a) => ohne.includes(a))) return false;
+    if (
+      ohne.length > 0 &&
+      (r.allergens ?? []).some((a) => ohne.includes(kanonischesAllergen(a)))
+    )
+      return false;
     return passtZurSuche(r, tokens, opt.tagLabel);
   });
 }
