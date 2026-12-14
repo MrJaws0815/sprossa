@@ -24,6 +24,7 @@ from app.models.database import (
 
 from app.core.database import get_db
 from app.core.dependencies import get_current_user_id
+from app.jobs.plan_lifecycle import plan_lifecycle_status
 from app.services.enrich import allergene_anzeigen, tags_anzeigen
 from app.schemas.api import (
     RecipeCreate, RecipeOut, IngredientCreate, IngredientOut,
@@ -1058,7 +1059,9 @@ async def list_plans(
             month_name=month_name,
             weeks_count=weeks_count,
             recipe_count=recipe_count,
-            status=p.status,
+            # SPR-040: Zustand aus Monat/Jahr ableiten – der gespeicherte Wert
+            # stand seit dem Anlegen unverändert auf "draft".
+            status=plan_lifecycle_status(p.month, p.year),
             focus_tags=p.focus_tags or [],
             generated_at=p.generated_at,
             notes=p.notes,
@@ -1086,7 +1089,7 @@ async def get_plan(
         month_name=month_name,
         weeks_count=weeks_count,
         recipe_count=recipe_count,
-        status=plan.status,
+        status=plan_lifecycle_status(plan.month, plan.year),
         focus_tags=plan.focus_tags or [],
         generated_at=plan.generated_at,
         notes=plan.notes,
