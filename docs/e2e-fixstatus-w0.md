@@ -59,3 +59,46 @@ Die beiden nicht gemessenen AKs wurden nachgeholt (Probe: `tsc app/lib/format.ts
 Fix: `0aaedf0` (gleiche Datei, `PORTION_UNITS`-Klasse, Stück → 0,5-Schritte, `scaleInstructions` nutzt `formatQuantity` direkt). Werte **nach** dem Fix gemessen: `670 ml Milch`, `170 g Käse`, `3,5 Dose`, `2 Prise`, `3,5 Zehe`, `7 Portionen`, `1,5 Zwiebel`, `0,5 Bund`, `260 g`, Minuten/°C unverändert. `tsc --noEmit` grün.
 
 **Lehre für kommende Runden:** „`tsc` grün" ist für Textformatierung kein Beleg. Eine reine Anzeige-Funktion ohne Wertprobe gilt als ungeprüft — die Probe kostet 15 Sekunden (`tsc`-Einzeldatei + `node`) und fand hier drei Fehler, die alle in der UI sichtbar gewesen wären.
+
+---
+
+## Live-Verifikation SPR-033/034 (PM, 14.12. 20:45)
+
+**Erster Versuch: beide AKs FAIL gegen die laufende API** — obwohl der Fix committet war. Ursache:
+Das Backend-Image hat **keinen Code-Mount**, der Container lief 6 Tage mit dem alten Stand
+(`docker exec … grep -c sync_dependent_repeat_slots /app/app/services/swap_service.py` → **0**).
+Ein Commit ist kein Deploy — auch nicht auf der Testinstanz.
+
+Behoben (Test-Instanz, **kein Prod-Eingriff**):
+
+```bash
+bash scripts/backup_db.sh test          # 2,4 MB, sprossa_test_20261214_204100.dump
+DOCKER_BUILDKIT=0 docker compose -p sprossa-test -f docker-compose.test.yml build backend
+docker rm -f sprossa-test-backend       # Namenskonflikt, sonst kein Recreate
+docker compose -p sprossa-test -f docker-compose.test.yml up -d --no-deps backend
+# Netze geprüft: ['sprossa-test_default']  ·  /health 200  ·  grep im Container: 2
+```
+
+Danach, gemessen über die Live-API mit frischem Probe-Konto (Benchmark-Persona, Cook-once an):
+
+| Ticket | Ergebnis | Beleg |
+|---|---|---|
+| **SPR-033** | **OK** | Kochtag `2027-01-04` getauscht → Folgetag hat denselben neuen Titel, **kein** `is_repeat=True` ohne Quellgericht mehr; `verwaiste Reste: keine` |
+| **SPR-034** | **OK** | Reste-Slot getauscht → `is_repeat=False`, Multiplikator `0.75` (Haushaltsfaktor) statt `1.5`; gewählte Alternative wurde exakt übernommen |
+
+**Zwei neue Befunde aus derselben Messung:**
+
+1. **SPR-043 (P2):** Wird am Kochtag eine Alternative gewählt, die **nicht** cook-once-tauglich ist,
+   wird der Folgetag ein normaler Slot — aber mit **demselben Gericht**. Ergebnis: zwei identische
+   Abendessen an zwei Tagen, beide als eigenständige Mahlzeit ohne „Reste"-Kennzeichnung. Das AK
+   ist erfüllt (kein verwaister 🔄), die UX nicht: das Ticket fordert „eigener Slot mit **eigenem
+   Gericht**". Fix: abhängigen Slot auf ein unabhängiges Gericht setzen oder als „Reste von gestern"
+   kennzeichnen und Menge verdoppeln.
+2. **SPR-044 (P3):** `SwapRequest` hat kein `extra="forbid"`. Ein falscher Feldname
+   (`new_recipe_id` statt `recipe_id`) wird **still ignoriert**, der Server tauscht dann zufällig —
+   die UI-Auswahl wirkt, als hätte sie nicht funktioniert. Belegt: mit `new_recipe_id` kam ein
+   anderes Gericht als die gewählte Alternative, mit `recipe_id` exakt die gewählte.
+
+**Probe-Skript (wiederverwendbar):** `~/.hermes/profiles/sprossa-pm/cache/scratch/swap_semantics_probe.py`
+– registriert ein Wegwerf-Konto, baut Haushalt + Persona, generiert den Plan, findet ein Koch-/Reste-Paar,
+tauscht beide Seiten und prüft die AKs. Kein Browser-Login, kein Passwort im Klartext.
