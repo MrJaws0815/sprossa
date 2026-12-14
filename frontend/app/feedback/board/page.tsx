@@ -7,9 +7,10 @@ import { getApiBase } from "../../lib/auth";
  * Interne Board-Verwaltung: Status eines Eintrags ändern oder löschen.
  *
  * Zugang über den internen Dashboard-Zugang (HTTP Basic). Die Zugangsdaten
- * werden nur im sessionStorage des Browsers gehalten und bei jeder Änderung
- * mitgeschickt – der Server prüft sie (401 ohne gültige Daten). Kein Passwort
- * im Code, kein zusätzlicher Endpunkt ohne Prüfung.
+ * leben nur im React-State dieser Seite und werden bei jeder Änderung
+ * mitgeschickt – der Server prüft sie (401 ohne gültige Daten). Bewusst
+ * NICHT im sessionStorage (SPR-031): dort standen sie als Klartext und
+ * überlebten einen Reload. Kein Passwort im Code.
  */
 
 type Status =
@@ -45,27 +46,19 @@ const STATUS_LABEL: Record<Status, string> = {
 };
 
 export default function FeedbackBoardAdmin() {
-  const [user, setUser] = useState("sprossa");
+  // SPR-031: kein vorbelegter Benutzername („sprossa") mehr – der verriet die
+  // halbe Zugangskombination an jeden, der die Seite öffnete.
+  const [user, setUser] = useState("");
   const [pass, setPass] = useState("");
   const [angemeldet, setAngemeldet] = useState(false);
   const [items, setItems] = useState<Item[]>([]);
   const [fehler, setFehler] = useState("");
   const [status, setStatus] = useState("");
-
-  useEffect(() => {
-    // Zugangsdaten aus dem sessionStorage übernehmen (verschwindet beim Schließen).
-    const gespeichert = sessionStorage.getItem("sprossa_board_auth");
-    if (gespeichert) {
-      try {
-        const { u, p } = JSON.parse(gespeichert);
-        setUser(u);
-        setPass(p);
-        setAngemeldet(true);
-      } catch {
-        /* ignorieren */
-      }
-    }
-  }, []);
+  // SPR-031: Lockout nach mehreren Fehlversuchen (Client-Seite; das echte
+  // Rate-Limit gehört in die API – siehe docs/e2e-fixstatus-w1-frontend.md).
+  const [fehlversuche, setFehlversuche] = useState(0);
+  const [gesperrtBis, setGesperrtBis] = useState(0);
+  const [loeschenBestaetigen, setLoeschenBestaetigen] = useState<string | null>(null);
 
   const authHeader = useCallback(() => {
     return "Basic " + btoa(`${user}:${pass}`);
@@ -89,6 +82,13 @@ export default function FeedbackBoardAdmin() {
 
   async function anmelden(e: React.FormEvent) {
     e.preventDefault();
+    // SPR-031: Nach 5 Fehlversuchen 60 s Sperre. Das ist die Client-Seite der
+    // Härtung – ein Brute-Force-Schutz über IP/Account muss in der API sitzen
+    // (Backend-Abhängigkeit, siehe docs/e2e-fixstatus-w1-frontend.md).
+    if (Date.now() < gesperrtBis) {
+      setFehler(`Zu viele Fehlversuche. Noch ${Math.ceil((gesperrtBis - Date.now()) / 1000)} s warten.`);
+      return;
+    }
     // Prüfen, ob die Daten wirklich Admin-Rechte haben: Testweise ein
     // PATCH auf eine nicht existierende ID -> 401 heisst falsch, 404 heisst ok.
     try {
@@ -98,10 +98,20 @@ export default function FeedbackBoardAdmin() {
         body: JSON.stringify({ status: "backlog" }),
       });
       if (r.status === 401) {
-        setFehler("Zugangsdaten passen nicht.");
+        const versuche = fehlversuche + 1;
+        setFehlversuche(versuche);
+        if (versuche >= 5) {
+          setGesperrtBis(Date.now() + 60_000);
+          setFehlversuche(0);
+          setFehler("Zu viele Fehlversuche – 60 Sekunden gesperrt.");
+        } else {
+          setFehler(`Zugangsdaten passen nicht (Versuch ${versuche} von 5).`);
+        }
         return;
       }
-      sessionStorage.setItem("sprossa_board_auth", JSON.stringify({ u: user, p: pass }));
+      // Keine Speicherung im sessionStorage: die Zugangsdaten bleiben nur im
+      // State dieser Seite und sind mit dem Tab weg.
+      setFehlversuche(0);
       setFehler("");
       setAngemeldet(true);
     } catch {
@@ -136,7 +146,13 @@ export default function FeedbackBoardAdmin() {
   }
 
   async function loeschen(item: Item) {
-    if (!window.confirm(`"${item.title}" wirklich löschen?`)) return;
+    // Kein window.confirm (blockiert den Tab, auf dem Handy wie ein Systemfehler):
+    // erster Klick fragt nach, zweiter löscht.
+    if (loeschenBestaetigen !== item.id) {
+      setLoeschenBestaetigen(item.id);
+      return;
+    }
+    setLoeschenBestaetigen(null);
     setStatus(item.id);
     try {
       const r = await fetch(`${getApiBase()}/feedback/items/${item.id}`, {
@@ -163,8 +179,8 @@ export default function FeedbackBoardAdmin() {
           Board-Verwaltung
         </h1>
         <p className="mt-2 text-[15px] text-sprossa-muted-strong">
-          Interner Zugang wie beim Dashboard. Die Daten bleiben nur in dieser
-          Browser-Sitzung.
+          Interner Zugang. Die Zugangsdaten bleiben nur in diesem Tab und
+          werden nicht gespeichert.
         </p>
         <form onSubmit={anmelden} className="mt-6 space-y-3">
           <label className="flex flex-col gap-1.5">
@@ -188,7 +204,8 @@ export default function FeedbackBoardAdmin() {
           </label>
           <button
             type="submit"
-            className="w-full rounded-[14px] bg-sprossa-green px-6 py-3 font-extrabold text-white hover:bg-sprossa-dark"
+            disabled={Date.now() < gesperrtBis}
+            className="w-full rounded-[14px] bg-sprossa-green px-6 py-3 font-extrabold text-white hover:bg-sprossa-dark disabled:opacity-50"
           >
             Anmelden
           </button>
@@ -220,9 +237,9 @@ export default function FeedbackBoardAdmin() {
           <button
             type="button"
             onClick={() => {
-              sessionStorage.removeItem("sprossa_board_auth");
               setAngemeldet(false);
               setPass("");
+              setUser("");
             }}
             className="rounded-lg border border-sprossa-ink/15 px-3 py-2 text-[13px] font-bold text-sprossa-ink"
           >
@@ -282,13 +299,32 @@ export default function FeedbackBoardAdmin() {
                   </select>
                 </td>
                 <td className="px-4 py-3 text-right">
-                  <button
-                    type="button"
-                    onClick={() => loeschen(item)}
-                    className="text-[13px] font-bold text-sprossa-terracotta-ink underline"
-                  >
-                    löschen
-                  </button>
+                  {loeschenBestaetigen === item.id ? (
+                    <span className="inline-flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => loeschen(item)}
+                        className="min-h-11 rounded-lg bg-sprossa-terracotta-ink px-3 text-[13px] font-bold text-white"
+                      >
+                        wirklich löschen
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setLoeschenBestaetigen(null)}
+                        className="min-h-11 rounded-lg border border-sprossa-ink/15 px-3 text-[13px] font-bold text-sprossa-ink"
+                      >
+                        abbrechen
+                      </button>
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => loeschen(item)}
+                      className="min-h-11 text-[13px] font-bold text-sprossa-terracotta-ink underline"
+                    >
+                      löschen
+                    </button>
+                  )}
                 </td>
               </tr>
             ))}

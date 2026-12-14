@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { getApiBase } from "../lib/auth";
+import { authHeaders, getApiBase } from "../lib/auth";
 
 // Das Board lebt von aktuellen Stimmen: nicht vorrendern und beim Zurück-
 // navigieren nicht den Router-Cache zeigen (sonst alter Status nach Wechsel).
@@ -77,6 +77,25 @@ export default function FeedbackBoardPage() {
   const [honig, setHonig] = useState(""); // Honeypot
   const [sendet, setSendet] = useState(false);
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
+  // SPR-031: Der Link zur Board-Verwaltung ist kein öffentliches Angebot.
+  // Er erscheint nur, wenn die Sitzung eine Admin-Rolle trägt. Das Feld fehlt
+  // der API heute (UserOut ohne role/is_admin) – bis dahin bleibt der Link
+  // verborgen; die Route selbst ist noindex und login-geschützt.
+  const [istAdmin, setIstAdmin] = useState(false);
+
+  useEffect(() => {
+    let ab = false;
+    fetch(`${getApiBase()}/auth/me`, { headers: authHeaders(), cache: "no-store", credentials: "include" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (ab || !d) return;
+        setIstAdmin(d?.is_admin === true || d?.role === "admin");
+      })
+      .catch(() => {});
+    return () => {
+      ab = true;
+    };
+  }, []);
 
   const laden_ = useCallback(async () => {
     try {
@@ -409,12 +428,14 @@ export default function FeedbackBoardPage() {
         </div>
       )}
 
-      <p className="mt-6 text-[13px] text-sprossa-muted">
-        Redaktion/Status ändern:{" "}
-        <a href="/feedback/board" className="font-bold text-sprossa-green underline">
-          Board-Verwaltung
-        </a>
-      </p>
+      {istAdmin && (
+        <p className="mt-6 text-[13px] text-sprossa-muted">
+          Redaktion/Status ändern:{" "}
+          <a href="/feedback/board" rel="nofollow" className="font-bold text-sprossa-green underline">
+            Board-Verwaltung
+          </a>
+        </p>
+      )}
     </main>
   );
 }
