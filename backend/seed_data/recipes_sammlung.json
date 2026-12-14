@@ -898,7 +898,6 @@
       "deutsch",
       "fleisch",
       "schwein",
-      "schnell",
       "nudeln",
       "ei",
       "gluten",
@@ -1338,7 +1337,6 @@
       "vegetarisch",
       "veggie",
       "kinderfreundlich",
-      "schnell",
       "ei",
       "gluten",
       "laktose",
@@ -2201,7 +2199,6 @@
       "kartoffeln",
       "suppe",
       "eintopf",
-      "schnell",
       "veggie"
     ],
     "kid_friendly_tip": "Die Kinder können die Kartoffeln mit dem Kartoffelstampfer zerdrücken.",
@@ -7706,7 +7703,6 @@
       "fleisch",
       "rind",
       "türkei",
-      "schnell",
       "ei",
       "gluten",
       "sommer"
@@ -7765,7 +7761,6 @@
       "fleisch",
       "huhn",
       "reis",
-      "schnell",
       "ei",
       "sommer"
     ],
@@ -8454,7 +8449,6 @@
       "veggie",
       "auflauf",
       "kartoffeln",
-      "schnell",
       "laktose",
       "herbst",
       "sommer"
@@ -10011,7 +10005,6 @@
       "italienisch",
       "fleisch",
       "schwein",
-      "schnell",
       "sauce",
       "ei",
       "laktose"
@@ -13448,7 +13441,6 @@
       "nudeln",
       "auflauf",
       "kinderfreundlich",
-      "schnell",
       "gluten",
       "laktose"
     ],
@@ -13763,7 +13755,6 @@
       "vegetarisch",
       "veggie",
       "beilage",
-      "schnell",
       "kinderfreundlich",
       "gluten"
     ],
@@ -14250,7 +14241,6 @@
       "kartoffeln",
       "beilage",
       "kinderfreundlich",
-      "schnell",
       "gluten",
       "laktose"
     ],
@@ -14850,7 +14840,6 @@
       "hähnchen",
       "bbq",
       "grillen",
-      "schnell",
       "kinderfreundlich",
       "gluten"
     ],
@@ -15218,7 +15207,6 @@
       "frühstück",
       "brunch",
       "kinderfreundlich",
-      "schnell",
       "gluten",
       "laktose"
     ],
@@ -15608,7 +15596,6 @@
       "backen",
       "dessert",
       "kinderfreundlich",
-      "schnell",
       "gluten",
       "laktose"
     ],
@@ -15705,7 +15692,6 @@
       "gesund",
       "bowl",
       "quinoa",
-      "schnell",
       "kinderfreundlich",
       "gluten"
     ],
@@ -15881,7 +15867,6 @@
       "bowl",
       "thunfisch",
       "hawaii",
-      "schnell",
       "scharf",
       "gluten"
     ],
@@ -16063,7 +16048,6 @@
       "beilage",
       "snack",
       "kinderfreundlich",
-      "schnell",
       "gluten"
     ],
     "cook_once_eat_twice": false,
@@ -16129,7 +16113,6 @@
       "gesund",
       "bowl",
       "quinoa",
-      "schnell",
       "kinderfreundlich",
       "gluten"
     ],
