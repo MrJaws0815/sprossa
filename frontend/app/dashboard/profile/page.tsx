@@ -1,10 +1,10 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import SprossMark from "../../SprossMark";
 import { authHeaders, getApiBase } from "../../lib/auth";
 import { formatMultiplier, formatNumber } from "../../lib/numbers";
-import { ShoppingCart } from "lucide-react";
+import { Check, Flag, ShoppingCart } from "lucide-react";
 
 type DietType = "fleisch" | "fisch" | "vegetarisch" | "vegan";
 type Allergy = "gluten" | "laktose" | "nüsse" | "ei" | "soja";
@@ -38,7 +38,9 @@ const ALLERGY_LABELS: Record<string, string> = {
   weichtiere: "🦑 Weichtiere",
 };
 const CUISINE_LABELS: Record<string, string> = {
-  deutsch: "🇩🇪 Deutsch",
+  // SPR-025: Die 🇩🇪-Flagge wird unter Windows als „DE" gerendert – hier steht
+  // nur noch Text, das Icon liefert die Chip-Komponente.
+  deutsch: "Deutsch",
   italienisch: "🍝 Italienisch",
   asiatisch: "🥟 Asiatisch",
   orientalisch: "🧆 Orientalisch",
@@ -55,6 +57,61 @@ const FREQUENCY_LABELS: Record<string, string> = {
   "1x_woche": "1×/Woche", "2x_woche": "2×/Woche",
   mehrmals_woche: "Mehrmals/Woche", nach_bedarf: "Nach Bedarf",
 };
+
+/**
+ * SPR-025: EINE Chip-Semantik für alle Auswahlgruppen.
+ *
+ * Vorher waren die Chips `<button type="submit">` ohne `aria-pressed` – ob
+ * etwas gewählt war, ließ sich nur an der Farbe erkennen, und die
+ * Budget-Gruppe nutzte als einzige Terrakotta. Jetzt: `type="button"`,
+ * `aria-pressed`, überall Grün + Häkchen.
+ */
+function AuswahlChip({
+  aktiv,
+  onClick,
+  children,
+}: {
+  aktiv: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={aktiv}
+      className={`inline-flex min-h-11 items-center gap-1.5 rounded-xl border-2 px-3 py-2 text-sm font-bold transition-all ${
+        aktiv
+          ? "border-sprossa-green bg-sprossa-green/10 text-sprossa-green"
+          : "border-sprossa-muted/20 bg-white text-sprossa-muted hover:border-sprossa-green/40"
+      }`}
+    >
+      {children}
+      {aktiv && <Check className="size-4" aria-hidden="true" />}
+    </button>
+  );
+}
+
+/** SPR-025: Vergleichsstand für den Dirty-State (ungespeicherte Änderungen). */
+type ProfilStand = {
+  name: string;
+  diet: string[];
+  allergies: string[];
+  cuisines: string[];
+  dislikes: string;
+  supermarket: string | null;
+  budget: string | null;
+  freq: string | null;
+  time: string | null;
+  cookOnce: boolean;
+  days: number[];
+  consent: boolean;
+  pf: Record<string, number>;
+};
+
+function standString(x: ProfilStand): string {
+  return JSON.stringify(x);
+}
 
 export default function ProfilePage() {
   const router = useRouter();
@@ -96,6 +153,38 @@ export default function ProfilePage() {
   // SPR-009: Welche Faktoren hat der Nutzer selbst gesetzt? Nur so lässt sich
   // „gleiches Alter, anderer Faktor" erklären (gespeichertes Override).
   const [manuelleFaktoren, setManuelleFaktoren] = useState<Record<string, boolean>>({});
+  // SPR-025: Sticky-Save braucht einen Vergleichsstand vom letzten Laden/Speichern.
+  const [basisStand, setBasisStand] = useState("");
+  // SPR-025: Rückfrage vor dem Entfernen eines Mitglieds.
+  const [entfernenReq, setEntfernenReq] = useState<{ id: string; name: string } | null>(null);
+
+  // SPR-025: Dirty-State – jede Änderung an einer Einstellung macht die
+  // Sticky-Leiste sichtbar, statt dass ein Speichern-Button am Seitenende
+  // übersehen wird.
+  const aktuellerStand = useMemo(
+    () =>
+      standString({
+        name: householdName,
+        diet: dietTypes,
+        allergies,
+        cuisines,
+        dislikes: dislikedIngredients,
+        supermarket,
+        budget: budgetRange,
+        freq: shoppingFrequency,
+        time: timeBudget,
+        cookOnce: cookOnceEnabled,
+        days: shoppingDays,
+        consent: healthConsent,
+        pf: portionFactors,
+      }),
+    [
+      householdName, dietTypes, allergies, cuisines, dislikedIngredients,
+      supermarket, budgetRange, shoppingFrequency, timeBudget, cookOnceEnabled,
+      shoppingDays, healthConsent, portionFactors,
+    ],
+  );
+  const geaendert = basisStand !== "" && aktuellerStand !== basisStand;
 
   useEffect(() => {
     loadHousehold();
@@ -143,6 +232,7 @@ export default function ProfilePage() {
         setShoppingDays(dp.shopping_days || []);
 
         const mRes = await fetch(`${getApiBase()}/households/${hh.id}/members`, { headers: authHeaders() });
+        let pfStand: Record<string, number> = {};
         if (mRes.ok) {
           const mList = await mRes.json();
           setMembers(mList);
@@ -160,7 +250,27 @@ export default function ProfilePage() {
           }
           setPortionFactors(pf);
           setManuelleFaktoren(manuell);
+          pfStand = pf;
         }
+
+        // SPR-025: Ausgangsstand für den Dirty-State merken.
+        setBasisStand(
+          standString({
+            name: hh.name ?? "",
+            diet: dp.diet_types || [],
+            allergies: dp.allergies || [],
+            cuisines: dp.preferred_cuisines || [],
+            dislikes: dp.disliked_ingredients || "",
+            supermarket: dp.preferred_supermarket || null,
+            budget: dp.monthly_budget_range || null,
+            freq: dp.shopping_frequency || null,
+            time: dp.time_budget || null,
+            cookOnce: dp.cook_once_enabled ?? true,
+            days: dp.shopping_days || [],
+            consent: Boolean(hh.health_data_consent_at),
+            pf: pfStand,
+          }),
+        );
       }
     } catch (e: any) {
       setError(e.message || "Fehler beim Laden des Profils");
@@ -407,19 +517,45 @@ export default function ProfilePage() {
 
         <ul className="mt-4 mb-4 space-y-2">
           {members.map((m) => (
-            <li key={m.id} className="flex items-center justify-between border-b border-sprossa-ink/10 pb-2">
+            <li key={m.id} className="flex items-center justify-between gap-2 border-b border-sprossa-ink/10 pb-2">
               <span className="text-sprossa-ink">{m.name}{m.age ? ` (${m.age} J.)` : ""}</span>
-              <button onClick={() => removeMember(m.id)} className="rounded bg-sprossa-error px-3 py-1 text-xs text-white">Entfernen</button>
+              {/* SPR-025: Entfernen ist destruktiv (Plan + Portionen hängen
+                  daran) – deshalb Rückfrage statt sofortigem Löschen. */}
+              <button
+                type="button"
+                onClick={() => setEntfernenReq({ id: m.id, name: m.name })}
+                className="inline-flex min-h-11 items-center rounded-lg border border-sprossa-error px-3 text-xs font-semibold text-sprossa-error hover:bg-sprossa-error/10"
+              >
+                Entfernen
+              </button>
             </li>
           ))}
         </ul>
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-          <input type="text" placeholder="Name" className="w-full rounded-xl border border-sprossa-muted/20 px-4 py-2 text-sprossa-ink sm:w-auto"
-            value={newName} onChange={(e) => setNewName(e.target.value)} />
-          <input type="number" placeholder="Alter" className="w-full rounded-xl border border-sprossa-muted/20 px-4 py-2 text-sprossa-ink sm:w-24"
-            value={newAge || ""} onChange={(e) => setNewAge(parseInt(e.target.value) || null)} />
-          <button onClick={addMember} className="w-full rounded-xl bg-sprossa-green px-4 py-2 font-bold text-white hover:bg-sprossa-dark sm:w-auto">Hinzufügen</button>
-        </div>
+        {/* SPR-025: echtes Formular – Enter im Namensfeld fügt das Mitglied hinzu. */}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void addMember();
+          }}
+          className="flex flex-col gap-2 sm:flex-row sm:items-end"
+        >
+          <div className="w-full sm:w-auto">
+            <label htmlFor="mitglied-name" className="mb-1 block text-sm font-semibold text-sprossa-ink">Name</label>
+            <input id="mitglied-name" type="text" name="member_name" autoComplete="off"
+              className="w-full rounded-xl border-2 border-sprossa-muted/20 px-4 py-2 text-sprossa-ink"
+              value={newName} onChange={(e) => setNewName(e.target.value)} />
+          </div>
+          <div className="w-full sm:w-24">
+            <label htmlFor="mitglied-alter" className="mb-1 block text-sm font-semibold text-sprossa-ink">Alter</label>
+            <input id="mitglied-alter" type="number" name="member_age" inputMode="numeric" min="0" max="120"
+              className="w-full rounded-xl border-2 border-sprossa-muted/20 px-4 py-2 text-sprossa-ink"
+              value={newAge ?? ""} onChange={(e) => setNewAge(parseInt(e.target.value) || null)} />
+          </div>
+          <button type="submit" disabled={!newName.trim()}
+            className="min-h-11 w-full rounded-xl bg-sprossa-green px-4 py-2 font-bold text-white hover:bg-sprossa-dark disabled:opacity-50 sm:w-auto">
+            Hinzufügen
+          </button>
+        </form>
       </div>
 
       {/* ═══ Sektion 2: Ernährungsprofil ═══ */}
@@ -431,8 +567,9 @@ export default function ProfilePage() {
           <h3 className="mb-2 font-display text-lg font-semibold text-sprossa-ink">Esst ihr…</h3>
           <div className="flex flex-wrap gap-2">
             {(["fleisch", "fisch", "vegetarisch", "vegan"] as string[]).map((t) => (
-              <button key={t} onClick={() => toggleArray(dietTypes, t, setDietTypes)}
-                className={(`rounded-xl border-2 px-3 py-2 text-sm font-bold transition-all ${dietTypes.includes(t) ? "border-sprossa-green bg-sprossa-green/10 text-sprossa-green" : "border-sprossa-muted/20 bg-white text-sprossa-muted"}`)}>{DIET_LABELS[t]}</button>
+              <AuswahlChip key={t} aktiv={dietTypes.includes(t)} onClick={() => toggleArray(dietTypes, t, setDietTypes)}>
+                {DIET_LABELS[t]}
+              </AuswahlChip>
             ))}
           </div>
         </div>
@@ -442,8 +579,9 @@ export default function ProfilePage() {
           <h3 className="mb-2 font-display text-lg font-semibold text-sprossa-ink">Allergien & Unverträglichkeiten</h3>
           <div className="flex flex-wrap gap-2">
             {(Object.keys(ALLERGY_LABELS) as string[]).map((a) => (
-              <button key={a} onClick={() => toggleArray(allergies, a, setAllergies)}
-                className={(`rounded-xl border-2 px-3 py-2 text-sm font-bold transition-all ${allergies.includes(a) ? "border-sprossa-terracotta bg-sprossa-terracotta/10 text-sprossa-terracotta" : "border-sprossa-muted/20 bg-white text-sprossa-muted"}`)}>{ALLERGY_LABELS[a]}</button>
+              <AuswahlChip key={a} aktiv={allergies.includes(a)} onClick={() => toggleArray(allergies, a, setAllergies)}>
+                {ALLERGY_LABELS[a]}
+              </AuswahlChip>
             ))}
           </div>
 
@@ -509,8 +647,10 @@ export default function ProfilePage() {
           <h3 className="mb-2 font-display text-lg font-semibold text-sprossa-ink">Küchen-Präferenzen</h3>
           <div className="flex flex-wrap gap-2">
             {(["deutsch", "italienisch", "asiatisch", "orientalisch", "mexikanisch"] as string[]).map((c) => (
-              <button key={c} onClick={() => toggleArray(cuisines, c, setCuisines)}
-                className={(`rounded-xl border-2 px-3 py-2 text-sm font-bold transition-all ${cuisines.includes(c) ? "border-sprossa-green bg-sprossa-green/10 text-sprossa-green" : "border-sprossa-muted/20 bg-white text-sprossa-muted"}`)}>{CUISINE_LABELS[c]}</button>
+              <AuswahlChip key={c} aktiv={cuisines.includes(c)} onClick={() => toggleArray(cuisines, c, setCuisines)}>
+                {c === "deutsch" && <Flag className="size-4" aria-hidden="true" />}
+                {CUISINE_LABELS[c]}
+              </AuswahlChip>
             ))}
           </div>
         </div>
@@ -535,8 +675,9 @@ export default function ProfilePage() {
           <h3 className="mb-2 font-display text-lg font-semibold text-sprossa-ink">Wo kauft ihr ein?</h3>
           <div className="flex flex-wrap gap-2">
             {(["aldi", "rewe", "edeka", "lidl", "anderer"] as string[]).map((s) => (
-              <button key={s} onClick={() => setSupermarket(s)}
-                className={(`rounded-xl border-2 px-3 py-2 text-sm font-bold transition-all ${supermarket === s ? "border-sprossa-green bg-sprossa-green/10 text-sprossa-green" : "border-sprossa-muted/20 bg-white text-sprossa-muted"}`)}>{SUPERMARKET_LABELS[s]}</button>
+              <AuswahlChip key={s} aktiv={supermarket === s} onClick={() => setSupermarket(s)}>
+                {SUPERMARKET_LABELS[s]}
+              </AuswahlChip>
             ))}
           </div>
         </div>
@@ -546,8 +687,9 @@ export default function ProfilePage() {
           <h3 className="mb-2 font-display text-lg font-semibold text-sprossa-ink">Monatliches Budget</h3>
           <div className="flex flex-wrap gap-2">
             {(["under_200", "200_400", "400_600", "600_800", "over_800"] as string[]).map((b) => (
-              <button key={b} onClick={() => setBudgetRange(b)}
-                className={(`rounded-xl border-2 px-3 py-2 text-sm font-bold transition-all ${budgetRange === b ? "border-sprossa-terracotta bg-sprossa-terracotta/10 text-sprossa-terracotta" : "border-sprossa-muted/20 bg-white text-sprossa-muted"}`)}>{BUDGET_LABELS[b]}</button>
+              <AuswahlChip key={b} aktiv={budgetRange === b} onClick={() => setBudgetRange(b)}>
+                {BUDGET_LABELS[b]}
+              </AuswahlChip>
             ))}
           </div>
         </div>
@@ -557,8 +699,9 @@ export default function ProfilePage() {
           <h3 className="mb-2 font-display text-lg font-semibold text-sprossa-ink">Wie oft kauft ihr ein?</h3>
           <div className="flex flex-wrap gap-2">
             {([ "1x_woche", "2x_woche", "mehrmals_woche", "nach_bedarf" ] as string[]).map((f) => (
-              <button key={f} onClick={() => handleFrequencyChange(f)}
-                className={(`rounded-xl border-2 px-3 py-2 text-sm font-bold transition-all ${shoppingFrequency === f ? "border-sprossa-green bg-sprossa-green/10 text-sprossa-green" : "border-sprossa-muted/20 bg-white text-sprossa-muted"}`)}>{FREQUENCY_LABELS[f]}</button>
+              <AuswahlChip key={f} aktiv={shoppingFrequency === f} onClick={() => handleFrequencyChange(f)}>
+                {FREQUENCY_LABELS[f]}
+              </AuswahlChip>
             ))}
           </div>
         </div>
@@ -589,17 +732,13 @@ export default function ProfilePage() {
             </p>
             <div className="flex flex-wrap gap-2">
               {[1, 2, 3, 4, 5, 6, 7].map((d) => (
-                <button
+                <AuswahlChip
                   key={d}
+                  aktiv={shoppingDays.includes(d)}
                   onClick={() => toggleShoppingDay(d)}
-                  className={`rounded-xl border-2 px-3 py-2 text-sm font-bold transition-all ${
-                    shoppingDays.includes(d)
-                      ? "border-sprossa-green bg-sprossa-green/10 text-sprossa-green"
-                      : "border-sprossa-muted/20 bg-white text-sprossa-muted"
-                  }`}
                 >
                   {["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"][d - 1]}
-                </button>
+                </AuswahlChip>
               ))}
             </div>
           </div>
@@ -675,21 +814,47 @@ export default function ProfilePage() {
           <h3 className="mb-2 font-display text-lg font-semibold text-sprossa-ink">Zeitbudget</h3>
           <div className="flex flex-wrap gap-2">
             {["under_15", "15_30", "30_45", "over_45"].map((t) => (
-              <button key={t} onClick={() => setTimeBudget(t)}
-                className={(`rounded-xl border-2 px-3 py-2 text-sm font-bold transition-all ${timeBudget === t ? "border-sprossa-green bg-sprossa-green/10 text-sprossa-green" : "border-sprossa-muted/20 bg-white text-sprossa-muted"}`)}>{t === "under_15" ? "< 15 Min" : t === "15_30" ? "15–30 Min" : t === "30_45" ? "30–45 Min" : "> 45 Min"}</button>
+              <AuswahlChip key={t} aktiv={timeBudget === t} onClick={() => setTimeBudget(t)}>
+                {t === "under_15" ? "< 15 Min" : t === "15_30" ? "15–30 Min" : t === "30_45" ? "30–45 Min" : "> 45 Min"}
+              </AuswahlChip>
             ))}
           </div>
         </div>
       </div>
 
-      {/* Save button */}
-      <div className="flex items-center gap-3 mb-8">
-        <button onClick={saveHousehold} disabled={saving}
-          className="rounded-xl bg-sprossa-green px-6 py-3 font-bold text-white hover:bg-sprossa-dark disabled:opacity-60">
-          {saving ? "Wird gespeichert…" : "💾 Speichern"}
-        </button>
-        {saveMsg && <span className="text-sm font-medium text-sprossa-ink">{saveMsg}</span>}
-      </div>
+      {/* SPR-025: Sticky-Save statt eines Buttons am Seitenende. Er erscheint,
+          sobald etwas ungespeichert ist, und bleibt beim Scrollen sichtbar
+          (auf dem Handy oberhalb der Tab-Leiste). */}
+      {(geaendert || saving) && (
+        <div className="fixed inset-x-0 bottom-16 z-40 border-t border-sprossa-ink/10 bg-white/95 px-4 py-3 shadow-lg backdrop-blur sm:bottom-0">
+          <div className="mx-auto flex max-w-[960px] flex-wrap items-center justify-between gap-3">
+            <span className="text-sm font-semibold text-sprossa-ink" role="status" aria-live="polite">
+              {saving ? "Wird gespeichert …" : "Ungespeicherte Änderungen"}
+            </span>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => { void loadHousehold(); }}
+                disabled={saving}
+                className="inline-flex min-h-11 items-center rounded-xl border-2 border-sprossa-muted/30 px-4 font-semibold text-sprossa-ink hover:bg-sprossa-sage disabled:opacity-50"
+              >
+                Verwerfen
+              </button>
+              <button
+                type="button"
+                onClick={() => { void saveHousehold(); }}
+                disabled={saving}
+                className="inline-flex min-h-11 items-center rounded-xl bg-sprossa-green px-5 font-bold text-white hover:bg-sprossa-dark disabled:opacity-60"
+              >
+                Speichern
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {saveMsg && !geaendert && (
+        <p className="mb-8 text-sm font-medium text-sprossa-ink" role="status">{saveMsg}</p>
+      )}
 
       {error && (
         <div className="mb-4 rounded-lg bg-sprossa-error/10 border border-sprossa-error p-3 text-sm text-sprossa-error font-medium">
@@ -781,6 +946,48 @@ export default function ProfilePage() {
           </button>
         </div>
       </div>
+
+      {/* SPR-025: Bestätigung beim Entfernen eines Mitglieds (kein window.confirm). */}
+      {entfernenReq && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-sprossa-ink/40 px-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="entfernen-title"
+          onClick={() => setEntfernenReq(null)}
+        >
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl" onClick={(e) => e.stopPropagation()}>
+            <h2 id="entfernen-title" className="font-display text-xl font-bold text-sprossa-ink">
+              {entfernenReq.name} entfernen?
+            </h2>
+            <p className="mt-3 text-sm leading-relaxed text-sprossa-muted-strong">
+              Die Person verschwindet aus dem Haushalt und zählt bei neuen
+              Plänen nicht mehr mit. Bereits erzeugte Pläne bleiben, bis ihr
+              sie aktualisiert.
+            </p>
+            <div className="mt-6 flex gap-3">
+              <button
+                type="button"
+                onClick={() => setEntfernenReq(null)}
+                className="min-h-11 flex-1 rounded-xl border-2 border-sprossa-muted/30 px-4 py-3 font-semibold text-sprossa-ink"
+              >
+                Abbrechen
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const id = entfernenReq.id;
+                  setEntfernenReq(null);
+                  void removeMember(id);
+                }}
+                className="min-h-11 flex-1 rounded-xl bg-sprossa-error px-4 py-3 font-bold text-white hover:opacity-90"
+              >
+                Entfernen
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {deleteStep === 1 && (
         <div
