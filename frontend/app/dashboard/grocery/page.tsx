@@ -1,10 +1,11 @@
 "use client";
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import SprossMark from "../../SprossMark";
+import Seitentitel from "../../Seitentitel";
 import { authHeaders, getApiBase } from "../../lib/auth";
-import { isoWeek } from "../../lib/dates";
+import { isoWeek, kwRange, mondayOfIsoWeek } from "../../lib/dates";
 import { formatQuantity } from "../../lib/format";
 import { Link2, Printer, ShoppingCart } from "lucide-react";
 
@@ -81,15 +82,6 @@ function dedupeGroceryLists(lists: any[]): any[] {
 
 const WOCHENTAG_KURZ = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 
-/** Montag der ISO-Woche (Jan-4-Regel, UTC – keine Sommerzeit-Verschiebung). */
-function montagDerKw(kw: number, jahr: number): Date {
-  const jan4 = new Date(Date.UTC(jahr, 0, 4));
-  const montag = new Date(jan4);
-  montag.setUTCDate(jan4.getUTCDate() - ((jan4.getUTCDay() + 6) % 7));
-  montag.setUTCDate(montag.getUTCDate() + (kw - 1) * 7);
-  return montag;
-}
-
 /**
  * S-06(b): Kopfzeile wie "Einkauf Sa 05.12. – für Sa–Fr".
  * Einkaufstag kommt aus dem Haushaltsprofil (1 = Mo … 7 = So), bei
@@ -101,7 +93,7 @@ function einkaufsZeitraum(list: any, shoppingDays: number[]): string {
   const jahr = Number(list?.iso_year ?? new Date().getUTCFullYear());
   const segIdx = Number(/(\d+)\//.exec(list?.segment_label ?? "")?.[1] ?? 1) - 1;
   const tag = shoppingDays[segIdx] ?? shoppingDays[0] ?? 6; // 6 = Samstag
-  const montag = montagDerKw(kw, jahr);
+  const montag = mondayOfIsoWeek(kw, jahr);
   const datum = new Date(montag);
   datum.setUTCDate(montag.getUTCDate() + (Math.min(Math.max(tag, 1), 7) - 1));
   const ende = new Date(datum);
@@ -113,16 +105,27 @@ function einkaufsZeitraum(list: any, shoppingDays: number[]): string {
   return `Einkauf ${vonTag} ${fmt(datum)} – für ${vonTag}–${bisTag}`;
 }
 
-/** Chip-Beschriftung: "KW 46" bzw. "KW 46 · Einkauf 1/2". */
+/**
+ * Chip-Beschriftung: SPR-024 einheitlich „KW 51 · 14.–20.12.".
+ * Vorher stand hier nur „KW 46" – im Plan hiess dieselbe Woche „Woche 3".
+ */
 function groceryListLabel(l: any): string {
   if (l?.is_master_list && listWeek(l) == null) return "Monatseinkauf";
   const week = listWeek(l);
-  const base = week != null ? `KW ${week}` : "Liste";
+  if (week == null) return "Liste";
+  const jahr = Number(l?.iso_year ?? new Date().getUTCFullYear());
+  const montag = mondayOfIsoWeek(week, jahr);
+  const ende = new Date(montag.getTime() + 6 * 86400000);
+  const base = kwRange(montag, ende, true);
   return l?.segment_label ? `${base} · ${l.segment_label}` : base;
 }
 
 export default function GroceryPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  // SPR-023: Die gewählte Woche steht in der URL (?week=51) – Zurück-Button
+  // und geteilte Links zeigen denselben Stand.
+  const wochenParam = Number(searchParams.get("week")) || null;
   const [lists, setLists] = useState<any[]>([]);
   const [selectedList, setSelectedList] = useState<any>(null);
   const [grouped, setGrouped] = useState<Record<string, any[]>>({});
@@ -214,9 +217,12 @@ export default function GroceryPage() {
       const deduped = dedupeGroceryLists(data);
       setLists(deduped);
       if (deduped.length > 0) {
-        // U3: aktuelle KW vorauswaehlen, sonst die neueste Liste.
+        // U3: die in der URL gewählte Woche, sonst die aktuelle KW,
+        // sonst die neueste Liste.
         const preferred =
-          deduped.find((l: any) => listWeek(l) === cw) ?? deduped[0];
+          (wochenParam != null ? deduped.find((l: any) => listWeek(l) === wochenParam) : null) ??
+          deduped.find((l: any) => listWeek(l) === cw) ??
+          deduped[0];
         await selectList(preferred.id);
       } else {
         // Automatisch generieren wenn leer
@@ -273,6 +279,15 @@ export default function GroceryPage() {
         }
       }
       setChecked(ck);
+      // SPR-023: Woche in die URL spiegeln (?week=51).
+      const wahl = listWeek(full) ?? listWeek(list);
+      if (wahl != null && typeof window !== "undefined") {
+        const params = new URLSearchParams(window.location.search);
+        if (params.get("week") !== String(wahl)) {
+          params.set("week", String(wahl));
+          window.history.replaceState(null, "", `/dashboard/grocery?${params.toString()}`);
+        }
+      }
     } catch (e: any) {
       setError(e.message || "Fehler beim Laden der Liste");
     }
@@ -341,8 +356,16 @@ export default function GroceryPage() {
     </section>
   );
 
+  // SPR-029: eigener Seitentitel („Einkaufsliste KW 51 – Sprossa").
+  const seitentitel = selectedList?.is_master_list
+    ? "Monatseinkauf – Sprossa"
+    : listWeek(selectedList) != null
+      ? `Einkaufsliste KW ${listWeek(selectedList)} – Sprossa`
+      : "Einkaufsliste – Sprossa";
+
   return (
     <section className="py-8">
+      <Seitentitel titel={seitentitel} />
       <style>{`
         @media print {
           header, nav, .no-print { display: none !important; }
@@ -356,8 +379,11 @@ export default function GroceryPage() {
         <div>
           <h1 className="flex items-center gap-2 font-display text-3xl font-bold text-sprossa-ink">
             <SprossMark size={26} color="#3A7D44" />
-            <span>Einkaufsliste{selectedList?.is_master_list ? " – Monatseinkauf" : (listWeek(selectedList) != null ? ` – ${einkaufsZeitraum(selectedList, shoppingDays) || `KW ${listWeek(selectedList)}`}` : "")}</span>
+            <span>Einkaufsliste{selectedList?.is_master_list ? " – Monatseinkauf" : (listWeek(selectedList) != null ? ` – ${groceryListLabel(selectedList)}` : "")}</span>
           </h1>
+          {listWeek(selectedList) != null && einkaufsZeitraum(selectedList, shoppingDays) && (
+            <p className="mt-1 text-sm text-sprossa-muted">{einkaufsZeitraum(selectedList, shoppingDays)}</p>
+          )}
           {frequency && (
             <p className="text-sm text-sprossa-muted mt-1">
               Einkaufsfrequenz: {frequencyLabels[frequency] ?? frequency}
@@ -434,68 +460,87 @@ export default function GroceryPage() {
         <div className="print-area">
           {Object.entries(grouped)
             .sort(([a], [b]) => gangIndex(a) - gangIndex(b))
-            .map(([cat, items]) => (
-            <div key={cat} className="mb-4 rounded-xl border border-sprossa-ink/10 bg-white p-4">
-              <h2 className="mb-2 font-semibold text-sprossa-ink">{categoryLabels[cat] || cat}</h2>
-              <ul className="space-y-1">
-                {items
-                  // F-12: Erledigte nach unten - im Laden soll oben stehen,
-                  // was noch fehlt. Die Reihenfolge bleibt innerhalb der
-                  // beiden Gruppen die Gang-Reihenfolge.
-                  .slice()
-                  .sort((a: any, b: any) =>
-                    Number(!!checked[a.id]) - Number(!!checked[b.id]),
-                  )
-                  .map((item: any) => {
-                    const erledigt = !!checked[item.id];
-                    const toggle = () => {
-                      const s = { ...checked };
-                      const neu = !s[item.id];
-                      if (neu) s[item.id] = true;
-                      else delete s[item.id];
-                      setChecked(s);
-                      localStorage.setItem("grocery_checked_" + item.id, neu ? "1" : "0");
-                      // L-02: auch serverseitig, damit die zweite Person im
-                      // Laden denselben Stand sieht. Fehler bleiben still -
-                      // der lokale Haken stimmt in jedem Fall.
-                      fetch(`${getApiBase()}/grocery-items/${item.id}`, {
-                        method: "PATCH",
-                        headers: { "Content-Type": "application/json", ...authHeaders() },
-                        body: JSON.stringify({ is_checked: neu }),
-                      }).catch(() => {});
-                    };
-                    return (
-                      // Ganze Zeile als Tap-Flaeche (min. 44px hoch): mit dem
-                      // Wagen in der einen Hand trifft niemand eine 16-px-Box.
-                      <li key={item.id}>
-                        <label
-                          // Kein opacity-50: das drueckte den Kontrast auf
-                          // 2,94:1 (WCAG AA verlangt 4,5:1). Durchstreichen
-                          // unterscheidet den Zustand ausreichend.
-                          className="flex min-h-[44px] cursor-pointer items-center gap-3 rounded-lg px-1 py-1"
-                        >
-                          <input
-                            type="checkbox"
-                            checked={erledigt}
-                            onChange={toggle}
-                            className="h-5 w-5 shrink-0 rounded border-sprossa-muted/30 text-sprossa-green"
-                          />
-                          <span className={`text-sm text-sprossa-ink ${erledigt ? "line-through" : ""}`}>
-                            {item.ingredient_name || "Zutat"} (
-                            {formatQuantity(item.quantity_total, item.unit)})
-                            {vorrat.has(String(item.ingredient_name || "").toLowerCase()) && (
-                              <span className="ml-2 rounded-md bg-sprossa-sage px-2 py-0.5 text-[13px] font-semibold text-sprossa-dark">
-                                im Vorrat
-                              </span>
-                            )}
+            .map(([cat, items]) => {
+              // F-12/SPR-023: Offene Artikel stehen oben, Erledigte wandern in
+              // ein einklappbares „Erledigt (n)" – vorher liefen sie nur am
+              // Ende der Liste mit und waren kaum zu unterscheiden.
+              const sortiert = (items as any[]).slice().sort(
+                (a: any, b: any) => Number(!!checked[a.id]) - Number(!!checked[b.id]),
+              );
+              const offen = sortiert.filter((i: any) => !checked[i.id]);
+              const fertig = sortiert.filter((i: any) => !!checked[i.id]);
+
+              const zeile = (item: any) => {
+                const erledigt = !!checked[item.id];
+                const toggle = () => {
+                  const s = { ...checked };
+                  const neu = !s[item.id];
+                  if (neu) s[item.id] = true;
+                  else delete s[item.id];
+                  setChecked(s);
+                  localStorage.setItem("grocery_checked_" + item.id, neu ? "1" : "0");
+                  // L-02: auch serverseitig, damit die zweite Person im
+                  // Laden denselben Stand sieht. Fehler bleiben still -
+                  // der lokale Haken stimmt in jedem Fall.
+                  fetch(`${getApiBase()}/grocery-items/${item.id}`, {
+                    method: "PATCH",
+                    headers: { "Content-Type": "application/json", ...authHeaders() },
+                    body: JSON.stringify({ is_checked: neu }),
+                  }).catch(() => {});
+                };
+                return (
+                  // Ganze Zeile als Tap-Flaeche (min. 44px hoch): mit dem
+                  // Wagen in der einen Hand trifft niemand eine 16-px-Box.
+                  <li key={item.id}>
+                    <label className="flex min-h-[44px] cursor-pointer items-center gap-3 rounded-lg px-1 py-1">
+                      <input
+                        type="checkbox"
+                        checked={erledigt}
+                        onChange={toggle}
+                        className="h-5 w-5 shrink-0 rounded border-sprossa-muted/30 text-sprossa-green"
+                      />
+                      {/* SPR-023: durchgestrichen UND reduzierte Deckkraft.
+                          opacity-90 statt 50: bei 50 % fiel der Kontrast auf
+                          2,94:1 (WCAG AA verlangt 4,5:1). */}
+                      <span
+                        className={`text-sm ${
+                          erledigt
+                            ? "text-sprossa-muted line-through opacity-90"
+                            : "text-sprossa-ink"
+                        }`}
+                      >
+                        {item.ingredient_name || "Zutat"} (
+                        {formatQuantity(item.quantity_total, item.unit)})
+                        {vorrat.has(String(item.ingredient_name || "").toLowerCase()) && (
+                          <span className="ml-2 rounded-md bg-sprossa-sage px-2 py-0.5 text-[13px] font-semibold text-sprossa-dark">
+                            im Vorrat
                           </span>
-                        </label>
-                      </li>
-                    );
-                  })}
-              </ul>
-            </div>
-          ))}
+                        )}
+                      </span>
+                    </label>
+                  </li>
+                );
+              };
+
+              return (
+                <div key={cat} className="mb-4 rounded-xl border border-sprossa-ink/10 bg-white p-4">
+                  <h2 className="mb-2 font-semibold text-sprossa-ink">{categoryLabels[cat] || cat}</h2>
+                  {offen.length > 0 ? (
+                    <ul className="space-y-1">{offen.map(zeile)}</ul>
+                  ) : (
+                    <p className="text-sm text-sprossa-muted">Alles erledigt.</p>
+                  )}
+                  {fertig.length > 0 && (
+                    <details className={offen.length > 0 ? "mt-1 no-print" : "no-print"}>
+                      <summary className="flex min-h-[44px] cursor-pointer items-center text-xs font-semibold text-sprossa-muted">
+                        ✓ Erledigt ({fertig.length})
+                      </summary>
+                      <ul className="space-y-1">{fertig.map(zeile)}</ul>
+                    </details>
+                  )}
+                </div>
+              );
+            })}
         </div>
       ) : (
         <div className="rounded-xl border border-sprossa-ink/10 bg-white p-8 text-center">
