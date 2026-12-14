@@ -70,8 +70,17 @@ Zwischenberichte in `docs/e2e-fixstatus-w0.md` sind richtig, keine Freigabe nöt
 
 ## 6. Offene Punkte, die nicht bei dir liegen
 
-- Prod-Build vs. `5e5d3a9`: @roudi-webadmin (Image-Digest / `git rev-parse` auf dem Server)
-- `dislikes`-Altbestand in Prod: Prod-DB-Zugriff nötig, Migration erst nach Freigabe
+### Prod-Stand, gemessen 14.12.2026 (read-only über SSH, keine Schreibvorgänge)
+
+| Befund | Wert |
+|---|---|
+| Backend-Code in Prod | Dateistempel **03.12.2026** — alle heutigen Fixes sind **nicht** live |
+| Marker-Probe im Container | `shopping_date`, `compute_shopping_date`, `sync_dependent_repeat_slots`, `plan_snapshots` = **0 Treffer** |
+| Prod-DB | 4 Nutzer, 10 Mitglieder, 1 Haushalt mit Konto |
+| SPR-001-Altbestand | `members.dislikes` 0× mit `@` · **1 Haushalt mit E-Mail in `dietary_profile.disliked_ingredients`** → ein `UPDATE` nötig (Prod-Schreib-Freigabe) |
+
+**Konsequenz:** Der Prod-Deploy ist ein eigenes Paket: Image-Build, `pg_dump`, Rollback-Tags, Migrationen `e2f3a4b5c6d7` + `f3a4b5c6d7e8`, Datenbereinigung `dislikes`, dann Smoke-Test (Feiertags-Einkaufstag, Tausch-Semantik, Allergenfilter).
+
 - Deploy der Testinstanz (Container-Rebuild/Restart): macht der PM, nicht du
 
 ## 7. SPR-002b — Allergen-Audit gelaufen (PM, 14.12. 21:00)
