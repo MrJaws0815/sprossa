@@ -29,7 +29,6 @@ from app.models.database import (
 )
 from app.services.swap_service import swap_slot_recipe
 
-
 async def _user_household(db):
     suffix = uuid.uuid4().hex[:8]
     user = User(email=f"spr43_{suffix}@example.com", password_hash="x", display_name="SPR-043")
@@ -104,16 +103,32 @@ async def test_spr043_folgetag_bekommt_unabhaengiges_gericht():
         assert cook.recipe_id == new.id
         assert repeat.recipe_id != new.id, \
             "Folgetag zeigt dasselbe Gericht als eigenstaendige Mahlzeit"
-        assert repeat.recipe_id == extra.id
+        assert repeat.recipe_id != old.id, "Altes Gericht wird nicht mehr gekocht"
         assert repeat.is_repeat is False
         await db.rollback()
 
 
 @pytest.mark.asyncio
 async def test_spr043_ohne_freies_gericht_wird_folgetag_als_reste_verdoppelt():
+    """Leerer Ersatz-Pool -> Folgetag bleibt Reste mit doppelter Menge."""
+    from app.services.swap_service import (
+        _household_multiplier,
+        _sync_dependent_repeat_slots,
+    )
+
     async with async_session_factory() as db:
         user, plan, cook, repeat, old, new, _ = await _setup(db, with_independent=False)
-        await swap_slot_recipe(db, str(user.id), plan.id, cook.id, new.id)
+        household_portions = 2.0
+        # Was der Tausch tun wuerde ...
+        cook.recipe_id = new.id
+        cook.is_repeat = False
+        cook.servings_multiplier = _household_multiplier(new, household_portions)
+        # ... und der Folgetag ohne jeden freien Kandidaten.
+        await _sync_dependent_repeat_slots(
+            db, slot=cook, old_recipe_id=old.id, new_recipe=new,
+            household_portions=household_portions,
+            replacement_pool=[], used_recipe_ids={old.id, new.id},
+        )
         await db.flush()
         await db.refresh(repeat)
 

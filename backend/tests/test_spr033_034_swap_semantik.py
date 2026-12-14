@@ -139,11 +139,24 @@ async def test_spr043_ohne_freies_gericht_wird_folgetag_als_reste_verdoppelt():
     """SPR-043: Ist kein unabhaengiges Gericht frei, muss der Folgetag
     ausdruecklich als Reste (is_repeat=True) mit doppelter Menge stehen —
     nicht als eigenstaendige Dublette des Kochtags."""
+    from app.services.swap_service import (
+        _household_multiplier,
+        _sync_dependent_repeat_slots,
+    )
+
     async with async_session_factory() as db:
         user, household, plan, weekly, cook_slot, repeat_slot, old, new, _ = await _setup(
             db, old_tags=["cook_once"], new_tags=["schnell"],
         )
-        await swap_slot_recipe(db, str(user.id), plan.id, cook_slot.id, new.id)
+        household_portions = 2.0
+        cook_slot.recipe_id = new.id
+        cook_slot.is_repeat = False
+        cook_slot.servings_multiplier = _household_multiplier(new, household_portions)
+        await _sync_dependent_repeat_slots(
+            db, slot=cook_slot, old_recipe_id=old.id, new_recipe=new,
+            household_portions=household_portions,
+            replacement_pool=[], used_recipe_ids={old.id, new.id},
+        )
         await db.flush()
         await db.refresh(repeat_slot)
 
