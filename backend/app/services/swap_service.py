@@ -142,7 +142,7 @@ def _is_cook_once_slot(
     old = next((r for r in all_recipes if r.id == old_recipe_id), None)
     if old is None:
         return False
-    return _COOK_ONCE_TAG in (old.tags or [])
+    return _is_cook_once_recipe(old)
 
 
 async def _sync_dependent_repeat_slots(
@@ -152,8 +152,21 @@ async def _sync_dependent_repeat_slots(
     old_recipe_id: UUID,
     new_recipe: Recipe,
     household_portions: float,
+    replacement_pool: Optional[list[Recipe]] = None,
+    used_recipe_ids: Optional[set[UUID]] = None,
 ) -> None:
-    """Zieht die Reste-Slots eines getauschten Cook-once-Tags mit (SPR-033)."""
+    """Zieht die Reste-Slots eines getauschten Cook-once-Tags mit (SPR-033/043).
+
+    Verknuepfung ist implizit: gleicher Monatsplan, is_repeat=True und
+    recipe_id == altes Quellrezept. Ergebnis haengt an der Eignung des neuen
+    Gerichts:
+    - cook_once-tauglich  -> Reste-Tag bleibt Reste-Tag, zeigt aber das neue
+      Gericht (Multiplikator 2x Haushalt, wie im Generator).
+    - sonst (SPR-043)     -> der Folgetag darf NICHT dasselbe Gericht als
+      eigenstaendige Mahlzeit zeigen. Er bekommt ein unabhaengiges Gericht aus
+      dem gefilterten Pool. Ist keins frei, bleibt er als "Reste von gestern"
+      markiert (is_repeat=True) mit verdoppelter Menge.
+    """
     weekly = slot.weekly_plan_id
     stmt = (
         select(MealSlot)
@@ -169,12 +182,32 @@ async def _sync_dependent_repeat_slots(
     if not dependents:
         return
 
-    new_is_cook_once = _COOK_ONCE_TAG in (new_recipe.tags or [])
+    new_is_cook_once = _is_cook_once_recipe(new_recipe)
     base = _household_multiplier(new_recipe, household_portions)
+
+    pool = replacement_pool or []
+    used = set(used_recipe_ids or set())
+    used.add(new_recipe.id)
+    replacement = next((r for r in pool if r.id not in used), None)
+
     for dep in dependents:
-        dep.recipe_id = new_recipe.id
-        dep.is_repeat = new_is_cook_once
-        dep.servings_multiplier = round(base * 2, 3) if new_is_cook_once else base
+        if new_is_cook_once:
+            dep.recipe_id = new_recipe.id
+            dep.is_repeat = True
+            dep.servings_multiplier = round(base * 2, 3)
+        elif replacement is not None:
+            # SPR-043: unabhaengiges Gericht statt Dublette des Kochtags.
+            dep.recipe_id = replacement.id
+            dep.is_repeat = False
+            dep.servings_multiplier = _household_multiplier(
+                replacement, household_portions
+            )
+        else:
+            # Kein freies Gericht: ausdruecklich als Reste kennzeichnen und
+            # die doppelte Menge setzen (AK erlaubt diese Variante).
+            dep.recipe_id = new_recipe.id
+            dep.is_repeat = True
+            dep.servings_multiplier = round(base * 2, 3)
     await db.flush()
 
 
@@ -493,7 +526,7 @@ async def swap_slot_recipe(
     # Cook-once-Multiplikator (sonst "6,7 Portionen" fuer ein frisch gekochtes
     # Gericht). Portionen = Haushaltsfaktor des neuen Rezepts.
     old_recipe_id = slot.recipe_id
-    was_cook_once = _is_cook_once_slot(slot, selected, old_recipe_id, filtered)
+    was_cook_once = _is_cook_once_slot(slot, selected, old_recipe_id, all_recipes)
     slot.recipe_id = selected.id
     slot.is_repeat = False
     slot.servings_multiplier = _household_multiplier(selected, household_portions)
@@ -511,6 +544,8 @@ async def swap_slot_recipe(
             old_recipe_id=old_recipe_id,
             new_recipe=selected,
             household_portions=household_portions,
+            replacement_pool=filtered,
+            used_recipe_ids=recipes_in_plan,
         )
 
     # Task 74: Einkaufslisten tragen die ISO-Kalenderwoche, nicht den internen

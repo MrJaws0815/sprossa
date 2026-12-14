@@ -135,7 +135,10 @@ async def test_spr033_swap_am_cook_once_tag_zieht_reste_slot_mit():
 
 
 @pytest.mark.asyncio
-async def test_spr033_reste_slot_wird_normal_wenn_neues_gericht_nicht_cook_once():
+async def test_spr043_ohne_freies_gericht_wird_folgetag_als_reste_verdoppelt():
+    """SPR-043: Ist kein unabhaengiges Gericht frei, muss der Folgetag
+    ausdruecklich als Reste (is_repeat=True) mit doppelter Menge stehen —
+    nicht als eigenstaendige Dublette des Kochtags."""
     async with async_session_factory() as db:
         user, household, plan, weekly, cook_slot, repeat_slot, old, new, _ = await _setup(
             db, old_tags=["cook_once"], new_tags=["schnell"],
@@ -145,6 +148,9 @@ async def test_spr033_reste_slot_wird_normal_wenn_neues_gericht_nicht_cook_once(
         await db.refresh(repeat_slot)
 
         assert repeat_slot.recipe_id == new.id
-        assert repeat_slot.is_repeat is False, \
-            "Gericht, das nie gekocht wird, darf kein Reste-Tag sein"
+        assert repeat_slot.is_repeat is True, \
+            "Ohne freies Gericht muss der Folgetag als Reste markiert sein"
+        assert repeat_slot.servings_multiplier == pytest.approx(
+            cook_slot.servings_multiplier * 2, abs=0.01
+        ), "Reste-Tag braucht die doppelte Menge des Kochtags"
         await db.rollback()
