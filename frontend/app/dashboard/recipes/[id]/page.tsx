@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { ThumbsDown, ThumbsUp } from "lucide-react";
 import CookMode from "./CookMode";
+import SprossMark from "../../../SprossMark";
 import Seitentitel from "../../../Seitentitel";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -146,7 +147,39 @@ export default function RecipeDetailPage() {
   }, [params.id, multiplier]);
 
   if (loading) return <p className="p-8 text-center text-sprossa-muted">Lade Rezept…</p>;
-  if (!recipe) return <p className="p-8 text-center text-sprossa-muted">Rezept nicht gefunden.</p>;
+  // SPR-026: Ungültige Rezept-ID zeigte nur den Satz „Rezept nicht gefunden."
+  // ohne Ausweg. Jetzt dasselbe Layout wie die 404-Seite mit einem klaren Weg
+  // zurück in den Katalog.
+  if (!recipe) {
+    return (
+      <section className="mx-auto flex min-h-[60vh] max-w-[640px] flex-col items-center justify-center px-2 py-16 text-center">
+        <SprossMark size={56} color="#3A7D44" />
+        <p className="mt-6 font-display text-5xl font-bold text-sprossa-green">404</p>
+        <h1 className="mt-2 font-display text-2xl font-semibold text-sprossa-ink">
+          Dieses Rezept gibt es nicht (mehr)
+        </h1>
+        <p className="mt-3 text-sprossa-muted-strong">
+          Vielleicht wurde es aus dem Katalog genommen oder der Link ist
+          unvollständig. Im Rezeptkatalog findet ihr alle Gerichte, die gerade
+          planbar sind.
+        </p>
+        <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+          <Link
+            href="/dashboard/recipes"
+            className="inline-flex min-h-11 items-center rounded-xl bg-sprossa-green px-5 py-2.5 font-bold text-white hover:bg-sprossa-dark"
+          >
+            Zu den Rezepten
+          </Link>
+          <Link
+            href="/dashboard"
+            className="inline-flex min-h-11 items-center rounded-xl border-2 border-sprossa-green px-5 py-2.5 font-bold text-sprossa-green hover:bg-sprossa-sage"
+          >
+            Zum Dashboard
+          </Link>
+        </div>
+      </section>
+    );
+  }
 
   const instructions = parseInstructions(recipe.instructions).map((step) =>
     scaleInstructions(step, multiplier),
