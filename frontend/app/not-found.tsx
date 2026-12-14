@@ -1,11 +1,26 @@
+import type { Metadata } from "next";
 import Link from "next/link";
+import { cookies } from "next/headers";
 import SprossMark from "./SprossMark";
+
+/** SPR-029: eigener Titel für 404 (greift, wenn Next metadata hier zulässt). */
+export const metadata: Metadata = {
+  title: { absolute: "Seite nicht gefunden – Sprossa" },
+  robots: { index: false, follow: false },
+};
 
 /**
  * S-11: Echte 404-Seite für unbekannte Routen und `notFound()`-Aufrufe.
  * Next.js antwortet hier mit HTTP 404 (kein Soft-404 mit Status 200).
+ *
+ * SPR-013: Auch hier stand "Anmelden" im Call-to-Action, obwohl eine Sitzung
+ * bestand. Das httpOnly-Cookie ist serverseitig lesbar – daran entscheidet
+ * sich, ob "Anmelden" oder "Zum Dashboard" erscheint.
+ * SPR-029: Eigener Seitentitel statt des globalen.
  */
-export default function NotFound() {
+export default async function NotFound() {
+  const eingeloggt = Boolean((await cookies()).get("sprossa_token")?.value);
+
   return (
     <main className="mx-auto flex min-h-[70vh] max-w-[640px] flex-col items-center justify-center px-6 py-16 text-center">
       <SprossMark size={64} color="#3A7D44" />
@@ -24,12 +39,21 @@ export default function NotFound() {
         >
           Zur Startseite
         </Link>
-        <Link
-          href="/login"
-          className="rounded-xl border border-sprossa-green px-5 py-2.5 font-bold text-sprossa-green hover:bg-sprossa-sage"
-        >
-          Anmelden
-        </Link>
+        {eingeloggt ? (
+          <Link
+            href="/dashboard"
+            className="rounded-xl border border-sprossa-green px-5 py-2.5 font-bold text-sprossa-green hover:bg-sprossa-sage"
+          >
+            Zum Dashboard
+          </Link>
+        ) : (
+          <Link
+            href="/login"
+            className="rounded-xl border border-sprossa-green px-5 py-2.5 font-bold text-sprossa-green hover:bg-sprossa-sage"
+          >
+            Anmelden
+          </Link>
+        )}
       </div>
       <p className="mt-10 text-sm text-sprossa-muted">
         Etwas kaputt? Schreib uns:{" "}

@@ -2,8 +2,10 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
 import SprossMark from "./SprossMark";
 import CtaStart from "./CtaStart";
+import { authHeaders, getApiBase } from "./lib/auth";
 
 /**
  * Sprossa – Globaler Header (erscheint auf allen Seiten via Layout).
@@ -12,11 +14,38 @@ import CtaStart from "./CtaStart";
  * Kontextabhängiger rechter Link:
  *  - im App-Bereich (/dashboard, /onboarding …) → "Zum Dashboard" bzw. "Zum Plan"
  *  - auf der Landingpage → "Early Access" (springt zur Mail-Eingabe, id "early-access")
- * Vorher führte "Early Access" auch eingeloggte Nutzer zurück auf die Marketing-Seite.
+ *  - überall sonst: eingeloggt "Zum Dashboard", sonst "Anmelden" + "Starten"
+ *
+ * SPR-013 (E2E 14.12.2026): Auf /, /feedback und der 404-Seite zeigte der
+ * Header eingeloggten Nutzern weiter "Anmelden / Starten" – der Header wusste
+ * nichts von der Sitzung. Er fragt jetzt GET /auth/me (httpOnly-Cookie) ab.
+ * Solange die Antwort aussteht, rendert die Stelle bewusst NICHTS: sonst
+ * blitzt "Anmelden" für einen Sekundenbruchteil auch für eingeloggte Nutzer auf.
  */
 export default function SprossaHeader() {
   const pathname = usePathname() ?? "/";
   const inApp = pathname.startsWith("/dashboard") || pathname.startsWith("/onboarding");
+  // null = noch unbekannt, true = Sitzung vorhanden, false = Gast
+  const [eingeloggt, setEingeloggt] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    let abgebrochen = false;
+    setEingeloggt(null);
+    fetch(`${getApiBase()}/auth/me`, {
+      headers: authHeaders(),
+      cache: "no-store",
+      credentials: "include",
+    })
+      .then((r) => {
+        if (!abgebrochen) setEingeloggt(r.ok);
+      })
+      .catch(() => {
+        if (!abgebrochen) setEingeloggt(false);
+      });
+    return () => {
+      abgebrochen = true;
+    };
+  }, [pathname]);
 
   return (
     <header className="border-b border-sprossa-ink/10 bg-sprossa-cream">
@@ -50,7 +79,10 @@ export default function SprossaHeader() {
             >
               Wunschliste
             </Link>
-            {inApp ? (
+            {eingeloggt === null ? (
+              // Sitzung wird geprüft – nichts anzeigen statt "Anmelden" blitzen zu lassen.
+              <span className="inline-block h-11 w-24" aria-hidden="true" />
+            ) : inApp || eingeloggt ? (
               <Link
                 href="/dashboard"
                 className="inline-flex min-h-11 items-center font-bold text-sm text-sprossa-green no-underline"
@@ -66,8 +98,8 @@ export default function SprossaHeader() {
                   Anmelden
                 </Link>
                 <CtaStart position="header" kompakt>
-                    Starten
-                  </CtaStart>
+                  Starten
+                </CtaStart>
               </>
             )}
           </div>
