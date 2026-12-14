@@ -365,6 +365,8 @@ export default function PlanPage() {
 
   function schliesseSwapSheet() {
     setSwapSheet(null);
+    // SPR-039: Der Undo-Toast verschwindet mit der nächsten Aktion.
+    setUndoInfo(null);
   }
 
   useEffect(() => {
@@ -388,6 +390,12 @@ export default function PlanPage() {
   const [undoInfo, setUndoInfo] = useState<
     { slotId: string; recipeId: string; title: string } | null
   >(null);
+  // SPR-039: Verlauf je Slot („Zuletzt getauscht") – hilft auch nach dem
+  // Ausblenden des Toasts, das Original wiederzufinden. Lebt in der Sitzung;
+  // ein serverseitiger Verlauf wäre ein Backend-Ticket.
+  const [verlauf, setVerlauf] = useState<
+    { slotId: string; vonId: string | null; vonTitel: string; nachTitel: string }[]
+  >([]);
 
   async function openSwapSheet(slotId: string) {
     if (!activePlanId) return;
@@ -455,7 +463,20 @@ export default function PlanPage() {
         // Beim Rueckgaengigmachen keinen neuen Toast aufziehen - sonst
         // liesse sich endlos hin- und herschalten.
         setUndoInfo({ slotId, recipeId: alteSlot.recipe_id, title: alteSlot.recipe_title });
+        // SPR-039: Verlauf am Slot mitschreiben (max. 3 Einträge).
+        setVerlauf((prev) => [
+          {
+            slotId,
+            vonId: alteSlot.recipe_id ?? null,
+            vonTitel: alteSlot.recipe_title || "Vorheriges Gericht",
+            nachTitel: updated.recipe?.title ?? updated.recipe_title ?? "Neues Gericht",
+          },
+          ...prev.filter((v) => v.slotId !== slotId),
+        ]);
         trackEvent("meal_swapped", { von: alteSlot.recipe_title });
+      } else if (alteSlot) {
+        // Zurückgesetzt: der Verlaufseintrag hat sich erledigt.
+        setVerlauf((prev) => prev.filter((v) => v.slotId !== slotId));
       }
       setSwapSheet(null);
     } catch (e) {
@@ -465,13 +486,40 @@ export default function PlanPage() {
     }
   }
 
-  // Der Toast verschwindet von selbst - vorher blieb er bis zur naechsten
-  // Aktion stehen und verdeckte auf dem Handy die Tab-Leiste.
+  // SPR-039: Der Toast bleibt mindestens 12 s (vorher 6 s – im Test war er
+  // weg, bevor man reagieren konnte) und pausiert, solange Maus/Fokus darauf
+  // liegen. Jede neue Aktion (Tausch-Dialog, neuer Tausch) räumt ihn ab.
+  const [toastPausiert, setToastPausiert] = useState(false);
+  const toastRest = useRef(12000);
+  const toastStart = useRef<number | null>(null);
+
   useEffect(() => {
-    if (!undoInfo) return;
-    const timer = setTimeout(() => setUndoInfo(null), 6000);
-    return () => clearTimeout(timer);
-  }, [undoInfo]);
+    if (!undoInfo) {
+      toastRest.current = 12000;
+      toastStart.current = null;
+      setToastPausiert(false);
+      return;
+    }
+    if (toastPausiert) {
+      if (toastStart.current != null) {
+        toastRest.current -= Date.now() - toastStart.current;
+        toastStart.current = null;
+      }
+      return;
+    }
+    toastStart.current = Date.now();
+    const timer = setTimeout(() => {
+      toastStart.current = null;
+      setUndoInfo(null);
+    }, Math.max(500, toastRest.current));
+    return () => {
+      clearTimeout(timer);
+      if (toastStart.current != null) {
+        toastRest.current -= Date.now() - toastStart.current;
+        toastStart.current = null;
+      }
+    };
+  }, [undoInfo, toastPausiert]);
 
   async function undoSwap() {
     if (!undoInfo) return;
@@ -517,7 +565,9 @@ export default function PlanPage() {
   const zielHatPlan = plans.some((p) => p.month === genMonth && p.year === genYear);
 
   return (
-    <section className="py-8">
+    // SPR-039: unten Platz, damit der Undo-Toast nicht die letzte Tageszeile
+    // (Sonntag) überdeckt.
+    <section className="pt-8 pb-32 sm:pb-24">
       <div className="mb-4 flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
         <h1 className="flex items-center gap-2 font-display text-3xl font-bold text-sprossa-ink"><SprossMark size={26} color="#3A7D44" /><span>{activePlanLabel}</span></h1>
         <button
@@ -629,7 +679,8 @@ export default function PlanPage() {
             .map((s:any) => {
             const scaled = scaledServingsLabel(s);
             return (
-              <div key={s.id} className="flex justify-between items-center border-b border-sprossa-ink/10 py-2">
+              <div key={s.id} className="border-b border-sprossa-ink/10 py-2">
+                <div className="flex justify-between items-center gap-2">
                 <span className="font-medium text-sprossa-ink">
                   {(() => {
                     // S-01: Wochentag aus dem echten Datum ableiten
@@ -690,6 +741,28 @@ export default function PlanPage() {
                     {swappingSlotId === s.id ? "…" : "Tauschen"}
                   </button>
                 </div>
+                </div>
+                {/* SPR-039: „Zuletzt getauscht"-Verlauf direkt am Slot, mit
+                    einem Klick zurück auf das Originalgericht. */}
+                {(() => {
+                  const letzte = verlauf.find((v) => v.slotId === s.id);
+                  if (!letzte) return null;
+                  return (
+                    <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-sprossa-muted">
+                      <span>
+                        Zuletzt getauscht: <span className="text-sprossa-ink">{letzte.nachTitel}</span>{" "}
+                        statt {letzte.vonTitel}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => { void handleSwap(letzte.slotId, letzte.vonId ?? undefined, true); }}
+                        className="inline-flex min-h-11 items-center rounded-lg border border-sprossa-muted/30 px-3 font-semibold text-sprossa-green hover:bg-sprossa-sage"
+                      >
+                        Original wiederherstellen
+                      </button>
+                    </p>
+                  );
+                })()}
               </div>
             );
           })}
@@ -758,6 +831,10 @@ export default function PlanPage() {
         <div
           role="status"
           aria-live="polite"
+          onMouseEnter={() => setToastPausiert(true)}
+          onMouseLeave={() => setToastPausiert(false)}
+          onFocus={() => setToastPausiert(true)}
+          onBlur={() => setToastPausiert(false)}
           className="fixed inset-x-4 bottom-24 z-40 mx-auto flex max-w-md items-center justify-between gap-3 rounded-xl bg-sprossa-ink px-4 py-3 text-white shadow-lg sm:bottom-6"
         >
           <span className="text-sm">„{undoInfo.title}" ersetzt</span>
