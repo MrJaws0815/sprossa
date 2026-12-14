@@ -12,7 +12,7 @@ import csv
 import io
 import re
 from collections import defaultdict
-from datetime import date
+from datetime import date, timedelta
 from typing import Iterable, Optional, Sequence
 from uuid import UUID
 
@@ -1109,3 +1109,107 @@ async def generate_and_persist_grocery_list(
 
     await db.refresh(grocery_list)
     return grocery_list
+
+
+# ─── SPR-006 / SPR-037: Einkaufstag vor den Gerichten ────────────────────
+# Befund: Die Liste für Mo 14.–So 20.12. trug "Einkauf Sa 19.12." – also den
+# Samstag NACH den Gerichten. Richtig ist der Einkaufstag, ab dem die Liste
+# gilt: Sa 12.12. (der letzte Einkaufstag am oder vor dem ersten Gericht).
+#
+# Regel: Einkaufsdatum = jüngster geplanter Einkaufstag <= früheste Mahlzeit
+# der Liste. Damit liegt jedes Gericht der Liste am oder nach dem Einkauf.
+
+def shopping_days_from_profile(profile: Optional[dict]) -> list[int]:
+    """Liest die Einkaufstage (1 = Mo … 7 = So) aus dem Haushaltsprofil.
+
+    Unterstützt "shopping_days": [6] sowie den Einzelwert "shopping_day": 6.
+    Ohne Angabe wird nichts angenommen (leere Liste) – der Aufrufer entscheidet
+    dann über den Fallback.
+    """
+    if not isinstance(profile, dict):
+        return []
+    raw = profile.get("shopping_days")
+    if raw is None:
+        raw = profile.get("shopping_day")
+    if raw is None:
+        return []
+    if not isinstance(raw, (list, tuple, set)):
+        raw = [raw]
+    days: list[int] = []
+    for value in raw:
+        try:
+            day = int(value)
+        except (TypeError, ValueError):
+            continue
+        if 1 <= day <= 7 and day not in days:
+            days.append(day)
+    return sorted(days)
+
+
+def compute_shopping_date(
+    meal_dates: Sequence[date],
+    shopping_days: Sequence[int],
+) -> Optional[date]:
+    """Liefert den Einkaufstag, ab dem eine Liste gilt.
+
+    Der jüngste Einkaufstag am oder vor der frühesten Mahlzeit. Beispiel:
+    Mahlzeiten Mo 14.–So 20.12., Einkaufstag Samstag → Sa 12.12. (nicht
+    Sa 19.12., der liegt nach den Gerichten). Funktioniert über Wochen-,
+    Monats- und Jahresgrenzen, weil gerechnet und nicht gerundet wird.
+    """
+    days = sorted({int(d) for d in shopping_days if 1 <= int(d) <= 7})
+    dates = [d for d in meal_dates if isinstance(d, date)]
+    if not days or not dates:
+        return None
+    erste = min(dates)
+    for back in range(0, 8):
+        kandidat = erste - timedelta(days=back)
+        if kandidat.isoweekday() in days:
+            return kandidat
+    return None
+
+
+async def meal_dates_for_grocery_list(
+    db: AsyncSession, grocery_list: GroceryListModel
+) -> list[date]:
+    """Alle Mahlzeiten-Daten, die eine Einkaufsliste versorgt.
+
+    Wochenliste: Slots der passenden ISO-Woche des Monatsplans.
+    Monatsliste (is_master_list): alle Slots des Monatsplans.
+    """
+    if grocery_list.monthly_plan_id is None:
+        return []
+    rows = await db.execute(
+        select(WeeklyPlan.start_date, MealSlot.date)
+        .join(MealSlot, MealSlot.weekly_plan_id == WeeklyPlan.id)
+        .where(
+            WeeklyPlan.monthly_plan_id == grocery_list.monthly_plan_id,
+            MealSlot.date.is_not(None),
+        )
+    )
+    dates: list[date] = []
+    for start_date, slot_date in rows.all():
+        if slot_date is None:
+            continue
+        if grocery_list.week_number is not None and not grocery_list.is_master_list:
+            if start_date is None:
+                continue
+            iso_year_week_value = iso_year_week(start_date)[1]
+            if iso_year_week_value != grocery_list.week_number:
+                continue
+        dates.append(slot_date)
+    return sorted(dates)
+
+
+async def schedule_for_grocery_list(
+    db: AsyncSession,
+    grocery_list: GroceryListModel,
+    shopping_days: Sequence[int],
+) -> dict:
+    """Liefert Einkaufstag und abgedeckten Zeitraum einer Einkaufsliste."""
+    dates = await meal_dates_for_grocery_list(db, grocery_list)
+    return {
+        "shopping_date": compute_shopping_date(dates, shopping_days),
+        "covers_from": dates[0] if dates else None,
+        "covers_until": dates[-1] if dates else None,
+    }

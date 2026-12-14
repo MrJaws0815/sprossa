@@ -381,4 +381,9 @@ class GroceryListOut(BaseModel):
     # Task 85: Segment-Label (z. B. "Einkauf Mo bis Mi"). Kein DB-Feld;
     # wird aus shopping_days abgeleitet bzw. vom Generator mitgegeben.
     segment_label: Optional[str] = None
+    # SPR-006: Einkaufstag, ab dem die Liste gilt (Sa 12.12. für 14.–20.12.).
+    # Der jüngste Einkaufstag am oder vor der ersten Mahlzeit der Liste.
+    shopping_date: Optional[DateType] = None
+    covers_from: Optional[DateType] = None
+    covers_until: Optional[DateType] = None
     items: list[GroceryItemOut] = []

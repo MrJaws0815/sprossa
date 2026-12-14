@@ -45,6 +45,8 @@ from app.services.grocery_engine import (
     grocery_item_display_name,
     is_pantry_staple,
     iso_year_by_week,
+    schedule_for_grocery_list,
+    shopping_days_from_profile,
     sort_by_gang,
 )
 from app.repositories.household import HouseholdRepository
@@ -745,6 +747,15 @@ async def get_today(
 
 # ─── Grocery-Liste generieren ─────────────────────────────────────────────
 
+def _schedule_gl(schedule: dict) -> dict:
+    """SPR-006: Einkaufstag/Zeitraum einer Liste für die API-Antwort."""
+    return {
+        "shopping_date": schedule.get("shopping_date"),
+        "covers_from": schedule.get("covers_from"),
+        "covers_until": schedule.get("covers_until"),
+    }
+
+
 class GroceryGenerateRequest(BaseModel):
     """Optionaler Body für POST /grocery/generate.
 
@@ -886,12 +897,16 @@ async def generate_grocery(
         }
         for item in items
     ]
+    schedule = await schedule_for_grocery_list(
+        db, grocery, shopping_days_from_profile(household.dietary_profile if household else None)
+    )
     return {
         "grocery_list_id": str(grocery.id),
         "monthly_plan_id": str(grocery.monthly_plan_id) if grocery.monthly_plan_id else None,
         "week_number": grocery.week_number,
         "is_master_list": grocery.is_master_list,
         "segment_label": getattr(grocery, "segment_label", None),
+        **_schedule_gl(schedule),
         "items": sort_by_gang(rows, supermarket=supermarket),
     }
 
@@ -1106,6 +1121,10 @@ async def list_grocery_lists(
     if households:
         dp = households[0].dietary_profile or {}
         supermarket = dp.get("preferred_supermarket", "Rewe")
+    # SPR-006: Einkaufstage des Haushalts (1 = Mo … 7 = So).
+    _shopping_days = shopping_days_from_profile(
+        households[0].dietary_profile if households else None
+    )
 
     gi_repo_list = GroceryItemRepository(db)
     # Task 75: ISO-Jahr je (Plan, KW) einmalig auflösen – kein N+1 und keine
@@ -1167,6 +1186,7 @@ async def list_grocery_lists(
             generated_at=gl.generated_at,
             supermarket=supermarket,
             segment_label=_label,
+            **_schedule_gl(await schedule_for_grocery_list(db, gl, _shopping_days)),
             items=items,
         ))
     return result
@@ -1225,6 +1245,19 @@ async def get_grocery_list(
     # Task 75: ISO-Jahr zur gespeicherten KW aus dem Wochen-Startdatum.
     iso_years = await iso_year_by_week(db, [gl.monthly_plan_id])
 
+    # SPR-006: Einkaufstag, ab dem die Liste gilt.
+    household_profile = None
+    try:
+        for h in await get_user_households(db, user_id):
+            if h.id == gl.household_id:
+                household_profile = h.dietary_profile
+                break
+    except Exception:
+        household_profile = None
+    schedule = await schedule_for_grocery_list(
+        db, gl, shopping_days_from_profile(household_profile)
+    )
+
     return GroceryListOut(
         id=gl.id,
         week_number=gl.week_number,
@@ -1238,6 +1271,7 @@ async def get_grocery_list(
         generated_at=gl.generated_at,
         supermarket=supermarket,
         segment_label=getattr(gl, "segment_label", None),
+        **_schedule_gl(schedule),
         items=items,
     )
 
