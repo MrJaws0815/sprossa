@@ -72,4 +72,33 @@ Zwischenberichte in `docs/e2e-fixstatus-w0.md` sind richtig, keine Freigabe nöt
 
 - Prod-Build vs. `5e5d3a9`: @roudi-webadmin (Image-Digest / `git rev-parse` auf dem Server)
 - `dislikes`-Altbestand in Prod: Prod-DB-Zugriff nötig, Migration erst nach Freigabe
-- Klick-Test des Swaps im Browser auf der Testinstanz (SPR-033/034 AK) — PM macht das, nicht du
+- Deploy der Testinstanz (Container-Rebuild/Restart): macht der PM, nicht du
+
+## 7. SPR-002b — Allergen-Audit gelaufen (PM, 14.12. 21:00)
+
+Werkzeug: `backend/scripts/allergen_audit.py` (**dry-run, kein Schreibpfad**), nutzt
+`app/core/allergens.py` und die Zutaten aus der DB.
+
+| Messung | Ergebnis |
+|---|---|
+| Rezepte gesamt | 545 |
+| ohne Befund (leeres Array) | 53 |
+| davon mit erkennbarem Allergen | **2** — „Rotkohl mit Apfel", „Linsen-Beilage mit Karotten" (beide **Sulfite** über „Essig") |
+| davon mit **unklarer** Zutat (Gemüsebrühe, Brühe, Currypaste, Gewürzgurken) | **17** — Gemüsebrühe enthält regelmäßig Sellerie, Currypaste oft Fisch/Krebstiere |
+| Rest (per Zutatenscan frei) | 34 |
+| Alle 545 geprüft: Allergen erkannt, **aber nicht gespeichert** | **3** — „Mildes Grünkohl-Curry mit Seelachs" (gluten fehlt), „Garnelen-Pfanne …" (fisch, gluten fehlen), „TK-Gemüse-Pfanne mit Garnelen" (fisch fehlt) |
+
+**Zwei Korrekturen an deiner Triage:**
+
+1. **Lupine fehlt NICHT im Vokabular.** `ALLERGENE` enthält alle **14** Schlüssel inkl. `lupinen`
+   (`app/core/allergens.py:59`). Dass kein Rezept `lupinen` trägt, heißt nur: keine Zutat im
+   Katalog ist Lupinenmehl. Bitte **nichts am Vokabular ergänzen** — prüfe stattdessen, ob die
+   Erkennung Lupinenmehl wirklich fängt (Keyword-Liste: `lupine`, `lupinenmehl`).
+2. **Die Daten sind besser als „90 %".** Gefährlich ist nicht die Menge, sondern die Richtung:
+   nur **3 Rezepte** haben ein Allergen in den Zutaten, das in `allergens` fehlt. Die 53 leeren
+   sind zu **34 sicher frei**, 17 brauchen eine Sichtprüfung der Brühe/Paste-Zutaten, 2 haben
+   einen echten Treffer.
+
+**Damit ist SPR-002b kleiner als gedacht:** 17 Rezepte sichten, 2 + 3 Datenzeilen korrigieren.
+Kein Massen-Mapping-Skript nötig — aber das Audit-Skript bleibt als Regressionstor
+(`--alle` muss künftig 0 „FEHLT"-Zeilen liefern).
