@@ -193,17 +193,16 @@ export default function DashboardPage() {
       <div className="mb-6 flex items-center justify-between">
         <h1 className="flex items-center gap-2 font-display text-3xl font-bold text-sprossa-ink"><SprossMark size={26} color="#3A7D44" /><span>Dashboard</span></h1>
         <div className="flex gap-3">
-          <Link href="/dashboard/profile" className="rounded-lg border border-sprossa-green px-4 py-2 text-sm text-sprossa-green">
-            👤 Profil
-          </Link>
+          {/* SPR-015: Profil ist jetzt Teil der persistenten Navigation –
+              der zusätzliche Profil-Button hier war ein doppelter Link. */}
           <button
             onClick={() => {
               cacheLeeren();
               fetch(`${getApiBase()}/auth/logout`, { method: "POST", credentials: "include" }).finally(() => { window.location.href = "/login"; });
             }}
-            className="rounded-lg border border-sprossa-error px-4 py-2 text-sm text-sprossa-error"
+            className="min-h-11 rounded-lg border border-sprossa-error px-4 text-sm text-sprossa-error"
           >
-            🚪 Logout
+            Logout
           </button>
         </div>
       </div>
@@ -268,18 +267,6 @@ export default function DashboardPage() {
           <span className="text-sprossa-muted">
             · {stats.groceryItems > 0 ? `${stats.groceryItems} Artikel` : "ansehen"}
           </span>
-        </Link>
-        <Link
-          href="/dashboard/plan"
-          className="rounded-xl border border-sprossa-ink/10 bg-white px-4 py-3 font-medium text-sprossa-ink hover:border-sprossa-green/40"
-        >
-          📅 Wochenplan
-        </Link>
-        <Link
-          href="/dashboard/recipes"
-          className="rounded-xl border border-sprossa-ink/10 bg-white px-4 py-3 font-medium text-sprossa-ink hover:border-sprossa-green/40"
-        >
-          📖 Rezepte
         </Link>
       </div>
 
@@ -353,15 +340,12 @@ export default function DashboardPage() {
         </div>
       </div>
 
+      {/* SPR-015: Nur noch EIN primärer Abschluss-CTA – die Ziele Einkauf,
+          Rezepte und Plan stehen in der persistenten Navigation, der frühere
+          zweite Link-Block wiederholte sie. */}
       <div className="flex flex-wrap justify-center gap-4">
-        <Link href="/dashboard/plan" className="rounded-xl bg-sprossa-green px-6 py-3 font-bold text-white hover:bg-sprossa-dark">
+        <Link href="/dashboard/plan" className="inline-flex min-h-11 items-center rounded-xl bg-sprossa-green px-6 py-3 font-bold text-white hover:bg-sprossa-dark">
           📅 Monatsplan ansehen
-        </Link>
-        <Link href="/dashboard/grocery" className="rounded-xl border border-sprossa-green px-6 py-3 font-bold text-sprossa-green hover:bg-sprossa-sage">
-          🛒 Einkaufsliste
-        </Link>
-        <Link href="/dashboard/recipes" className="rounded-xl border border-sprossa-muted/30 px-6 py-3 font-bold text-sprossa-ink hover:bg-sprossa-sage">
-          📖 Rezepte
         </Link>
       </div>
     </section>

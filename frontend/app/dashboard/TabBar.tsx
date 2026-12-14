@@ -2,23 +2,19 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BookOpen, CalendarDays, ShoppingCart, User, UtensilsCrossed } from "lucide-react";
+import { APP_ZIELE, istAktiv } from "../../lib/app-nav";
 
 /**
- * D-01/D-06: Untere Navigation für die App.
+ * D-01/D-06: Untere Navigation für die App (Handy).
  *
  * Auf dem Handy lagen die Navigationsziele bisher nur im Header, den man beim
  * Scrollen verliert. Eine feste Leiste am unteren Rand ist mit dem Daumen
  * erreichbar und gibt jedem Ziel eine Fläche über 44 px.
+ *
+ * SPR-015: Die Ziele kommen aus `lib/app-nav.ts` – dieselbe Liste trägt jetzt
+ * auch die Desktop-Top-Navigation (`TopNav.tsx`), damit beide Leisten nie
+ * auseinanderlaufen.
  */
-const ZIELE = [
-  { href: "/dashboard", label: "Heute", Icon: UtensilsCrossed },
-  { href: "/dashboard/plan", label: "Plan", Icon: CalendarDays },
-  { href: "/dashboard/grocery", label: "Einkauf", Icon: ShoppingCart },
-  { href: "/dashboard/recipes", label: "Rezepte", Icon: BookOpen },
-  { href: "/dashboard/profile", label: "Profil", Icon: User },
-];
-
 export default function TabBar() {
   const pfad = usePathname() || "";
 
@@ -30,8 +26,8 @@ export default function TabBar() {
       aria-label="Hauptnavigation"
     >
       <ul className="mx-auto flex max-w-lg items-stretch">
-        {ZIELE.map(({ href, label, Icon }) => {
-          const aktiv = href === "/dashboard" ? pfad === href : pfad.startsWith(href);
+        {APP_ZIELE.map(({ href, label, Icon }) => {
+          const aktiv = istAktiv(href, pfad);
           return (
             <li key={href} className="flex-1">
               <Link

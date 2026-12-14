@@ -1,7 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import Link from "next/link";
 import SprossMark from "../../SprossMark";
 import { authHeaders, getApiBase } from "../../lib/auth";
 import { trackEvent } from "../../lib/analytics";
@@ -486,8 +485,6 @@ export default function PlanPage() {
 
   return (
     <section className="py-8">
-      <div className="mb-4"><Link href="/dashboard" className="inline-flex min-h-[44px] items-center text-sprossa-green text-sm">← Dashboard</Link></div>
-
       <div className="mb-4 flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
         <h1 className="flex items-center gap-2 font-display text-3xl font-bold text-sprossa-ink"><SprossMark size={26} color="#3A7D44" /><span>{activePlanLabel}</span></h1>
         <button

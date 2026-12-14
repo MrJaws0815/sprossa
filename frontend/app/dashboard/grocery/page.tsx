@@ -1,7 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import Link from "next/link";
 import SprossMark from "../../SprossMark";
 import Seitentitel from "../../Seitentitel";
 import { authHeaders, getApiBase } from "../../lib/auth";
@@ -374,7 +373,6 @@ export default function GroceryPage() {
           .print-area .rounded-xl { break-inside: avoid; border-color: #ccc !important; }
         }
       `}</style>
-      <div className="mb-4 no-print"><Link href="/dashboard" className="inline-flex min-h-[44px] items-center text-sprossa-green text-sm">← Dashboard</Link></div>
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="flex items-center gap-2 font-display text-3xl font-bold text-sprossa-ink">

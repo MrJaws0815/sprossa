@@ -1,7 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
 import SprossMark from "../../SprossMark";
 import { authHeaders, getApiBase } from "../../lib/auth";
 import { formatMultiplier, formatNumber } from "../../lib/numbers";
@@ -385,7 +384,6 @@ export default function ProfilePage() {
 
   return (
     <section className="py-8">
-      <div className="mb-4"><Link href="/dashboard" className="text-sprossa-green text-sm">← Zurück zum Dashboard</Link></div>
       <h1 className="mb-6 flex items-center gap-2 font-display text-3xl font-bold text-sprossa-ink"><SprossMark size={26} color="#3A7D44" /><span>Profil – {householdName}</span></h1>
 
       {/* ═══ Sektion 1: Haushalt & Mitglieder ═══ */}

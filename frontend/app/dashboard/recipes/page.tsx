@@ -195,7 +195,6 @@ export default function RecipesPage() {
 
   return (
     <section className="py-8">
-      <div className="mb-4"><Link href="/dashboard" className="text-sprossa-green text-sm hover:underline">← Dashboard</Link></div>
       <h1 className="mb-4 font-display text-3xl font-bold text-sprossa-ink"><BookOpen className="inline size-4 align-[-2px]" aria-hidden="true" /> Rezepte ({gefiltert.length})</h1>
 
       {/* Suche + Basis-Filter */}
