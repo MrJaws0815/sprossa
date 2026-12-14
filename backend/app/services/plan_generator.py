@@ -166,6 +166,232 @@ def _is_main_dish(recipe: object) -> bool:
     return str(role).strip().lower() == "main"
 
 
+# ─── SPR-038: Vielfalt im Monatsplan ─────────────────────────────────────
+# Befund Januar 2027 nach Neuplanung: Burrito Bowl 3x in Varianten + Taco Bowl
+# + Taco Lasagne, Focaccia 2x als Abendessen (einmal mit dem Titel-Suffix
+# "(Hauptgericht-Version)"), Linsen an vier Tagen in Folge, Gnocchi /
+# Fischstaebchen / Bolognese je 2x.
+#
+# Die Regeln hier sind **Vielfalt** (weiche Klasse): sie duerfen den Plan
+# niemals leer laufen lassen. Reicht der Pool nicht, wird eine Regel
+# gelockert (siehe _filter_diversity) - der Sicherheitspool bleibt unberuehrt.
+
+# Max. Abstand, in dem dieselbe Rezept-Familie erneut vorkommen darf.
+FAMILY_COOLDOWN_DAYS = 14
+
+# Hoechstzahl aufeinanderfolgender Tage mit derselben Hauptzutat.
+MAX_INGREDIENT_STREAK = 2
+
+# Varianten-Suffixe in Rezepttiteln. Sie markieren dieselbe Basis ("Focaccia
+# ..." und "Focaccia ... (Hauptgericht-Version)") und duerfen die
+# Familien-Erkennung nicht aushebeln. Datenpflege-Hinweis: die Suffixe
+# gehoeren aus den Rezeptdaten entfernt (kein DB-Schreibzugriff hier).
+_VARIANT_SUFFIX_RE = re.compile(
+    r"\s*[\(\[]\s*(?:hauptgericht|beilage|abendessen|fruehstueck|frühstück)"
+    r"(?:[\s\-–]*(?:version|variante))?\s*[\)\]]\s*$",
+    re.IGNORECASE,
+)
+
+
+def _strip_variant_suffix(title: str | None) -> str:
+    """Entfernt Varianten-Suffixe wie "(Hauptgericht-Version)" vom Titel.
+
+    Reine Text-Normalisierung fuer Vergleiche/Anzeige - schreibt nichts in die
+    DB. "Focaccia mit Rosmarin (Hauptgericht-Version)" und "Focaccia mit
+    Rosmarin" ergeben damit dieselbe Basis.
+    """
+    basis = (title or "").strip()
+    if not basis:
+        return ""
+    bereinigt = _VARIANT_SUFFIX_RE.sub("", basis).strip()
+    return bereinigt or basis
+
+
+def _title_basis(title: str | None) -> str:
+    """Normalisierte Wortfolge eines Titels (ohne Varianten-Suffix)."""
+    basis = _strip_variant_suffix(title).lower().replace("–", " ")
+    return " ".join(re.findall(r"[a-zäöüß0-9]+", basis))
+
+
+# Familien = gleiche Basis, die in Varianten auftaucht. Bewusst als explizite,
+# pruefbare Tabelle statt als Wortaehnlichkeits-Heuristik: eine zu breite
+# Familien-Definition wuerde den Pool aushungern und staendig gelockert.
+RECIPE_FAMILY_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
+    # "Taco Lasagne" zaehlt zur Tex-Mex-Familie (Reihenfolge = Prioritaet).
+    ("texmex", ("burrito", "taco")),
+    ("bolognese", ("bolognese",)),
+    ("focaccia", ("focaccia",)),
+    ("lasagne", ("lasagne", "cannelloni")),
+    ("gnocchi", ("gnocchi",)),
+    ("fischstaebchen", ("fischstäbchen", "fischstaebchen")),
+    ("curry", ("curry",)),
+    ("eintopf", ("eintopf",)),
+    ("suppe", ("suppe",)),
+    ("pizza", ("pizza",)),
+)
+
+
+def _recipe_family(recipe: object) -> str:
+    """Familien-Schluessel eines Rezepts (z. B. "texmex", "bolognese")."""
+    basis = _title_basis(getattr(recipe, "title", "") or "")
+    for family, keywords in RECIPE_FAMILY_RULES:
+        if any(kw in basis for kw in keywords):
+            return family
+    return f"basis:{basis}"
+
+
+# Hauptzutaten aus dem Ticket (Linsen, Hackfleisch, Fisch). Reihenfolge =
+# Prioritaet, damit "Linsen-Bolognese" als Linsen- und nicht als Hack-Gericht
+# zaehlt und "Forellen-Frikadellen" als Fisch.
+MAIN_INGREDIENT_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("linsen", ("linse",)),
+    ("fisch", (
+        "fisch", "lachs", "forelle", "kabeljau", "thunfisch", "sardine",
+        "sardellen", "makrele", "garnele", "garnelen", "meeresfruechte",
+    )),
+    ("hackfleisch", (
+        "hack", "frikadell", "bolognese", "bolo", "koefte", "köfte", "klopse",
+    )),
+)
+
+# Tags, die ein Rezept als Brot/Beilage/Snack kennzeichnen.
+DINNER_BREAD_TAGS: set[str] = {"brot", "beilage", "snack", "dessert", "dip"}
+
+# Titel, bei denen das Gericht selbst ein Brot ist (Focaccia gibt es im
+# Katalog als "main" - ohne diesen Titel-Check landete sie als Abendessen).
+BREAD_TITLE_PREFIXES: tuple[str, ...] = (
+    "focaccia", "brötchen", "broetchen", "baguette", "ciabatta",
+    "laugenbrezel", "laugenstange",
+)
+
+
+def _is_dinner_bread(recipe: object) -> bool:
+    """True, wenn das Rezept Brot/Beilage/Snack ist und nicht als Abendessen taugt.
+
+    Dreifache Absicherung, weil die Datenlage uneinheitlich ist:
+    recipe_role != 'main', passende Tags oder ein Brot-Titel. "Linsen-Dal mit
+    Naan-Brot" bleibt erlaubt - dort ist das Brot Beilage, nicht das Gericht.
+    """
+    if str(getattr(recipe, "recipe_role", None) or "main").strip().lower() != "main":
+        return True
+    tags = {str(t).strip().lower() for t in (getattr(recipe, "tags", None) or [])}
+    if tags & DINNER_BREAD_TAGS:
+        return True
+    basis = _title_basis(getattr(recipe, "title", "") or "")
+    return basis.startswith(BREAD_TITLE_PREFIXES)
+
+
+def _recipe_ingredient_names(recipe: object) -> list[str]:
+    """Zutaten-Namen eines Rezepts, sofern geladen (sonst leere Liste).
+
+    Test-Doubles ohne `ingredients` und nicht eager geladene ORM-Objekte
+    (MissingGreenlet im Sync-Kontext) fallen still auf den Titel zurueck.
+    """
+    try:
+        eintraege = getattr(recipe, "ingredients", None) or []
+    except Exception:  # pragma: no cover - defensiv gegen Lazy-Load-Fehler
+        return []
+    namen: list[str] = []
+    for eintrag in eintraege:
+        if isinstance(eintrag, str):
+            namen.append(eintrag.strip().lower())
+            continue
+        name = getattr(getattr(eintrag, "ingredient", None), "name", None)
+        if not isinstance(name, str):
+            name = getattr(eintrag, "name", None)
+        if isinstance(name, str) and name.strip():
+            namen.append(name.strip().lower())
+    return namen
+
+
+def _recipe_main_ingredient(recipe: object) -> Optional[str]:
+    """Hauptzutat-Klasse (linsen/hackfleisch/fisch) oder None."""
+    haystack = _title_basis(getattr(recipe, "title", "") or "") + " " + " ".join(
+        _recipe_ingredient_names(recipe)
+    )
+    for klasse, keywords in MAIN_INGREDIENT_RULES:
+        if any(kw in haystack for kw in keywords):
+            return klasse
+    return None
+
+
+def _diversity_state(state: Optional[dict] = None) -> dict:
+    """Zustand der Vielfalt-Regeln ueber den Monat (mutierbar, wird geteilt)."""
+    if state is None:
+        state = {}
+    state.setdefault("family_last", {})
+    state.setdefault("ingredient_last", {})
+    state.setdefault("relaxations", 0)
+    return state
+
+
+def _diversity_relaxation_ok(
+    recipe: object, datum: date, state: dict,
+    check_family: bool = True, check_ingredient: bool = True,
+) -> bool:
+    """Prueft die Vielfalt-Regeln fuer einen Slot an `datum`."""
+    if check_family:
+        family = _recipe_family(recipe)
+        letzte = state["family_last"].get(family)
+        if letzte is not None and (datum - letzte).days < FAMILY_COOLDOWN_DAYS:
+            return False
+    if check_ingredient:
+        zutat = _recipe_main_ingredient(recipe)
+        letzte = state["ingredient_last"].get(zutat) if zutat else None
+        if letzte is not None:
+            letztes_datum, streak = letzte
+            # Nur eine direkte Fortsetzung baut den Streak aus. Ein Reste-Tag
+            # (gleiche Zutat am Folgetag) zaehlt mit, weil er denselben Topf
+            # bedeutet - genau der Linsen-Fall aus dem Ticket.
+            if (datum - letztes_datum).days == 1 and streak >= MAX_INGREDIENT_STREAK:
+                return False
+            if (datum - letztes_datum).days == 0 and streak > MAX_INGREDIENT_STREAK:
+                return False
+    return True
+
+
+def _filter_diversity(
+    recipes: list, datum: date, state: dict,
+) -> tuple[list, int]:
+    """Filtert einen Kandidaten-Pool nach den Vielfalt-Regeln.
+
+    Gibt (Pool, Relaxationsstufe) zurueck. Stufen: 0 = beide Regeln,
+    1 = Familien-Regel gelockert, 2 = Zutaten-Regel gelockert, 3 = beide
+    gelockert. Nie leer: die letzte Stufe gibt den unveraenderten Pool zurueck
+    - eine Vielfalt-Regel darf keinen Slot kosten.
+    """
+    if not recipes:
+        return list(recipes), 0
+    stufen = ((True, True), (False, True), (True, False), (False, False))
+    for index, (check_family, check_ingredient) in enumerate(stufen):
+        pool = [
+            r for r in recipes
+            if _diversity_relaxation_ok(
+                r, datum, state,
+                check_family=check_family, check_ingredient=check_ingredient,
+            )
+        ]
+        if pool:
+            return pool, index
+    return list(recipes), len(stufen)
+
+
+def _record_diversity(
+    recipe: object, datum: date, state: dict, family: bool = True,
+) -> None:
+    """Schreibt ein eingeplantes Gericht in den Vielfalt-Zustand."""
+    if family:
+        state["family_last"][_recipe_family(recipe)] = datum
+    zutat = _recipe_main_ingredient(recipe)
+    if not zutat:
+        return
+    letzte = state["ingredient_last"].get(zutat)
+    if letzte is not None and (datum - letzte[0]).days == 1:
+        state["ingredient_last"][zutat] = (datum, letzte[1] + 1)
+    else:
+        state["ingredient_last"][zutat] = (datum, 1)
+
+
 # ─── Markertyp für Plan-Konfiguration ────────────────────────────────────
 
 class GeneratorConfig:
@@ -1045,6 +1271,77 @@ def _select_cook_once_for_week(
     return rng.sample(pool, k)
 
 
+def _diversity_cook_once_ok(recipe: object, datum: date, state: dict) -> bool:
+    """Vielfalt-Pruefung fuer Kochtage: sie belegen zwei Tage (Kochtag + Reste).
+
+    Ohne die zweite Pruefung entsteht aus "gestern Fisch + heute Fisch-Kochtag"
+    eine Dreier-Kette, weil der Reste-Tag am Folgetag dieselbe Hauptzutat hat.
+    """
+    if not _diversity_relaxation_ok(recipe, datum, state):
+        return False
+    simuliert = {
+        "family_last": dict(state.get("family_last") or {}),
+        "ingredient_last": dict(state.get("ingredient_last") or {}),
+    }
+    _record_diversity(recipe, datum, simuliert)
+    # Am Reste-Tag ist dieselbe Familie per Design erlaubt (dasselbe Gericht);
+    # dort zaehlt nur die Hauptzutat.
+    return _diversity_relaxation_ok(
+        recipe, datum + timedelta(days=1), simuliert, check_family=False
+    )
+
+
+def _diversify_cook_once_days(
+    forced_days: dict[int, UUID],
+    co_pool: list[UUID],
+    recipe_map: dict[UUID, Recipe],
+    start_date: date,
+    state: dict,
+) -> dict[int, UUID]:
+    """SPR-038: Ersetzt Kochtag-Rezepte, die eine Vielfalt-Regel brechen.
+
+    Kochtage werden nicht ueber _pick_balanced_recipe gewaehlt, sondern
+    erzwungen - ohne diese Pruefung standen Mo und Mi derselbe Familien-Kopf
+    im Plan (Suppe + Reste + Suppe). Ersetzt wird nur, wenn ein anderes
+    Kochtag-Rezept ohne Konflikt existiert; sonst bleibt der Slot, wie er ist.
+    Eine Vielfalt-Regel darf keinen Kochtag kosten.
+    """
+    if not recipe_map:
+        return dict(forced_days)
+    lokal = {
+        "family_last": dict(state.get("family_last") or {}),
+        "ingredient_last": dict(state.get("ingredient_last") or {}),
+    }
+    ergebnis: dict[int, UUID] = {}
+    belegt = set(forced_days.values())
+    for day in sorted(forced_days):
+        datum = start_date + timedelta(days=day - 1)
+        rid = forced_days[day]
+        rezept = recipe_map.get(rid)
+        if rezept is not None and not _diversity_cook_once_ok(rezept, datum, lokal):
+            ausweich = next(
+                (
+                    alt for alt in co_pool
+                    if alt not in belegt
+                    and alt in recipe_map
+                    and _diversity_cook_once_ok(recipe_map[alt], datum, lokal)
+                ),
+                None,
+            )
+            if ausweich is not None:
+                belegt.discard(rid)
+                rid, rezept = ausweich, recipe_map[ausweich]
+                belegt.add(rid)
+        ergebnis[day] = rid
+        if rezept is not None:
+            _record_diversity(rezept, datum, lokal)
+            # Der Reste-Tag am Folgetag traegt dieselbe Hauptzutat.
+            _record_diversity(
+                rezept, datum + timedelta(days=1), lokal, family=False
+            )
+    return ergebnis
+
+
 def generate_balanced_weekly_slots(
     week_number: int,
     start_date: date,
@@ -1065,6 +1362,7 @@ def generate_balanced_weekly_slots(
     diet_counter: Optional[dict[str, int]] = None,
     diet_targets: Optional[dict[str, float]] = None,
     variant: int = 0,
+    diversity_state: Optional[dict] = None,
 ) -> list[dict]:
     """Task 20/83: Erzeugt 7 Dinner-MealSlots mit Balanceregel + CookOnce.
 
@@ -1075,9 +1373,15 @@ def generate_balanced_weekly_slots(
     - cook_once_enabled=False: keine CookOnce-Einplanung, keine Repeat-Slots.
     - Deterministisches Shuffle pro Woche (Abwechslung zwischen Wochen)
     - servings_multiplier = total_portions / recipe.servings (Fallback 1.0)
+    - SPR-038: Vielfalt-Regeln (Rezept-Familien max. 1x/14 Tage, Hauptzutat
+      max. 2 Tage in Folge, kein Brot/Beilage/Snack als Abendessen). Der
+      Zustand laeuft ueber `diversity_state` ueber den ganzen Monat.
     """
     used_ids: set[UUID] = set()
     category_counter: dict[str, int] = {}
+    # SPR-038: Vielfalt-Zustand. Ohne geteilten Zustand (Einzelaufruf) gilt
+    # er nur fuer diese Woche - die Regeln bleiben trotzdem aktiv.
+    vielfalt = _diversity_state(diversity_state)
     # B-04: Wie oft jede gewaehlte Kueche schon dran war. Ueber den ganzen
     # Monat gezaehlt - startete der Zaehler jede Woche bei null, gewann immer
     # dieselbe Kueche (in der Praxis Deutsch mit 0x Italienisch).
@@ -1097,10 +1401,28 @@ def generate_balanced_weekly_slots(
         variant=variant,
     )
 
+    # SPR-038: Brot/Beilage/Snack gehoert nicht als Abendessen in den Plan.
+    # Nur verengen, wenn genug Hauptgerichte bleiben - sonst gewinnt die
+    # Slot-Fuellung (Vielfalt ist weich, Sicherheit bleibt hart).
+    if shuffled:
+        ohne_brot = [r for r in shuffled if not _is_dinner_bread(r)]
+        if len(ohne_brot) >= 5:
+            shuffled = ohne_brot
+
     # CookOnce deterministisch und erzwungen einplanen (Task 83).
     n = cook_once_count if cook_once_count is not None else 2
     available_ids = {r.id for r in available_recipes}
     cook_once_pool = [rid for rid in cook_once_ids if rid in available_ids]
+    # SPR-038: Brot/Beilage/Snack taugt nicht als Abendessen - auch nicht als
+    # Kochtag (Befund: Focaccia). Nur ausduennen, wenn genug uebrig bleibt.
+    if recipe_map:
+        ohne_brot_co = [
+            rid for rid in cook_once_pool
+            if rid not in recipe_map or not _is_dinner_bread(recipe_map[rid])
+        ]
+        if len(ohne_brot_co) >= 2:
+            cook_once_pool = ohne_brot_co
+    co_pool: list[UUID] = cook_once_pool
     selected_cook_once: list[UUID] = []
     if cook_once_enabled:
         # S-03: Auch die Kochtage steuern die Verteilung - sie belegen zwei
@@ -1122,6 +1444,19 @@ def generate_balanced_weekly_slots(
                 # Kandidaten wiederholten sich die Kochtage zwangslaeufig.
                 if len(co_gefiltert) >= max(n, 2) * 3:
                     co_pool = co_gefiltert
+        # SPR-038: Eine Rezept-Familie darf sich nicht in jedem Kochtag
+        # wiederholen. Nur verengen, wenn genug Kochtag-Alternativen bleiben.
+        if recipe_map:
+            ohne_familie = [
+                rid for rid in co_pool
+                if rid in recipe_map
+                and _diversity_relaxation_ok(
+                    recipe_map[rid], start_date, vielfalt,
+                    check_ingredient=False,
+                )
+            ]
+            if len(ohne_familie) >= max(n, 2) * 3:
+                co_pool = ohne_familie
         # S-13: n darf 1 sein (kleiner Vorrat) - vorher erzwang max(n, 2)
         # immer zwei Paare und damit Wiederholungen innerhalb einer Woche.
         selected_cook_once = _select_cook_once_for_week(
@@ -1141,8 +1476,20 @@ def generate_balanced_weekly_slots(
             break
         forced_days[day] = rid
 
+    # SPR-038: Kochtage belegen zusammen vier Slots und koennen die
+    # Vielfalt-Regeln allein brechen (Mo Suppe + Reste + Mi Suppe). Deshalb
+    # werden sie gegen die Regeln geprueft und - nur bei vorhandener
+    # Alternative - durch ein anderes Kochtag-Rezept ersetzt.
+    if forced_days:
+        forced_days = _diversify_cook_once_days(
+            forced_days, co_pool, recipe_map, start_date, vielfalt
+        )
+
     forced_recipe_ids = set(forced_days.values())
     letzten_recipe_id = None
+    # SPR-038: Tage, die am Ende vom Reste-Overlay ueberschrieben werden. Ihre
+    # (verworfenen) Auswahl darf den Vielfalt-Zustand nicht verfaelschen.
+    rest_tage = {d + 1 for d in forced_days if d + 1 <= 7}
 
     for day in range(1, 8):  # 1=Monday .. 7=Sunday
         # B-02: Werktags (Mo-Fr) nur Gerichte innerhalb des Zeitbudgets.
@@ -1230,6 +1577,28 @@ def generate_balanced_weekly_slots(
                 ]
                 if alternativen:
                     pick = alternativen[0]
+            # SPR-038: Kochtage werden erzwungen - ohne diese Pruefung steht
+            # am Mi dieselbe Familie/dieselbe Hauptzutat wie am Mo (inkl.
+            # Reste-Tag am Di = drei Tage). Ersetzt nur bei Alternative.
+            if pick is not None and not _diversity_cook_once_ok(
+                pick, start_date + timedelta(days=day - 1), vielfalt
+            ):
+                ausweich = next(
+                    (
+                        r for r in available_recipes
+                        if r.id in cook_once_ids
+                        and r.id not in used_ids
+                        and r.id not in forced_recipe_ids
+                        and r.id != pick.id
+                        and not _is_dinner_bread(r)
+                        and _diversity_cook_once_ok(
+                            r, start_date + timedelta(days=day - 1), vielfalt
+                        )
+                    ),
+                    None,
+                )
+                if ausweich is not None:
+                    pick = ausweich
             if pick is None:
                 # Rezept nicht (mehr) verfuegbar → normal weiter waehlen
                 pick = _pick_balanced_recipe(
@@ -1263,13 +1632,24 @@ def generate_balanced_weekly_slots(
                     gefiltert = [r for r in kandidaten if _diet_klasse(r) == wunsch]
                     if gefiltert:
                         kandidaten = gefiltert
+            # SPR-038: Vielfalt-Regeln auf den Kandidaten-Pool anwenden.
+            # _filter_diversity lockert bei Bedarf (Familie zuerst), damit die
+            # Regeln nie einen Slot kosten.
+            if kandidaten:
+                kandidaten, _relax = _filter_diversity(
+                    kandidaten, start_date + timedelta(days=day - 1), vielfalt
+                )
+                vielfalt["relaxations"] += _relax
             pick = _pick_balanced_recipe(
                 kandidaten, used_ids | forced_recipe_ids, category_counter,
                 ignore_category_limit=limit_lockern,
             )
             if pick is None:
+                fallback = _filter_diversity(
+                    pool, start_date + timedelta(days=day - 1), vielfalt
+                )[0]
                 pick = _pick_balanced_recipe(
-                    pool, used_ids | forced_recipe_ids, category_counter,
+                    fallback, used_ids | forced_recipe_ids, category_counter,
                     ignore_category_limit=limit_lockern,
                 )
         if pick is None:
@@ -1290,6 +1670,24 @@ def generate_balanced_weekly_slots(
 
         used_ids.add(pick.id)
         letzten_recipe_id = pick.id
+        # SPR-038: Vielfalt-Zustand sofort fortschreiben - sonst sieht der
+        # Folgetag die Familie/die Hauptzutat des Vortags nicht und die Regeln
+        # greifen nur ueber Wochen, nicht innerhalb einer Woche (Befund:
+        # Burrito Bowl Fr + Taco-Salat Sa). Reste-Tage werden uebersprungen
+        # (ihr Gericht kommt aus dem Kochtag), der Reste-Tag selbst zaehlt als
+        # Folgetag derselben Hauptzutat.
+        datum = start_date + timedelta(days=day - 1)
+        if day not in rest_tage:
+            _record_diversity(pick, datum, vielfalt)
+        ist_cook_once = bool(
+            cook_once_enabled
+            and day in forced_days
+            and pick.id in cook_once_ids
+        )
+        if ist_cook_once:
+            _record_diversity(
+                pick, datum + timedelta(days=1), vielfalt, family=False
+            )
         for kueche in _recipe_cuisines(pick):
             if kueche in cuisine_counter:
                 cuisine_counter[kueche] += 1
@@ -1368,6 +1766,8 @@ def generate_balanced_weekly_slots(
             # so nur einen Reste-Tag pro Woche.
             belegt.add(repeat_day)
 
+    # SPR-038: Reste-Tage wurden beim Kochtag bereits in den Vielfalt-Zustand
+    # geschrieben (Hauptzutat des Folgetags), siehe oben in der Tagesschleife.
     return [by_day[d] for d in sorted(by_day)]
 
 
@@ -1776,6 +2176,9 @@ async def generate_and_persist_monthly_plan(
     # S-02: Alle Rezepte, die im laufenden Monatsplan schon vorkamen -
     # verhindert Wiederholungen ueber die Wochen hinweg.
     _monat_verwendet: set = set()
+    # SPR-038: Rezept-Familien + Hauptzutaten ueber den Monat nachhalten
+    # (max. 1x/14 Tage bzw. max. 2 Tage in Folge).
+    _vielfalt_state = _diversity_state()
     # S-08: Zaehler der tatsaechlich angelegten Wochen (Randwochen des
     # Vor-/Folgemonats werden uebersprungen).
     _woche_angelegt: int = 0
@@ -1831,6 +2234,7 @@ async def generate_and_persist_monthly_plan(
             # "Neu generieren" wuerfelt hier eine Variante - sonst kaeme wegen
             # des deterministischen Seeds exakt derselbe Monatsplan heraus.
             variant=getattr(config, "variant_seed", 0),
+            diversity_state=_vielfalt_state,
         )
 
         # S-08: Randwochen enthalten Tage des Vor-/Folgemonats (die Woche
