@@ -13,6 +13,7 @@ import io
 import re
 from collections import defaultdict
 from datetime import date, timedelta
+from functools import lru_cache
 from typing import Any, Iterable, Optional, Sequence
 from uuid import UUID
 
@@ -1563,17 +1564,164 @@ def shopping_days_from_profile(profile: Optional[dict]) -> list[int]:
     return sorted(days)
 
 
-def compute_shopping_date(
-    meal_dates: Sequence[date],
-    shopping_days: Sequence[int],
-) -> Optional[date]:
-    """Liefert den Einkaufstag, ab dem eine Liste gilt.
+# ─── SPR-007: Feiertagskalender (DE 2026–2028) ───────────────────────────
+# Ohne Netz/API: kleine Tabelle im Code. Bewegliche Feiertage werden aus
+# Ostern berechnet (Gauß-Algorithmus), damit kein Jahr nachgetragen werden muss.
+# Bundesweite Feiertage gelten für alle Länder, die übrigen nur in den
+# angegebenen Ländern (Kürzel nach ISO 3166-2:DE).
 
-    Der jüngste Einkaufstag am oder vor der frühesten Mahlzeit. Beispiel:
-    Mahlzeiten Mo 14.–So 20.12., Einkaufstag Samstag → Sa 12.12. (nicht
-    Sa 19.12., der liegt nach den Gerichten). Funktioniert über Wochen-,
-    Monats- und Jahresgrenzen, weil gerechnet und nicht gerundet wird.
+_BUNDESLAENDER = {
+    "BW", "BY", "BE", "BB", "HB", "HH", "HE", "MV",
+    "NI", "NW", "RP", "SL", "SN", "ST", "SH", "TH",
+}
+
+# (Monat, Tag) -> Länder (None = bundesweit)
+_FESTE_FEIERTAGE: dict[tuple[int, int], Optional[frozenset[str]]] = {
+    (1, 1): None,      # Neujahr
+    (1, 6): frozenset({"BW", "BY", "ST"}),            # Heilige Drei Könige
+    (3, 8): frozenset({"BE", "MV"}),                  # Frauentag
+    (5, 1): None,      # Tag der Arbeit
+    (5, 8): frozenset({"BE"}),                        # Tag der Befreiung
+    (10, 3): None,     # Tag der Deutschen Einheit
+    (10, 31): frozenset({"BB", "HB", "HH", "MV", "NI", "SN", "SH", "ST", "TH"}),
+    (11, 1): frozenset({"BW", "BY", "NW", "RP", "SL"}),  # Allerheiligen
+    (12, 25): None,    # 1. Weihnachtstag
+    (12, 26): None,    # 2. Weihnachtstag
+}
+
+# Ostern-bewegliche Feiertage: (Tagesversatz zu Ostersonntag, Länder)
+_BEWEGLICHE_FEIERTAGE: tuple[tuple[int, Optional[frozenset[str]]], ...] = (
+    (-2, None),                                    # Karfreitag
+    (1, None),                                     # Ostermontag
+    (39, None),                                    # Christi Himmelfahrt
+    (50, None),                                    # Pfingstmontag
+    (60, frozenset({"BW", "BY", "HE", "NW", "RP", "SL", "SN", "TH"})),
+)
+
+
+def easter_sunday(year: int) -> date:
+    """Ostersonntag nach dem Gauß-/Anonymous-Gregorian-Algorithmus."""
+    a = year % 19
+    b, c = divmod(year, 100)
+    d, e = divmod(b, 4)
+    f = (b + 8) // 25
+    g = (b - f + 1) // 3
+    h = (19 * a + b - d - g + 15) % 30
+    i, k = divmod(c, 4)
+    l = (32 + 2 * e + 2 * i - h - k) % 7
+    m = (a + 11 * h + 22 * l) // 451
+    month, day = divmod(h + l - 7 * m + 114, 31)
+    return date(year, month, day + 1)
+
+
+@lru_cache(maxsize=16)
+def _feiertage_jahr(year: int) -> dict[date, frozenset[str]]:
+    """Feiertage eines Jahres als {Datum: betroffene Länder} (leer = bundesweit)."""
+    alle = frozenset(_BUNDESLAENDER)
+    tabelle: dict[date, frozenset[str]] = {}
+    for (monat, tag), laender in _FESTE_FEIERTAGE.items():
+        tabelle[date(year, monat, tag)] = alle if laender is None else laender
+    ostern = easter_sunday(year)
+    for versatz, laender in _BEWEGLICHE_FEIERTAGE:
+        tabelle[ostern + timedelta(days=versatz)] = alle if laender is None else laender
+    # Buß- und Bettag (SN): Mittwoch vor dem 23.11.
+    buss = date(year, 11, 23)
+    buss -= timedelta(days=(buss.weekday() - 2) % 7 or 7)
+    tabelle[buss] = frozenset({"SN"})
+    return tabelle
+
+
+def normalize_bundesland(value: Optional[str]) -> Optional[str]:
+    """Akzeptiert 'BW', 'bw', 'Baden-Württemberg' … und liefert das Kürzel."""
+    if not value:
+        return None
+    roh = str(value).strip()
+    if roh.upper() in _BUNDESLAENDER:
+        return roh.upper()
+    namen = {
+        "baden-württemberg": "BW", "baden-wuerttemberg": "BW", "bayern": "BY",
+        "berlin": "BE", "brandenburg": "BB", "bremen": "HB", "hamburg": "HH",
+        "hessen": "HE", "mecklenburg-vorpommern": "MV", "niedersachsen": "NI",
+        "nordrhein-westfalen": "NW", "rheinland-pfalz": "RP", "saarland": "SL",
+        "sachsen": "SN", "sachsen-anhalt": "ST", "schleswig-holstein": "SH",
+        "thüringen": "TH", "thueringen": "TH",
+    }
+    return namen.get(roh.lower())
+
+
+def bundesland_from_profile(profile: Optional[dict]) -> Optional[str]:
+    """Liest das optionale Bundesland aus dem Haushaltsprofil."""
+    if not isinstance(profile, dict):
+        return None
+    for key in ("bundesland", "federal_state", "state"):
+        if profile.get(key):
+            return normalize_bundesland(profile.get(key))
+    return None
+
+
+def is_public_holiday(d: date, bundesland: Optional[str] = None) -> bool:
+    """Ist `d` ein gesetzlicher Feiertag (bundesweit oder im Bundesland)?"""
+    tabelle = _feiertage_jahr(d.year)
+    laender = tabelle.get(d)
+    if laender is None:
+        return False
+    land = normalize_bundesland(bundesland)
+    if land is None:
+        # Ohne Bundesland nur bundesweite Feiertage - regional begrenzte
+        # Tage (Reformationstag, Fronleichnam …) würden sonst fälschlich
+        # als geschlossen gelten.
+        return laender == _BUNDESLAENDER
+    return land in laender
+
+
+def holiday_name(d: date, bundesland: Optional[str] = None) -> Optional[str]:
+    """Deutscher Name des Feiertags (für Response/UI), sonst None."""
+    if not is_public_holiday(d, bundesland):
+        return None
+    ostern = easter_sunday(d.year)
+    namen = {
+        date(d.year, 1, 1): "Neujahr",
+        date(d.year, 1, 6): "Heilige Drei Könige",
+        date(d.year, 3, 8): "Internationaler Frauentag",
+        date(d.year, 5, 1): "Tag der Arbeit",
+        date(d.year, 5, 8): "Tag der Befreiung",
+        date(d.year, 10, 3): "Tag der Deutschen Einheit",
+        date(d.year, 10, 31): "Reformationstag",
+        date(d.year, 11, 1): "Allerheiligen",
+        date(d.year, 12, 25): "1. Weihnachtstag",
+        date(d.year, 12, 26): "2. Weihnachtstag",
+        ostern + timedelta(days=-2): "Karfreitag",
+        ostern + timedelta(days=1): "Ostermontag",
+        ostern + timedelta(days=39): "Christi Himmelfahrt",
+        ostern + timedelta(days=50): "Pfingstmontag",
+        ostern + timedelta(days=60): "Fronleichnam",
+    }
+    return namen.get(d, "Feiertag")
+
+
+def shift_shopping_date(
+    d: date,
+    bundesland: Optional[str] = None,
+) -> tuple[date, date]:
+    """Verschiebt einen Einkaufstag von einem Feiertag auf den Werktag davor.
+
+    Liefert (Einkaufstag, ursprüngliches Datum). Ist der Tag kein Feiertag,
+    sind beide Werte gleich. Fällt auch der Vortag auf einen Feiertag (25.12.
+    vor dem 26.12.), wird weiter zurückgegangen; 24.12. ist kein Feiertag.
     """
+    if not is_public_holiday(d, bundesland):
+        return d, d
+    kandidat = d
+    for _ in range(14):
+        kandidat -= timedelta(days=1)
+        if not is_public_holiday(kandidat, bundesland):
+            return kandidat, d
+    return d, d
+
+
+def _raw_shopping_date(
+    meal_dates: Sequence[date], shopping_days: Sequence[int]
+) -> Optional[date]:
     days = sorted({int(d) for d in shopping_days if 1 <= int(d) <= 7})
     dates = [d for d in meal_dates if isinstance(d, date)]
     if not days or not dates:
@@ -1584,6 +1732,25 @@ def compute_shopping_date(
         if kandidat.isoweekday() in days:
             return kandidat
     return None
+
+
+def compute_shopping_date(
+    meal_dates: Sequence[date],
+    shopping_days: Sequence[int],
+    bundesland: Optional[str] = None,
+) -> Optional[date]:
+    """Liefert den Einkaufstag, ab dem eine Liste gilt (SPR-006 + SPR-007).
+
+    Der jüngste Einkaufstag am oder vor der frühesten Mahlzeit. Beispiel:
+    Mahlzeiten Mo 14.–So 20.12., Einkaufstag Samstag → Sa 12.12. (nicht
+    Sa 19.12., der liegt nach den Gerichten). Fällt dieser Tag auf einen
+    Feiertag, wird er auf den letzten Werktag davor vorgezogen (SPR-007).
+    """
+    raw = _raw_shopping_date(meal_dates, shopping_days)
+    if raw is None:
+        return None
+    shifted, _ = shift_shopping_date(raw, bundesland)
+    return shifted
 
 
 async def meal_dates_for_grocery_list(
@@ -1622,11 +1789,31 @@ async def schedule_for_grocery_list(
     db: AsyncSession,
     grocery_list: GroceryListModel,
     shopping_days: Sequence[int],
+    bundesland: Optional[str] = None,
 ) -> dict:
-    """Liefert Einkaufstag und abgedeckten Zeitraum einer Einkaufsliste."""
+    """Liefert Einkaufstag und abgedeckten Zeitraum einer Einkaufsliste.
+
+    SPR-007: Fällt der berechnete Einkaufstag auf einen Feiertag, wird er auf
+    den letzten Werktag davor vorgezogen und die Verschiebung gekennzeichnet.
+    """
     dates = await meal_dates_for_grocery_list(db, grocery_list)
+    raw = _raw_shopping_date(dates, shopping_days)
+    shopping_date: Optional[date] = None
+    unshifted: Optional[date] = None
+    reason: Optional[str] = None
+    holiday: Optional[str] = None
+    if raw is not None:
+        verschoben, original = shift_shopping_date(raw, bundesland)
+        shopping_date = verschoben
+        if verschoben != original:
+            unshifted = original
+            reason = "feiertag"
+            holiday = holiday_name(original, bundesland)
     return {
-        "shopping_date": compute_shopping_date(dates, shopping_days),
+        "shopping_date": shopping_date,
+        "shopping_date_unshifted": unshifted,
+        "shopping_date_shifted_reason": reason,
+        "shopping_date_holiday": holiday,
         "covers_from": dates[0] if dates else None,
         "covers_until": dates[-1] if dates else None,
     }

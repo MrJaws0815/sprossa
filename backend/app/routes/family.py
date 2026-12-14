@@ -38,6 +38,7 @@ from app.services.plan_generator import (
 )
 from app.services.grocery_engine import (
     _clean_item_notes,
+    bundesland_from_profile,
     build_export_csv,
     build_export_rows,
     build_export_txt,
@@ -748,9 +749,12 @@ async def get_today(
 # ─── Grocery-Liste generieren ─────────────────────────────────────────────
 
 def _schedule_gl(schedule: dict) -> dict:
-    """SPR-006: Einkaufstag/Zeitraum einer Liste für die API-Antwort."""
+    """SPR-006/SPR-007: Einkaufstag, Verschiebungsgrund und Zeitraum der Liste."""
     return {
         "shopping_date": schedule.get("shopping_date"),
+        "shopping_date_unshifted": schedule.get("shopping_date_unshifted"),
+        "shopping_date_shifted_reason": schedule.get("shopping_date_shifted_reason"),
+        "shopping_date_holiday": schedule.get("shopping_date_holiday"),
         "covers_from": schedule.get("covers_from"),
         "covers_until": schedule.get("covers_until"),
     }
@@ -898,7 +902,9 @@ async def generate_grocery(
         for item in items
     ]
     schedule = await schedule_for_grocery_list(
-        db, grocery, shopping_days_from_profile(household.dietary_profile if household else None)
+        db, grocery,
+        shopping_days_from_profile(household.dietary_profile if household else None),
+        bundesland_from_profile(household.dietary_profile if household else None),
     )
     return {
         "grocery_list_id": str(grocery.id),
@@ -1255,8 +1261,11 @@ async def get_grocery_list(
     except Exception:
         household_profile = None
     schedule = await schedule_for_grocery_list(
-        db, gl, shopping_days_from_profile(household_profile)
+        db, gl,
+        shopping_days_from_profile(household_profile),
+        bundesland_from_profile(household_profile),
     )
+    _ende = schedule.get("covers_until")
 
     return GroceryListOut(
         id=gl.id,

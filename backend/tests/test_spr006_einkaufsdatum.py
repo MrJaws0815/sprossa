@@ -50,8 +50,9 @@ def _woche(start: date) -> list[date]:
         (date(2026, 12, 14), date(2026, 12, 12)),
         # KW 52: Mo 21.12. – So 27.12. → Einkauf Sa 19.12.
         (date(2026, 12, 21), date(2026, 12, 19)),
-        # KW 53: Mo 28.12. – So 03.01. → Einkauf Sa 26.12. (über den Jahreswechsel)
-        (date(2026, 12, 28), date(2026, 12, 26)),
+        # KW 53: Mo 28.12. – So 03.01. → Samstag 26.12. ist 2. Weihnachtstag,
+        # deshalb seit SPR-007 auf Do 24.12. vorgezogen.
+        (date(2026, 12, 28), date(2026, 12, 24)),
         # KW 1/2027: Mo 04.01. – So 10.01. → Einkauf Sa 02.01.2027
         (date(2027, 1, 4), date(2027, 1, 2)),
         # Monatsgrenze: Woche ab Mo 30.11.2026 → Einkauf Sa 28.11.2026
@@ -203,13 +204,16 @@ async def test_liste_traegt_einkaufstag_vor_den_gerichten(db):
 
 @pytest.mark.asyncio
 async def test_liste_ueber_den_jahreswechsel(db):
-    """KW 53/2026 → Einkaufstag Sa 26.12.2026, Gerichte 28.12.–03.01."""
+    """KW 53/2026 → Samstag 26.12. ist Feiertag, Einkauf Do 24.12.2026."""
     user, household, weekly, gl = await _wochenplan_mit_gerichten(
         db, date(2026, 12, 28), kalenderwoche=53
     )
     schedule = await schedule_for_grocery_list(
         db, gl, shopping_days_from_profile(household.dietary_profile)
     )
-    assert schedule["shopping_date"] == date(2026, 12, 26)
+    assert schedule["shopping_date"] == date(2026, 12, 24)
+    assert schedule["shopping_date_unshifted"] == date(2026, 12, 26)
+    assert schedule["shopping_date_shifted_reason"] == "feiertag"
+    assert schedule["shopping_date_holiday"] == "2. Weihnachtstag"
     assert schedule["covers_from"] == date(2026, 12, 28)
     assert schedule["covers_until"] == date(2027, 1, 3)

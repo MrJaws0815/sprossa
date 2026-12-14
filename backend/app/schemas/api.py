@@ -384,6 +384,12 @@ class GroceryListOut(BaseModel):
     # SPR-006: Einkaufstag, ab dem die Liste gilt (Sa 12.12. für 14.–20.12.).
     # Der jüngste Einkaufstag am oder vor der ersten Mahlzeit der Liste.
     shopping_date: Optional[DateType] = None
+    # SPR-007: Feiertags-Vorziehen. `shopping_date_unshifted` ist der
+    # ursprünglich berechnete Tag (z. B. Sa 26.12.), `_shifted_reason` =
+    # "feiertag", `_holiday` der Name (z. B. "2. Weihnachtstag").
+    shopping_date_unshifted: Optional[DateType] = None
+    shopping_date_shifted_reason: Optional[str] = None
+    shopping_date_holiday: Optional[str] = None
     covers_from: Optional[DateType] = None
     covers_until: Optional[DateType] = None
     items: list[GroceryItemOut] = []
