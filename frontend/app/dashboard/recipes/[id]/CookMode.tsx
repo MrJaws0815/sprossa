@@ -15,10 +15,13 @@ import { ChevronLeft, ChevronRight, Timer, X } from "lucide-react";
 export default function CookMode({
   titel,
   schritte,
+  zutaten = [],
   onClose,
 }: {
   titel: string;
   schritte: string[];
+  /** SPR-027: Zutaten (bereits skaliert) – der aktuelle Schritt blendet seine ein. */
+  zutaten?: { name: string; menge: string }[];
   onClose: () => void;
 }) {
   const [index, setIndex] = useState(0);
@@ -93,6 +96,18 @@ export default function CookMode({
   const treffer = schritt.match(/(\d{1,3})\s*(?:-|bis\s*)?(\d{0,3})?\s*(?:min|minuten)/i);
   const minuten = treffer ? Number(treffer[1]) : null;
 
+  // SPR-027: Zutaten des aktuellen Schritts einblenden. Ein Schritt nennt die
+  // Zutat selten exakt („Zwiebeln" vs. „Zwiebel") – deshalb reicht ein
+  // Wortstamm-Treffer; passt gar nichts, lässt sich die ganze Liste aufklappen.
+  const schrittKlein = schritt.toLowerCase();
+  const zutatenImSchritt = zutaten.filter((z) =>
+    z.name
+      .toLowerCase()
+      .replace(/\(.*?\)/g, " ")
+      .split(/[^a-zäöüß]+/)
+      .some((w) => w.length >= 4 && schrittKlein.includes(w.slice(0, Math.max(4, w.length - 2)))),
+  );
+
   function starteTimer() {
     if (!minuten) return;
     setTimerRest(minuten * 60);
@@ -125,11 +140,44 @@ export default function CookMode({
         </button>
       </header>
 
-      <main className="flex flex-1 flex-col justify-center px-5 py-6">
+      <main className="flex flex-1 flex-col justify-center overflow-y-auto px-5 py-6">
         <p className="mb-4 text-sm font-semibold uppercase tracking-wide text-sprossa-green">
           {titel}
         </p>
         <p className="text-[22px] leading-relaxed text-sprossa-ink">{schritt}</p>
+
+        {/* SPR-027: Zutaten des aktuellen Schritts – man muss nicht zurückblättern. */}
+        {zutaten.length > 0 && (
+          <div className="mt-5 rounded-xl border border-sprossa-ink/10 bg-white p-4">
+            {zutatenImSchritt.length > 0 ? (
+              <>
+                <p className="text-xs font-bold uppercase tracking-wide text-sprossa-muted">
+                  Zutaten für diesen Schritt
+                </p>
+                <ul className="mt-2 space-y-1">
+                  {zutatenImSchritt.map((z, i) => (
+                    <li key={`${z.name}-${i}`} className="text-sm text-sprossa-ink">
+                      <strong>{z.menge}</strong> {z.name}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : (
+              <details>
+                <summary className="min-h-[44px] cursor-pointer text-sm font-semibold text-sprossa-green">
+                  Alle Zutaten ({zutaten.length})
+                </summary>
+                <ul className="mt-2 space-y-1">
+                  {zutaten.map((z, i) => (
+                    <li key={`${z.name}-${i}`} className="text-sm text-sprossa-ink">
+                      <strong>{z.menge}</strong> {z.name}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </div>
+        )}
 
         {minuten !== null && (
           <button

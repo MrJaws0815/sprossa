@@ -325,7 +325,7 @@ export default function FeedbackBoardPage() {
           </button>
         ))}
         <span className="ml-auto text-[13px] text-sprossa-muted">
-          {items.length} Einträge
+          {items.length} {items.length === 1 ? "Eintrag" : "Einträge"}
         </span>
       </div>
 

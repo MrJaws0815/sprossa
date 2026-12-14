@@ -79,11 +79,21 @@ export default function RecipeDetailPage() {
   const [cookOpen, setCookOpen] = useState(false);
   // L-05: Bewertung (+1 / -1 / 0)
   const [rating, setRating] = useState(0);
+  // SPR-027: Sichtbares Feedback nach der Bewertung – vorher passierte im UI
+  // nichts, der Daumen färbte sich nur. `null` = noch keine Rückmeldung.
+  const [ratingHinweis, setRatingHinweis] = useState<string | null>(null);
 
   async function setRatingApi(wert: number) {
     const vorher = rating;
     const neu = rating === wert ? 0 : wert;
     setRating(neu);
+    setRatingHinweis(
+      neu === 1
+        ? "Danke, wir planen es öfter ein."
+        : neu === -1
+          ? "Danke – wir planen es seltener ein."
+          : null,
+    );
     try {
       const r = await fetch(`${getApiBase()}/recipes/${params.id}/rating`, {
         method: "POST",
@@ -92,9 +102,13 @@ export default function RecipeDetailPage() {
       });
       // Ohne diese Pruefung blieb der Daumen auch bei 401/404/422/500 gesetzt
       // - die UI behauptete einen Erfolg, den es nicht gab.
-      if (!r.ok) setRating(vorher);
+      if (!r.ok) {
+        setRating(vorher);
+        setRatingHinweis(null);
+      }
     } catch {
       setRating(vorher); // Netzfehler: zuruecknehmen
+      setRatingHinweis(null);
     }
   }
 
@@ -355,7 +369,7 @@ export default function RecipeDetailPage() {
       </div>
 
       {/* L-05: Bewertung fliesst in kuenftige Plaene ein */}
-      <div className="mt-6 flex items-center gap-3 rounded-xl border border-sprossa-ink/10 bg-white p-4">
+      <div className="mt-6 flex flex-wrap items-center gap-3 rounded-xl border border-sprossa-ink/10 bg-white p-4">
         <span className="text-sm font-semibold text-sprossa-ink">Hat euch das geschmeckt?</span>
         <button
           onClick={() => setRatingApi(1)}
@@ -377,12 +391,26 @@ export default function RecipeDetailPage() {
         >
           <ThumbsDown className="size-5" />
         </button>
+        {/* SPR-027: sichtbare Rückmeldung, per Live-Region auch für Screenreader */}
+        {ratingHinweis && (
+          <p
+            role="status"
+            aria-live="polite"
+            className="basis-full text-sm font-semibold text-sprossa-green"
+          >
+            {ratingHinweis}
+          </p>
+        )}
       </div>
 
       {cookOpen && (
         <CookMode
           titel={recipe.title}
           schritte={parseInstructions(recipe.instructions)}
+          zutaten={(recipe.ingredients || []).map((ing: any) => ({
+            name: ing.name || ing.ingredient_name || "Zutat",
+            menge: formatQuantity(ing.quantity, ing.unit, "rezept"),
+          }))}
           onClose={() => setCookOpen(false)}
         />
       )}
