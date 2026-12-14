@@ -3,7 +3,7 @@ from typing import Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -14,7 +14,15 @@ router = APIRouter(tags=["swap"])
 
 
 class SwapRequest(BaseModel):
-    """Optionaler Body: ohne recipe_id wählt der Server automatisch."""
+    """Optionaler Body: ohne recipe_id wählt der Server automatisch.
+
+    SPR-044: Unbekannte Felder sind ein Fehler, kein stilles Ignorieren.
+    Vorher wurde z.B. `recipeId` (camelCase) verworfen und der Server tauschte
+    zufällig – jetzt antwortet FastAPI mit 422.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
     recipe_id: Optional[UUID] = None
 
 
