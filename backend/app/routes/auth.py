@@ -378,12 +378,16 @@ async def me(
     user = await repo.get(UUID(user_id))
     if user is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    # SPR-047: Rolle/Admin-Flag serverseitig aus der DB – nicht aus dem Token.
+    role = getattr(user, "role", None) or "user"
     return UserOut(
         id=user.id,
         email=user.email,
         display_name=user.display_name,
         is_active=user.is_active,
         created_at=user.created_at,
+        role=role,
+        is_admin=(role == "admin"),
     )
 
 

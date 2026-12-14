@@ -42,6 +42,9 @@ class UserOut(BaseModel):
     display_name: str
     is_active: bool
     created_at: datetime
+    # SPR-047: Admin-Kennzeichnung serverseitig (Default für alle Bestandsnutzer: user)
+    role: str = "user"
+    is_admin: bool = False
 
     class Config:
         from_attributes = True

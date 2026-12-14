@@ -67,6 +67,12 @@ class User(Base):
     terms_accepted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     # Letzter erfolgreicher Login (KPI "aktive Nutzer", schnelle Abfrage ohne Join).
     last_login_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    # SPR-047: Rolle für Admin-Rechte. Bestandsnutzer sind 'user'; die
+    # Admin-Oberfläche prüft serverseitig `is_admin` (= role == 'admin'),
+    # nie ein clientseitiges Flag.
+    role: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="user", server_default="user"
+    )
 
     households: Mapped[list["Household"]] = relationship("Household", back_populates="owner")
 

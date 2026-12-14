@@ -17,6 +17,7 @@ Statuswechsel sind ausschließlich über die Admin-Endpunkte möglich
 from __future__ import annotations
 
 import hashlib
+import os
 import time
 from collections import defaultdict
 from datetime import UTC, datetime
@@ -24,6 +25,7 @@ from typing import Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.routing import APIRoute
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import delete as sa_delete
 from sqlalchemy import select
@@ -34,9 +36,35 @@ from app.core.database import get_db
 from app.models.database import FEEDBACK_STATUSES, FEEDBACK_TYPES, FeedbackItem, FeedbackVote
 from app.routes.track import require_dashboard_auth
 
-router = APIRouter(tags=["feedback-board"])
+class _NoIndexRoute(APIRoute):
+    """SPR-047: Board-Antworten tragen serverseitig X-Robots-Tag: noindex.
+
+    Ein Meta-Tag im Frontend genügt nicht – Suchmaschinen crawlen auch die
+    JSON-Endpunkte; der Header gilt für jede Antwort dieses Routers.
+    """
+
+    def get_route_handler(self):
+        original = super().get_route_handler()
+
+        async def handler(request):
+            response = await original(request)
+            response.headers["X-Robots-Tag"] = "noindex, nofollow"
+            return response
+
+        return handler
+
+
+router = APIRouter(tags=["feedback-board"], route_class=_NoIndexRoute)
 
 _MAX_STIMMEN_PRO_STUNDE = 120
+# SPR-047: Login-Sperre für die Admin-Endpunkte des Boards
+# (HTTP-Basic wie das interne Dashboard): 5 Fehlversuche pro IP-Hash,
+# danach 15 Minuten gesperrt - auch bei erneut richtigem Passwort.
+_ADMIN_LIMIT = int(os.environ.get("MM_BOARD_LOGIN_LIMIT", "5"))
+_ADMIN_FENSTER = 15 * 60
+_ADMIN_SPERRE = 15 * 60
+_ADMIN_VERSUCHE: dict[str, list[float]] = defaultdict(list)
+_ADMIN_GESPERRT_BIS: dict[str, float] = {}
 _TREFFER: dict[str, list[float]] = defaultdict(list)
 _STIMMEN: dict[str, list[float]] = defaultdict(list)
 
@@ -68,6 +96,58 @@ def _client_hash(request: Request) -> str:
         or (request.client.host if request.client else "")
     )
     return hashlib.sha256(f"sprossa-board:{ip}".encode()).hexdigest()[:32]
+
+
+def _admin_ip_hash(request: Request) -> str:
+    """IP-Hash für die Login-Sperre - nie die Klartext-IP (DSGVO)."""
+    ip = (
+        request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+        or (request.client.host if request.client else "")
+    )
+    return hashlib.sha256(f"sprossa-board-admin:{ip}".encode()).hexdigest()[:32]
+
+
+def require_board_admin(request: Request) -> None:
+    """SPR-047: Basic-Auth für Board-Änderungen mit Fehlversuchs-Sperre.
+
+    5 Fehlversuche innerhalb von 15 Minuten sperren die IP (Hash) für
+    15 Minuten → HTTP 429 mit Retry-After. Erst danach greift wieder die
+    normale 401-Prüfung von `require_dashboard_auth`.
+    """
+    if _ADMIN_LIMIT <= 0:
+        require_dashboard_auth(request)
+        return
+    key = _admin_ip_hash(request)
+    jetzt = time.time()
+    gesperrt_bis = _ADMIN_GESPERRT_BIS.get(key, 0)
+    if gesperrt_bis > jetzt:
+        raise HTTPException(
+            status_code=429,
+            detail="Zu viele fehlgeschlagene Anmeldeversuche. Bitte in 15 Minuten erneut.",
+            headers={"Retry-After": str(int(gesperrt_bis - jetzt) + 1),
+                     "WWW-Authenticate": 'Basic realm="Sprossa Dashboard"'},
+        )
+
+    try:
+        require_dashboard_auth(request)
+    except HTTPException:
+        versuche = [
+            t for t in _ADMIN_VERSUCHE[key] if jetzt - t < _ADMIN_FENSTER
+        ]
+        if len(versuche) >= _ADMIN_LIMIT:
+            _ADMIN_GESPERRT_BIS[key] = jetzt + _ADMIN_SPERRE
+            _ADMIN_VERSUCHE.pop(key, None)
+            raise HTTPException(
+                status_code=429,
+                detail="Zu viele fehlgeschlagene Anmeldeversuche. Bitte in 15 Minuten erneut.",
+                headers={"Retry-After": str(_ADMIN_SPERRE),
+                         "WWW-Authenticate": 'Basic realm="Sprossa Dashboard"'},
+            ) from None
+        versuche.append(jetzt)
+        _ADMIN_VERSUCHE[key] = versuche
+        raise
+    # Erfolgreich: Fehlversuche zurücksetzen.
+    _ADMIN_VERSUCHE.pop(key, None)
 
 
 def _limit(speicher: dict[str, list[float]], schluessel: str, maximum: int) -> bool:
@@ -219,7 +299,7 @@ async def vote(item_id: UUID, payload: VoteIn, request: Request, db: AsyncSessio
 
 @router.patch(
     "/feedback/items/{item_id}",
-    dependencies=[Depends(require_dashboard_auth)],
+    dependencies=[Depends(require_board_admin)],
 )
 async def update_item(item_id: UUID, payload: ItemPatch, db: AsyncSession = Depends(get_db)):
     """Status/Art/Text ändern – nur intern (Basic-Auth wie das Dashboard)."""
@@ -250,7 +330,7 @@ async def update_item(item_id: UUID, payload: ItemPatch, db: AsyncSession = Depe
 
 @router.delete(
     "/feedback/items/{item_id}",
-    dependencies=[Depends(require_dashboard_auth)],
+    dependencies=[Depends(require_board_admin)],
 )
 async def delete_item(item_id: UUID, db: AsyncSession = Depends(get_db)):
     item = (await db.execute(select(FeedbackItem).where(FeedbackItem.id == item_id))).scalar_one_or_none()
