@@ -5,7 +5,7 @@ import CookMode from "./CookMode";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { authHeaders, getApiBase } from "../../../lib/auth";
-import { formatQuantity } from "../../../lib/format";
+import { formatQuantity, scaleInstructions } from "../../../lib/format";
 import { CalendarDays, UtensilsCrossed } from "lucide-react";
 
 const TRIVIAL_TIPS = [
@@ -119,7 +119,9 @@ export default function RecipeDetailPage() {
   if (loading) return <p className="p-8 text-center text-sprossa-muted">Lade Rezept…</p>;
   if (!recipe) return <p className="p-8 text-center text-sprossa-muted">Rezept nicht gefunden.</p>;
 
-  const instructions = parseInstructions(recipe.instructions);
+  const instructions = parseInstructions(recipe.instructions).map((step) =>
+    scaleInstructions(step, multiplier),
+  );
   const totalMin = (recipe.prep_time_minutes || 0) + (recipe.cook_time_minutes || 0);
   const kidTip = (recipe.kid_friendly_tip || "").trim();
   const normalizeTip = (s: string) => s.toLowerCase().replace(/[.!?]+$/, "").replace(/\s+/g, " ").trim();

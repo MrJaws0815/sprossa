@@ -18,9 +18,15 @@
  *  - Alles andere: eine Nachkommastelle.
  */
 
+/** SPR-004: Stuecke, die man nicht vierteln kann – auf 0,5 bzw. ganze Zahl. */
+const NON_DIVISIBLE_UNITS = new Set([
+  "bund", "dose", "dosen", "packung", "packungen", "zehe", "zehen",
+  "prise", "prisen", "kopf", "köpfe", "becher", "glas", "gläser",
+  "beutel", "päckchen",
+]);
+
 const COUNT_UNITS = new Set([
-  "stück", "stk", "st", "bund", "dose", "dosen", "packung", "packungen",
-  "scheibe", "scheiben", "zehe", "zehen", "prise", "prisen", "kopf", "köpfe",
+  "stück", "stk", "st", "bund", "dose", "dosen", "packung", "packungen",  "scheibe", "scheiben", "zehe", "zehen", "prise", "prisen", "kopf", "köpfe",
   "becher", "glas", "gläser", "beutel", "päckchen", "kugel", "kugeln",
   "ei", "eier", "zwiebel", "zwiebeln", "kartoffel", "kartoffeln", "tomate",
   "tomaten", "gurke", "gurken", "paprika", "karotte", "karotten", "möhre",
@@ -74,10 +80,19 @@ export function formatQuantity(
 
   if (COUNT_UNITS.has(u)) {
     if (mode === "rezept") {
-      // Im Rezept bleibt die skalierte Menge stehen (0,3 Zwiebel ist dort
-      // korrekt), auf eine Nachkommastelle.
-      value = Math.max(0.1, roundTo(raw, 0.1));
-      decimals = 1;
+      // SPR-004: Nicht teilbare Stuecke (Dose, Zehe, Bund) werden auf 0,5
+      // gerundet – "3,4 Dosen" kauft niemand. Prise ist immer ganzzahlig.
+      if (NON_DIVISIBLE_UNITS.has(u)) {
+        value = u === "prise" || u === "prisen"
+          ? Math.max(1, Math.round(raw))
+          : Math.max(0.5, roundTo(raw, 0.5));
+        decimals = u === "prise" || u === "prisen" ? 0 : 1;
+      } else {
+        // Teilbare Stuecke (Zwiebel, Zitrone) bleiben genau: 0,3 Zwiebel
+        // ist in einem skalierten Rezept korrekt.
+        value = Math.max(0.1, roundTo(raw, 0.1));
+        decimals = 1;
+      }
     } else {
       // Einkauf: ganze Stücke, im Supermarkt gibt es keine halbe Zitrone.
       value = Math.max(1, Math.ceil(raw - 1e-9));
@@ -115,6 +130,40 @@ export function formatQuantity(
 }
 
 /** Kurzform ohne Einheit – für Stellen, wo die Einheit in einer eigenen Spalte steht. */
+/** SPR-003: Mengenangaben in Zubereitungsschritten mit dem Multiplier skalieren.
+ *
+ * Zutaten wurden schon skaliert, die Schritt-Texte nicht: bei multiplier=1.675
+ * stand dort weiter "400 ml Milch". Mengen werden hier nach demselben
+ * Formatierungsregeln wie die Zutatenliste umgerechnet.
+ *
+ * Bewusst NICHT skaliert: Temperaturen (°C), Zeiten (Min./Std.) und
+ * Topfnummern – die haengen nicht an der Portionszahl.
+ */
+const STEP_UNIT_PATTERN =
+  "(kg|g|ml|l|el|tl|stück|stk|dose|dosen|zehe|zehen|bund|prise|prisen|blatt|blätter|scheibe|scheiben|packung|packungen)";
+
+const STEP_QUANTITY_RE = new RegExp(
+  `(\\d+(?:[.,]\\d+)?)\\s*(${STEP_UNIT_PATTERN})(?![a-zA-ZäöüÄÖÜß])`,
+  "gi",
+);
+
+export function scaleInstructions(
+  instructions: string | null | undefined,
+  multiplier: number,
+  mode: QuantityMode = "rezept",
+): string {
+  if (!instructions) return "";
+  if (!Number.isFinite(multiplier) || multiplier <= 0 || multiplier === 1) {
+    return instructions;
+  }
+  return instructions.replace(STEP_QUANTITY_RE, (match, rawQty: string, unit: string) => {
+    const raw = Number.parseFloat(rawQty.replace(",", "."));
+    if (!Number.isFinite(raw)) return match;
+    const scaled = formatQuantity(raw * multiplier, unit, mode);
+    return `${scaled} ${unit}`;
+  });
+}
+
 export function formatQuantityValue(
   quantity: number | string | null | undefined,
   unit: string | null | undefined,
