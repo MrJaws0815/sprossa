@@ -509,7 +509,8 @@ export default function ProfilePage() {
         <div className="mb-4">
           <h3 className="mb-2 font-display text-lg font-semibold text-sprossa-ink">Abneigungen</h3>
           <p className="mb-1 text-xs text-sprossa-muted">Kommasepariert, z.B. „Pilze, Innereien, Rote Bete"</p>
-          <input type="text" className="w-full rounded-xl border border-sprossa-muted/20 px-4 py-2 text-sprossa-ink"
+          <input type="text" name="dislikes" autoComplete="off" spellCheck={false}
+            className="w-full rounded-xl border border-sprossa-muted/20 px-4 py-2 text-sprossa-ink"
             value={dislikedIngredients} onChange={(e) => setDislikedIngredients(e.target.value)}
             placeholder="Pilze, Innereien, Rote Bete" />
         </div>
@@ -661,7 +662,22 @@ export default function ProfilePage() {
         </p>
 
         <h3 className="mb-2 font-semibold text-sprossa-ink">Passwort ändern</h3>
-        <div className="grid gap-3 sm:grid-cols-2">
+        {/* SPR-001: Chrome-Autofill braucht einen Benutzernamen-Anker im
+            selben Formular. Ohne ihn fuellt der Browser das naechstgelegene
+            Textfeld – das war "Abneigungen". */}
+        <form
+          onSubmit={(e) => { e.preventDefault(); changePassword(); }}
+          autoComplete="on"
+        >
+          <input
+            type="email"
+            name="username"
+            autoComplete="username"
+            readOnly
+            hidden
+            value=""
+          />
+          <div className="grid gap-3 sm:grid-cols-2">
           <input
             type="password"
             autoComplete="current-password"
@@ -678,13 +694,14 @@ export default function ProfilePage() {
             placeholder="Neues Passwort (min. 10 Zeichen)"
             className="w-full rounded-xl border border-sprossa-muted/20 px-4 py-2 text-sprossa-ink"
           />
-        </div>
-        <button
-          onClick={changePassword}
-          className="mt-3 rounded-xl border-2 border-sprossa-green px-5 py-2.5 font-bold text-sprossa-green hover:bg-sprossa-green hover:text-white"
-        >
-          Passwort ändern
-        </button>
+          </div>
+          <button
+            type="submit"
+            className="mt-3 rounded-xl border-2 border-sprossa-green px-5 py-2.5 font-bold text-sprossa-green hover:bg-sprossa-green hover:text-white"
+          >
+            Passwort ändern
+          </button>
+        </form>
         {pwMsg && <p className="mt-2 text-sm font-medium text-sprossa-ink">{pwMsg}</p>}
 
         <div className="mt-6 border-t border-sprossa-ink/10 pt-5">

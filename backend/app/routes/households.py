@@ -24,6 +24,28 @@ from app.schemas.api import (
 # Kein router-level dependency: sync-Dep vor async DB-Writes verursacht MissingGreenlet.
 # Jede Route deklariert get_current_user_id selbst.
 router = APIRouter(tags=["households"])
+
+
+def _clean_dislikes(dietary_profile: dict) -> dict:
+    """SPR-001: E-Mail-/URL-Muster aus "Abneigungen" entfernen.
+
+    Chrome-Autofill hat die eigene Adresse in das Feld `dislikes` geschrieben
+    und so in der DB abgelegt. Eine E-Mail ist nie eine Abneigung.
+    """
+    cleaned = dict(dietary_profile or {})
+    raw = cleaned.get("disliked_ingredients")
+    if not raw:
+        return cleaned
+    kept = [
+        token.strip()
+        for token in str(raw).split(",")
+        if token.strip()
+        and "@" not in token
+        and "://" not in token
+        and not token.strip().lower().startswith("www.")
+    ]
+    cleaned["disliked_ingredients"] = ", ".join(kept)
+    return cleaned
 logger = logging.getLogger(__name__)
 
 
@@ -37,7 +59,7 @@ async def create_household(
     household = await repo.create(
         name=body.name,
         user_id=UUID(user_id),
-        dietary_profile=body.dietary_profile or {},
+        dietary_profile=_clean_dislikes(body.dietary_profile or {}),
         # Art. 9 DSGVO: Zeitstempel nur setzen, wenn Einwilligung erteilt wurde.
         health_data_consent_at=datetime.now(UTC) if body.health_data_consent else None,
     )
@@ -82,7 +104,21 @@ async def update_household(
                     "Einwilligung zur Verarbeitung (Art. 9 DSGVO)."
                 ),
             )
-        updates["dietary_profile"] = body.dietary_profile
+        # SPR-001: Chrome-Autofill schrieb die eigene E-Mail in "Abneigungen".
+        # E-Mail-/URL-Muster sind dort nie eine echte Abneigung und werden
+        # serverseitig verworfen (das Frontend allein reicht nicht).
+        _dp = dict(body.dietary_profile)
+        _dislikes = _dp.get("disliked_ingredients")
+        if _dislikes:
+            _dp["disliked_ingredients"] = ", ".join(
+                t.strip()
+                for t in str(_dislikes).split(",")
+                if t.strip()
+                and "@" not in t
+                and "://" not in t
+                and not t.strip().lower().startswith("www.")
+            )
+        updates["dietary_profile"] = _dp
     # Art. 9 DSGVO: Einwilligung setzen (Zeitstempel nur beim ersten Mal) bzw. widerrufen.
     if body.health_data_consent is True and household.health_data_consent_at is None:
         updates["health_data_consent_at"] = datetime.now(UTC)
