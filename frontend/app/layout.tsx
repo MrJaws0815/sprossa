@@ -20,6 +20,9 @@ export const metadata: Metadata = {
   description: DESCRIPTION,
   applicationName: "Sprossa",
   alternates: {
+    // SPR-030: Startseite. Next normalisiert die Wurzel zu "https://sprossa.de"
+    // (ohne Slash) – identisch zur <loc> in sitemap.ts, da der leere Pfad
+    // per RFC 3986 äquivalent zu "/" ist.
     canonical: "/",
   },
   robots: {
