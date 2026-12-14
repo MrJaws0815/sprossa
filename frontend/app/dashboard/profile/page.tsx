@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import SprossMark from "../../SprossMark";
 import { authHeaders, getApiBase } from "../../lib/auth";
+import { formatMultiplier, formatNumber } from "../../lib/numbers";
 import { ShoppingCart } from "lucide-react";
 
 type DietType = "fleisch" | "fisch" | "vegetarisch" | "vegan";
@@ -611,13 +612,13 @@ export default function ProfilePage() {
                     setPortionFactors(pf);
                   }}
                   className="flex-1 accent-sprossa-green" />
-                <span className="text-sm font-bold text-sprossa-ink">×{portionFactors[m.id]?.toFixed(2) || "1.00"}</span>
+                <span className="text-sm font-bold text-sprossa-ink">{formatMultiplier(portionFactors[m.id] ?? 1)}</span>
               </div>
             ))}
           </div>
           {members.length > 0 && (
             <p className="mt-2 text-xs text-sprossa-muted">
-              Gesamtfaktor: {members.reduce((sum, m) => sum + (portionFactors[m.id] || 1.0), 0.0).toFixed(2)}
+              Gesamtfaktor: {formatNumber(members.reduce((sum, m) => sum + (portionFactors[m.id] || 1.0), 0.0), 2, 2)}
             </p>
           )}
         </div>

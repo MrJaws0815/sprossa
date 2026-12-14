@@ -2,10 +2,12 @@
 import { useEffect, useState } from "react";
 import { ThumbsDown, ThumbsUp } from "lucide-react";
 import CookMode from "./CookMode";
+import Seitentitel from "../../../Seitentitel";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { authHeaders, getApiBase } from "../../../lib/auth";
 import { formatQuantity, scaleInstructions } from "../../../lib/format";
+import { formatNumber } from "../../../lib/numbers";
 import { CalendarDays, UtensilsCrossed } from "lucide-react";
 
 const TRIVIAL_TIPS = [
@@ -46,11 +48,11 @@ function parseInstructions(raw: string | null | undefined): string[] {
   return [single || text];
 }
 
-/** Zahl mit deutschem Komma, ohne unnötige Nachkommastellen (3.7 -> "3,7", 185.0 -> "185"). */
-function formatNumber(value: unknown): string {
+/** Zahl mit deutschem Komma über Intl (SPR-016) – „3,7" statt „3.7". */
+function formatNumberLocal(value: unknown): string {
   const n = Number(value);
   if (!Number.isFinite(n)) return String(value ?? "");
-  return n.toFixed(2).replace(/\.?0+$/, "").replace(".", ",");
+  return formatNumber(n, 0, 2);
 }
 
 const catLabels: Record<string, string> = {
@@ -129,6 +131,8 @@ export default function RecipeDetailPage() {
 
   return (
     <section className="mx-auto max-w-[820px] py-8">
+      {/* SPR-029: eigener Seitentitel – „{Rezeptname} – Sprossa" */}
+      <Seitentitel titel={`${recipe.title} – Sprossa`} />
       <div className="mb-4"><Link href="/dashboard/recipes" className="text-sprossa-green text-sm hover:underline">← Alle Rezepte</Link></div>
 
       {recipe.image_url && (
@@ -152,13 +156,13 @@ export default function RecipeDetailPage() {
         {/* Bug 76: Hinweis, wenn aus dem Plan mit angepasster Portionszahl geöffnet */}
         {isScaled && (
           <div className="mb-4 rounded-xl border border-sprossa-green/30 bg-sprossa-sage/40 px-4 py-3 text-sm font-medium text-sprossa-dark">
-            📐 Mengen angepasst für {formatNumber(recipe.servings)} Portionen (Plan-Portionen)
+            📐 Mengen angepasst für {formatNumberLocal(recipe.servings)} Portionen (Plan-Portionen)
           </div>
         )}
 
         {/* Meta-Infos */}
         <div className="flex flex-wrap gap-4 text-sm">
-          <span className="rounded-xl bg-sprossa-sage px-4 py-2 font-semibold text-sprossa-ink"><UtensilsCrossed className="inline size-4 align-[-2px]" aria-hidden="true" /> {formatNumber(recipe.servings)} Portionen</span>
+          <span className="rounded-xl bg-sprossa-sage px-4 py-2 font-semibold text-sprossa-ink"><UtensilsCrossed className="inline size-4 align-[-2px]" aria-hidden="true" /> {formatNumberLocal(recipe.servings)} Portionen</span>
           <span className="rounded-xl bg-sprossa-sage px-4 py-2 font-semibold text-sprossa-ink">⏱ {totalMin} Min.</span>
           <span className="rounded-xl bg-sprossa-sage px-4 py-2 font-semibold text-sprossa-ink">📊 {recipe.difficulty === "easy" ? "Einfach" : recipe.difficulty === "medium" ? "Mittel" : "Fortgeschritten"}</span>
           {recipe.prep_time_minutes > 0 && <span className="rounded-xl bg-sprossa-sage px-4 py-2 font-semibold text-sprossa-ink">🔪 {recipe.prep_time_minutes} Min. Vorbereitung</span>}
