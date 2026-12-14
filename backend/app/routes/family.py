@@ -1657,7 +1657,11 @@ async def list_grocery_lists(
     # Task 75: ISO-Jahr je (Plan, KW) einmalig auflösen – kein N+1 und keine
     # geratene Jahresangabe, wenn ein Plan kein Wochen-Startdatum hat.
     # (Bereits fuer die Dublettenfilterung oben berechnet.)
-    result = []
+    _bundesland = bundesland_from_profile(
+        households[0].dietary_profile if households else None
+    )
+    heute = date.today()
+    sortiert: list[tuple[tuple, GroceryListOut]] = []
     for gl in lists:
         # Explizit laden statt Lazy-Load auf gl.items (MissingGreenlet vermeiden)
         raw_items = await gi_repo_list.get_by_list(gl.id)
@@ -1700,23 +1704,50 @@ async def list_grocery_lists(
             if len(_same_week) > 1:
                 _idx = next((i for i, g in enumerate(_same_week) if g.id == gl.id), 0) + 1
                 _label = f"Einkauf {_idx}/{len(_same_week)}"
-        result.append(GroceryListOut(
+        iso_jahr = (
+            iso_years.get((gl.monthly_plan_id, gl.week_number))
+            if gl.week_number is not None
+            else None
+        )
+        schedule = await schedule_for_grocery_list(
+            db, gl, _shopping_days, _bundesland
+        )
+        # SPR-048: Archiv nur, wenn die abgedeckte Woche komplett vorbei ist
+        # (covers_until < heute) – nicht schon, weil die KW-Zahl kleiner ist.
+        # Eine Januar-2027-Liste (KW 1) ist damit nie "Archiv" im Dezember.
+        ende = schedule.get("covers_until")
+        out = GroceryListOut(
             id=gl.id,
             week_number=gl.week_number,
             cw=gl.week_number,
-            iso_year=(
-                iso_years.get((gl.monthly_plan_id, gl.week_number))
-                if gl.week_number is not None
-                else None
-            ),
+            iso_year=iso_jahr,
             is_master_list=gl.is_master_list,
             generated_at=gl.generated_at,
             supermarket=supermarket,
             segment_label=_label,
-            **_schedule_gl(await schedule_for_grocery_list(db, gl, _shopping_days)),
+            is_archive=bool(ende is not None and ende < heute),
+            **_schedule_gl(schedule),
             items=items,
-        ))
-    return result
+        )
+        # Sortierschlüssel: Einkaufstag (bzw. Generierungsdatum), dann
+        # (ISO-Jahr, KW). Ohne Jahr rutschten Januar-Listen ans Ende.
+        stichtag = schedule.get("shopping_date") or (
+            gl.generated_at.date() if gl.generated_at else date.min
+        )
+        _segment = 0
+        if _label:
+            try:
+                _segment = int(_label.split(" ")[1].split("/")[0])
+            except (IndexError, ValueError):
+                _segment = 0
+        sortiert.append(
+            (
+                (-stichtag.toordinal(), -(iso_jahr or 0), -(gl.week_number or 0), _segment),
+                out,
+            )
+        )
+    sortiert.sort(key=lambda paar: paar[0])
+    return [out for _, out in sortiert]
 
 
 @router.get("/grocery-lists/{gl_id}", response_model=GroceryListOut)
@@ -1801,6 +1832,7 @@ async def get_grocery_list(
         generated_at=gl.generated_at,
         supermarket=supermarket,
         segment_label=getattr(gl, "segment_label", None),
+        is_archive=bool(_ende is not None and _ende < date.today()),
         **_schedule_gl(schedule),
         items=items,
     )

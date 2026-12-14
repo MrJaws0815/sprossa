@@ -400,4 +400,7 @@ class GroceryListOut(BaseModel):
     shopping_date_holiday: Optional[str] = None
     covers_from: Optional[DateType] = None
     covers_until: Optional[DateType] = None
+    # SPR-048: Nur Listen, deren Woche vollständig vorbei ist, gehören ins
+    # Archiv. Serverseitig berechnet – nicht mehr aus der KW allein ableiten.
+    is_archive: bool = False
     items: list[GroceryItemOut] = []
