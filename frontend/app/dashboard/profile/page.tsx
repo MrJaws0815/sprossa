@@ -558,7 +558,7 @@ export default function ProfilePage() {
         <div className="mb-4">
           <h3 className="mb-2 font-display text-lg font-semibold text-sprossa-ink">Cook once – eat twice</h3>
           <p className="mb-2 text-sm text-sprossa-muted">
-            Gerichte werden doppelt gekocht und am übernächsten Tag erneut serviert – spart Zeit und Geld.
+            Gerichte werden doppelt gekocht und am nächsten Tag als Reste erneut serviert – das spart Zeit und Geld.
           </p>
           <label className="flex items-center gap-3 cursor-pointer">
             <input

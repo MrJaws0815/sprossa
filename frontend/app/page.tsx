@@ -52,7 +52,7 @@ function IconCart({ size = 18 }: { size?: number }) {
 
 const WEEK = [
   ["Mo", "Linsen-Curry mit Kokos", "Cook once"],
-  ["Di", "Curry-Reis-Bowl (Reste)", "Eat twice"],
+  ["Di", "Curry-Reis-Bowl (Reste von Montag)", "Eat twice"],
   ["Mi", "Nudelauflauf mit Zucchini", "Schnell"],
   ["Do", "Lachs-Bowl mit Süßkartoffel", "Cook once"],
   ["Fr", "Bowl-Reste mit Ei", "Eat twice"],
@@ -69,7 +69,7 @@ const NUTZEN = [
   {
     icon: <IconRepeat />,
     title: "Einmal kochen, zweimal essen",
-    desc: "Cook once, eat twice: zwei Kochtage pro Woche bringen automatisch einen Reste-Tag. Das spart Zeit und Geld.",
+    desc: "Cook once, eat twice: ein Kochtag, ein Reste-Tag direkt am Folgetag. Das spart Zeit und Geld.",
   },
   {
     icon: <IconFamily />,

@@ -63,6 +63,29 @@ function wocheEnthaeltHeute(w: any): boolean {
   return heute >= start && heute < ende;
 }
 
+/**
+ * SPR-008: Ein Reste-Slot ist die Mahlzeit vom Vortag. Der Text nennt den
+ * Quelltag („Reste von Montag") statt nur eines 🔄-Icons – die Logik bleibt
+ * unverändert, nur die Beschreibung ist eindeutig.
+ */
+function resteVonLabel(s: any): string {
+  let d: Date | null = null;
+  if (s?.date) d = new Date(`${s.date}T00:00:00`);
+  if (!d || Number.isNaN(d.getTime())) return "Reste vom Vortag";
+  d.setDate(d.getDate() - 1);
+  return `Reste von ${dayNames[(d.getDay() + 6) % 7]}`;
+}
+
+/** SPR-008: Legende für die Slot-Zeile – „🔄 = Reste vom Vortag". */
+function ResteLegende() {
+  return (
+    <p className="mb-2 text-xs text-sprossa-muted">
+      <span aria-hidden="true">🔄</span> = Reste vom Vortag
+      <span className="ml-1 text-sprossa-muted/80">(am Folgetag erneut serviert)</span>
+    </p>
+  );
+}
+
 export default function PlanPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -569,6 +592,7 @@ export default function PlanPage() {
       )}
       {weeks.length > selectedWeek && weeks[selectedWeek] && (
         <div className="rounded-xl border border-sprossa-ink/10 bg-white p-4">
+          <ResteLegende />
           {(weeks[selectedWeek].meal_slots||[])
             .slice()
             .sort((a: any, b: any) => a.day_of_week - b.day_of_week)
@@ -613,8 +637,14 @@ export default function PlanPage() {
                   })()}
                 </span>
                 <div className="flex flex-wrap items-center justify-end gap-2">
-                  <a href={"/dashboard/recipes/"+s.recipe_id+"?multiplier="+(s.servings_multiplier ?? 1)} className="text-sm font-medium text-sprossa-green hover:underline hover:text-sprossa-dark transition-colors">
-                    {s.is_repeat ? "🔄 " : "🍽 "}{s.recipe_title || "Rezept wird geladen…"}
+                  <a href={"/dashboard/recipes/"+s.recipe_id+"?multiplier="+(s.servings_multiplier ?? 1)} className="inline-flex flex-wrap items-center gap-2 text-sm font-medium text-sprossa-green hover:underline hover:text-sprossa-dark transition-colors">
+                    {/* SPR-008: Reste-Slots nennen den Quelltag im Klartext. */}
+                    {s.is_repeat && (
+                      <span className="rounded-md bg-sprossa-sage px-2 py-0.5 text-xs font-semibold text-sprossa-dark">
+                        <span aria-hidden="true">🔄</span> {resteVonLabel(s)}
+                      </span>
+                    )}
+                    <span>{s.is_repeat ? "" : "🍽 "}{s.recipe_title || "Rezept wird geladen…"}</span>
                   </a>
                   {scaled && (
                     <span className="rounded-md bg-sprossa-sage px-2 py-0.5 text-xs font-medium text-sprossa-dark">
