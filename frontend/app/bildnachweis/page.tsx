@@ -1,3 +1,6 @@
+// Landing-Build: erzwingt statisches Prerendering trotz middleware.ts (build_landing.sh).
+export const dynamic = "force-static";
+
 import Link from "next/link";
 
 /**

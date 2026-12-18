@@ -1,3 +1,7 @@
+// Landing-Build: ohne diese Zeile erzwingt `middleware.ts` dynamisches Rendern,
+// `next build` gibt dann keine statische HTML mehr aus (build_landing.sh).
+export const dynamic = "force-static";
+
 import Link from "next/link";
 import CtaStart from "./CtaStart";
 
