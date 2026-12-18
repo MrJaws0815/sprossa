@@ -136,6 +136,19 @@ if grep -q '"0.0.0.0:3000:3000"' "$REPO/docker-compose.yml" 2>/dev/null \
 fi
 echo "  ✓ frontend-Bindung ok"
 
+# ── 3b) DB-Migration (nur mit B1_MIGRATE=1) ────────────────────────────────
+# Seit dem Fix-Stand 14.12. liegen zwei additive Migrationen zwischen Prod
+# (c3d4e5f6a7b8) und Code-Head (f3a4b5c6d7e8): plan_snapshots +
+# meal_slots.manually_swapped_at, users.role. Neuer Code liest diese Felder.
+# Trockenlauf gegen Wegwerf-DB mit Prod-Dump ist Pflicht (AP-01, 18.12. ok).
+if [ "${B1_MIGRATE:-0}" = "1" ]; then
+  echo "[3b/7] DB-Migration auf $HOST: alembic upgrade head"
+  $SSH "$HOST" "cd $DEST && docker compose build backend && docker compose run --rm --no-deps backend alembic upgrade head"
+  MIG_REV=$($SSH "$HOST" "docker exec sprossa-db-1 psql -U sprossa -d sprossa -tAc 'select version_num from alembic_version'" | tr -d '[:space:]')
+  [ "$MIG_REV" = "f3a4b5c6d7e8" ] || { echo "ABBRUCH: alembic_version=$MIG_REV, erwartet f3a4b5c6d7e8" >&2; exit 1; }
+  echo "  ✓ DB auf $MIG_REV"
+fi
+
 # ── 4) Container ────────────────────────────────────────────────────────────
 echo "[4/7] Container bauen + neu starten (backend, frontend)"
 $SSH "$HOST" "cd $DEST && docker compose up -d --build backend frontend && docker compose ps"
