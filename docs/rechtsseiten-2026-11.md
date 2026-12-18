@@ -141,3 +141,31 @@ Hashing des Reset-Tokens (5.9).
 **Nicht durch Code behebbar:** die juristische Prüfung selbst sowie die zehn
 Bestätigungen aus Abschnitt 4 (Rechtsform, Serverstandort, AVV Strato,
 Logfile-Fristen, Mindestalter, Preismodell).
+
+---
+
+## 9. Nachtrag 18.12.2026 — Stand nach dem Prod-Deploy
+
+**Entscheidung des Projektinhabers (18.12.):** **keine Telefonnummer** im Impressum — bestätigt und bleibt so. Damit ist Abschnitt 3 abgeschlossen; die Formulierung „E-Mail-Adresse genügt für schnelle elektronische Kontaktaufnahme, Antwortzeit zwei Werktage" ist live.
+
+**Aus Abschnitt 5 sind alle Code-Lücken geschlossen und live geprüft:**
+
+| Lücke | Nachweis 18.12. |
+|---|---|
+| 5.1 Google Fonts | `frontend/app/layout.tsx` bindet nur `/fonts/*.woff2` ein, 0 Treffer für `fonts.googleapis` |
+| 5.2 Pageview-Löschjob | `backend/app/jobs/purge_pageviews.py` existiert, Cron installiert (`scripts/install_purge_cron.sh`) |
+| 5.3 Konto-Löschkonzept | offen (Prozess, kein Code) |
+| 5.4 Art.-9-Widerruf | `routes/households.py:125-136` löscht `dietary_profile.allergies` **und** ruft `MemberRepository.clear_allergies(hid)` |
+| 5.5 JWT-Default-Secret | `core/auth.py:_load_secret` liest `MM_SECRET_KEY`, sonst Zufallswert + Warnung |
+| 5.6 Cookie `Secure` | `settings.cookie_secure` an allen drei `set_cookie`-Stellen |
+| 5.7 AGB-Zustimmung | Pflicht-Checkbox + `accepted_terms` + `users.terms_accepted_at` |
+| 5.9 Reset-Token | offen (Hashing), akzeptiertes Restrisiko |
+
+**Durch Verifikation erledigt (statt Bestätigung durch den Inhaber):**
+
+- **4.2 Serverstandort:** Server-IP 2.31.17.36 → Hetzner-AS24940, **Falkenstein (Sachsen), PLZ 08223** (ipinfo gegen die Maschine geprüft). Text „Rechenzentrum Falkenstein" stimmt.
+- **4.6 Logfile-Frist:** Caddy `roll_keep_for 336h` = **14 Tage**, Datenschutz nennt „längstens 14 Tage, danach automatische Löschung". Text und System stimmen.
+- **4.10 Redaktionelle Inhalte:** Rezepte sind redaktionell erstellt, § 18 Abs. 2 MStV mit Anschrift ist korrekt.
+- **4.5 Datenschutzbeauftragter:** Schwellenwerte (Art. 37 DSGVO / § 38 BDSG) bei diesem Umfang nicht erreicht; „keine Bestellung" bleibt korrekt.
+
+**Weiterhin nur vom Inhaber zu beantworten:** 4.1 Rechtsform und Registereintrag · 4.3 AVV Strato · 4.4 AVV Hetzner (Datum) · 4.7 Beta-Enddatum · 4.8 Preismodell/Zahlungsdienstleister · 4.9 Mindestalter (AGB 18 Jahre vs. keine Altersprüfung bei Registrierung).
