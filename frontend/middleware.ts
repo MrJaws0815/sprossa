@@ -40,6 +40,17 @@ export function middleware(request: NextRequest) {
     ? " http://127.0.0.1:8100 http://localhost:8100 http://192.168.178.188:8100"
     : "";
 
+  // AP-08: Die öffentlichen Share-Seiten laden das Bring!-Import-Widget von
+  // platform.getbring.com. Das Script wird von uns mit der Request-Nonce
+  // ausgeliefert (siehe /share/*-Seiten), `strict-dynamic` erlaubt ihm dann
+  // seine eigenen Buttons/Requests. `connect-src` muss die Bring!-API
+  // zusätzlich explizit nennen – fetch/XHR fällt nicht unter script-src.
+  const istShareSeite = request.nextUrl.pathname.startsWith("/share/");
+  const bringConnect = istShareSeite
+    ? " https://api.getbring.com https://platform.getbring.com"
+    : "";
+  const bringImg = istShareSeite ? " https://platform.getbring.com https://cdn.getbring.com" : "";
+
   const scriptSrc = [
     "'self'",
     `'nonce-${nonce}'`,
@@ -51,9 +62,9 @@ export function middleware(request: NextRequest) {
     "default-src 'self'",
     `script-src ${scriptSrc}`,
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob:",
+    "img-src 'self' data: blob:" + bringImg,
     "font-src 'self' data:",
-    `connect-src 'self'${apiOrigin ? ` ${apiOrigin}` : ""}${devOrigins}`,
+    `connect-src 'self'${apiOrigin ? ` ${apiOrigin}` : ""}${devOrigins}${bringConnect}`,
     "worker-src 'self' blob:",
     "manifest-src 'self'",
     "frame-ancestors 'none'",

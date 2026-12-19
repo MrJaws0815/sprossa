@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { notFound } from "next/navigation";
+import { headers } from "next/headers";
+import BringImport from "../../BringImport";
 
 /**
  * AP-08: Öffentliche, server-gerenderte Einkaufsliste für den Bring!-Import.
@@ -55,18 +57,17 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 
 export default async function ShareListePage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
+  // Nonce aus der Middleware: nur so darf das Bring!-Script unter
+  // 'strict-dynamic' überhaupt laden.
+  const h = await headers();
+  const nonce = h.get("x-nonce") ?? undefined;
+  const host = h.get("host") ?? "sprossa.de";
+  const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") || host.startsWith("192.168.") ? "http" : "https");
+  const shareUrl = `${proto}://${host}/share/liste/${slug}`;
   const liste = await ladeListe(slug);
 
   if (!liste) {
-    return (
-      <main className="mx-auto max-w-2xl p-8">
-        <h1 className="font-display text-2xl font-bold text-sprossa-ink">Liste nicht freigegeben</h1>
-        <p className="mt-2 text-sprossa-muted">
-          Dieser Link ist ungültig oder die Freigabe wurde entfernt.
-          <Link href="/" className="underline">Zur Startseite</Link>
-        </p>
-      </main>
-    );
+    notFound();
   }
 
   // Bring! liest die Zutaten aus `recipeIngredient`. Eine Einkaufsliste ist
@@ -86,10 +87,8 @@ export default async function ShareListePage({ params }: { params: Promise<{ slu
   return (
     <main className="mx-auto max-w-2xl p-6 pb-16">
       {/* Bring!-Import-Widget: parst diese Seite (JSON-LD + Liste unten). */}
-      <script async src="//platform.getbring.com/widgets/import.js"></script>
-      <div data-bring-import data-bring-base-quantity="4" data-bring-language="de" style={{ display: "none" }}>
-        <a href="https://www.getbring.com">Bring! Einkaufsliste App für iPhone und Android</a>
-      </div>
+      <script async src="//platform.getbring.com/widgets/import.js" nonce={nonce}></script>
+      <BringImport url={shareUrl} baseQuantity={4} />
 
       <script type="application/ld+json">{JSON.stringify(jsonLd)}</script>
 

@@ -70,11 +70,16 @@ async def public_grocery_list(slug: str, db: AsyncSession = Depends(get_db)):
     keine Haushalts-, Nutzer- oder Planbezüge. Grundlage der Bring!-Importseite.
     """
     from sqlalchemy import select
+    from sqlalchemy.orm import selectinload
 
-    from app.models.database import GroceryList
+    from app.models.database import GroceryItem, GroceryList
 
     liste = (
-        await db.execute(select(GroceryList).where(GroceryList.share_slug == slug))
+        await db.execute(
+            select(GroceryList)
+            .options(selectinload(GroceryList.items).selectinload(GroceryItem.ingredient))
+            .where(GroceryList.share_slug == slug)
+        )
     ).scalar_one_or_none()
     if liste is None:
         raise HTTPException(status_code=404, detail="Liste nicht freigegeben")

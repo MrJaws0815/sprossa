@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { notFound } from "next/navigation";
+import { headers } from "next/headers";
+import BringImport from "../../BringImport";
 
 /**
  * AP-08: Öffentliche, server-gerenderte Rezeptseite für den Bring!-Import.
@@ -67,17 +70,16 @@ export async function generateMetadata({ params }: { params: Promise<{ rid: stri
 
 export default async function ShareRezeptPage({ params }: { params: Promise<{ rid: string }> }) {
   const { rid } = await params;
+  // Nonce aus der Middleware für das Bring!-Widget (strict-dynamic).
+  const h = await headers();
+  const nonce = h.get("x-nonce") ?? undefined;
+  const host = h.get("host") ?? "sprossa.de";
+  const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") || host.startsWith("192.168.") ? "http" : "https");
+  const shareUrl = `${proto}://${host}/share/rezept/${rid}`;
   const rezept = await ladeRezept(rid);
 
   if (!rezept) {
-    return (
-      <main className="mx-auto max-w-2xl p-8">
-        <h1 className="font-display text-2xl font-bold text-sprossa-ink">Rezept nicht gefunden</h1>
-        <p className="mt-2 text-sprossa-muted">
-          Dieses Rezept existiert nicht (mehr). <Link href="/" className="underline">Zur Startseite</Link>
-        </p>
-      </main>
-    );
+    notFound();
   }
 
   const zutaten = rezept.ingredients.map(zutatZeile);
@@ -100,10 +102,8 @@ export default async function ShareRezeptPage({ params }: { params: Promise<{ ri
       {/* Bring!-Import-Widget: liest die Seite (JSON-LD + Zutatenliste unten).
           data-bring-base-quantity = Basisportionen, damit Bring! die Mengen
           korrekt umrechnen kann. */}
-      <script async src="//platform.getbring.com/widgets/import.js"></script>
-      <div data-bring-import data-bring-base-quantity={String(rezept.base_servings)} data-bring-language="de" style={{ display: "none" }}>
-        <a href="https://www.getbring.com">Bring! Einkaufsliste App für iPhone und Android</a>
-      </div>
+      <script async src="//platform.getbring.com/widgets/import.js" nonce={nonce}></script>
+      <BringImport url={shareUrl} baseQuantity={rezept.base_servings} />
 
       <script type="application/ld+json">{JSON.stringify(jsonLd)}</script>
 
