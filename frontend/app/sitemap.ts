@@ -29,6 +29,7 @@ const PUBLIC_ROUTES: PublicRoute[] = [
   { path: "/", changeFrequency: "weekly", priority: 1.0, lastModified: "2026-11-03" },
   { path: "/features", changeFrequency: "monthly", priority: 0.6 },
   { path: "/feedback", changeFrequency: "weekly", priority: 0.5 },
+  { path: "/neuigkeiten", changeFrequency: "weekly", priority: 0.4 },
   { path: "/impressum", changeFrequency: "yearly", priority: 0.2, lastModified: "2026-11-01" },
   { path: "/datenschutz", changeFrequency: "yearly", priority: 0.2, lastModified: "2026-11-01" },
   { path: "/agb", changeFrequency: "yearly", priority: 0.2, lastModified: "2026-11-01" },

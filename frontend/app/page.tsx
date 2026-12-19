@@ -377,6 +377,9 @@ export default function HomePage() {
             <a href="/bildnachweis" className="inline-flex min-h-11 items-center font-bold text-sprossa-dark no-underline hover:underline">
               Bildnachweis
             </a>
+            <a href="/neuigkeiten" className="inline-flex min-h-11 items-center font-bold text-sprossa-dark no-underline hover:underline">
+              Neuigkeiten
+            </a>
             <a href="/feedback" className="inline-flex min-h-11 items-center font-bold text-sprossa-dark no-underline hover:underline">
               Wunschliste
             </a>

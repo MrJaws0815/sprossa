@@ -1,0 +1,142 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+
+/**
+ * Öffentliche Release-Historie („Neuigkeiten").
+ *
+ * Regel: Hier stehen **nur erfolgreich deployte** Releases, jeweils mit
+ * wenigen Stichpunkten zu den Funktionen, die Nutzerinnen und Nutzer
+ * tatsächlich merken. Interne Tickets, Fehlschläge und Repo-Arbeit gehören
+ * nicht auf diese Seite (dafür: Obsidian, „Sprossa - Release-Historie").
+ *
+ * Pflege: neuen Eintrag oben in `RELEASES` einfügen. Datum = Live-Zeitpunkt.
+ */
+
+export const metadata: Metadata = {
+  title: "Neuigkeiten & Release-Historie",
+  description:
+    "Was bei Sprossa neu ist: alle veröffentlichten Updates mit den wichtigsten neuen Funktionen im Überblick.",
+};
+
+type Release = {
+  datum: string; // ISO
+  label: string;
+  titel: string;
+  punkte: string[];
+};
+
+const RELEASES: Release[] = [
+  {
+    datum: "2026-12-18",
+    label: "Dezember 2026",
+    titel: "Zuverlässiger planen, sicherer einkaufen",
+    punkte: [
+      "Tausch am Koch- und Restetag lässt keine verwaisten Reste mehr übrig.",
+      "Einkaufsliste: Zutaten vollständig zusammengefasst, nach Supermarkt-Gängen sortiert, der Einkaufstag weicht Feiertagen aus.",
+      "Allergenfilter arbeitet jetzt auf geprüften Allergendaten (14 Allergene inkl. Lupine).",
+      "Rezeptsuche läuft auf dem Server und findet auch Rezepte über ihre Zutaten.",
+      "Strengere Sicherheitsregeln im Browser gegen eingeschleuste Skripte.",
+    ],
+  },
+  {
+    datum: "2026-12-08",
+    label: "Dezember 2026",
+    titel: "Sauberer Kontowechsel",
+    punkte: ["Nach einem Kontowechsel erscheinen keine Daten des vorherigen Kontos mehr."],
+  },
+  {
+    datum: "2026-12-04",
+    label: "Dezember 2026",
+    titel: "Beta für alle offen",
+    punkte: [
+      "Registrierung ohne Einladung — kostenlos und ohne Zahlungsdaten.",
+      "Onboarding in wenigen Minuten bis zum fertigen Monatsplan.",
+    ],
+  },
+  {
+    datum: "2026-12-01",
+    label: "Dezember 2026",
+    titel: "Neue Startseite und Wunschliste",
+    punkte: [
+      "Startseite erklärt in Kürze, was Sprossa macht und wie der Monatsplan entsteht.",
+      "Wunschliste mit Abstimmung ersetzt das alte Kontaktformular.",
+      "Eigene Fehlerseite statt Weiterleitung auf die Startseite.",
+      "Automatische Überwachung prüft die App alle 15 Minuten, inklusive Datenbank.",
+    ],
+  },
+  {
+    datum: "2026-11-29",
+    label: "November 2026",
+    titel: "Passendere Pläne",
+    punkte: [
+      "Küchen-Präferenzen wirken jetzt spürbar — wer italienisch mag, bekommt auch italienisch.",
+      "Portionen und Mengen richten sich nach der Haushaltsgröße.",
+    ],
+  },
+  {
+    datum: "2026-11-15",
+    label: "November 2026",
+    titel: "Sprossa geht online",
+    punkte: [
+      "Die App ist live: Anmeldung, Onboarding, Monatsplan, Rezepte und Einkaufsliste.",
+      "477 Rezepte aus fünf Küchenrichtungen zum Start.",
+    ],
+  },
+];
+
+const datumFormat = new Intl.DateTimeFormat("de-DE", {
+  day: "2-digit",
+  month: "long",
+  year: "numeric",
+});
+
+export default function NeuigkeitenPage() {
+  return (
+    <main className="mx-auto max-w-2xl px-5 py-12">
+      <nav className="mb-8 text-sm">
+        <Link href="/" className="font-bold text-sprossa-dark underline">
+          ← Zurück zu Sprossa
+        </Link>
+      </nav>
+
+      <h1 className="font-display text-3xl font-bold text-sprossa-ink">Neuigkeiten</h1>
+      <p className="mt-2 text-sprossa-muted-strong">
+        Jedes Update, das live gegangen ist — mit den Funktionen, die im Alltag etwas ändern.
+      </p>
+
+      <ol className="mt-8 space-y-8">
+        {RELEASES.map((r) => (
+          <li key={r.datum} className="border-l-2 border-sprossa-green/40 pl-4">
+            <p className="text-xs font-bold uppercase tracking-wide text-sprossa-muted">
+              {datumFormat.format(new Date(r.datum))}
+            </p>
+            <h2 className="mt-1 font-display text-xl font-bold text-sprossa-ink">{r.titel}</h2>
+            <ul className="mt-2 space-y-1 text-sprossa-ink">
+              {r.punkte.map((p) => (
+                <li key={p} className="flex gap-2">
+                  <span aria-hidden="true" className="text-sprossa-green">
+                    ·
+                  </span>
+                  <span>{p}</span>
+                </li>
+              ))}
+            </ul>
+          </li>
+        ))}
+      </ol>
+
+      <p className="mt-10 text-sm text-sprossa-muted">
+        Diese Seite listet ausschließlich veröffentlichte Updates. Fragen oder Wünsche?
+        Über die{" "}
+        <Link href="/feedback" className="underline">
+          Wunschliste
+        </Link>{" "}
+        oder per E-Mail an{" "}
+        <a href="mailto:hallo@sprossa.de" className="underline">
+          hallo@sprossa.de
+        </a>
+        .
+      </p>
+    </main>
+  );
+}
