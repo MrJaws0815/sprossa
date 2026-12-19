@@ -107,6 +107,7 @@ from app.routes.recipes import router as recipes_router
 from app.routes.public import router as public_router
 from app.routes.quality import router as quality_router
 from app.routes.products import router as products_router
+from app.routes.warnings import router as warnings_router
 from app.routes.waitlist import router as waitlist_router
 from app.routes.swap import router as swap_router
 from app.routes.track import router as track_router
@@ -118,6 +119,7 @@ app.include_router(recipes_router, prefix="/api/v1")
 app.include_router(public_router, prefix="/api/v1")
 app.include_router(quality_router, prefix="/api/v1")
 app.include_router(products_router, prefix="/api/v1")
+app.include_router(warnings_router, prefix="/api/v1")
 app.include_router(family_router, prefix="/api/v1")
 app.include_router(waitlist_router, prefix="/api/v1")
 app.include_router(swap_router, prefix="/api/v1")

@@ -466,8 +466,30 @@ export default function GroceryPage() {
     setTimeout(() => setShareStatus(""), 5000);
   }
 
+  // AP-10: Rückruf-Hinweise zu den Artikeln dieser Liste (amtliche Meldungen).
+  const [warnungen, setWarnungen] = useState<Record<string, any>>({});
   // AP-20: Produktvorschläge je Zutat (Open Food Facts, eigene Kriterien).
   const [gutewahl, setGutewahl] = useState<Record<string, { laedt?: boolean; daten?: any; fehler?: string }>>({});
+
+  // AP-10: Rückruf-Hinweise laden, sobald eine Liste gewählt ist.
+  useEffect(() => {
+    const listId = selectedList?.id;
+    if (!listId) return;
+    (async () => {
+      try {
+        const r = await fetch(`${getApiBase()}/warnings/matches?list_id=${listId}`, {
+          headers: authHeaders(),
+        });
+        if (!r.ok) return;
+        const d = await r.json();
+        const map: Record<string, any> = {};
+        for (const t of d.treffer || []) map[t.item_id] = t.warning;
+        setWarnungen(map);
+      } catch {
+        /* Hinweise sind Zusatzinfo – Fehler bleiben still. */
+      }
+    })();
+  }, [selectedList?.id]);
 
   async function ladeGuteWahl(zutat: string) {
     const key = zutat.toLowerCase();
@@ -717,6 +739,39 @@ export default function GroceryPage() {
                         )}
                       </span>
                     </label>
+                    {warnungen[item.id] && (
+                      <details className="hint-details ml-8 mb-1 rounded-lg bg-amber-50 px-2 py-1">
+                        <summary className="flex min-h-[32px] cursor-pointer items-center text-xs font-semibold text-amber-800">
+                          ⚠️ Rückruf-Hinweis (amtlich)
+                        </summary>
+                        <p className="mt-1 text-xs leading-relaxed text-amber-900">
+                          <strong>{warnungen[item.id].title}</strong>
+                          {warnungen[item.id].reason ? ` · ${warnungen[item.id].reason}` : ""}
+                          {warnungen[item.id].company ? ` · ${warnungen[item.id].company}` : ""}
+                          {warnungen[item.id].published_at
+                            ? ` · ${new Date(warnungen[item.id].published_at).toLocaleDateString("de-DE")}`
+                            : ""}
+                          {warnungen[item.id].url && (
+                            <>
+                              {" "}
+                              <a
+                                href={warnungen[item.id].url}
+                                target="_blank"
+                                rel="noreferrer noopener"
+                                className="underline"
+                              >
+                                Amtliche Meldung ansehen
+                              </a>
+                            </>
+                          )}
+                          <br />
+                          <span className="text-[11px]">
+                            Ein Hinweis heißt nicht, dass dein Produkt betroffen ist — bitte Charge und
+                            Mindesthaltbarkeitsdatum vergleichen.
+                          </span>
+                        </p>
+                      </details>
+                    )}
                     {hinweis && (
                       <details className="hint-details ml-8 mb-1">
                         <summary className="min-h-[32px] cursor-pointer text-xs font-semibold text-sprossa-green">

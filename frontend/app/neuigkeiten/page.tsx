@@ -37,6 +37,8 @@ const RELEASES: Release[] = [
       "Rezepte lassen sich ebenfalls in Bring! importieren, mit der richtigen Portionsmenge.",
       "Qualitäts-Tipps zu Zutaten: worauf bei Butter, Eiern, Hackfleisch, Reis oder Honig zu achten ist — jeweils mit Quellenangabe.",
       "„Gute Wahl?“ vergleicht konkrete Produkte mit nachvollziehbaren Kriterien (Nutri-Score, Verarbeitungsgrad, Bio-Siegel, Zutatenliste), Daten von Open Food Facts.",
+      "Amtliche Rückruf-Hinweise: passt eine Meldung von lebensmittelwarnung.de zu einem Artikel auf der Liste, erscheint ein Hinweis mit Link zur Behördenmeldung.",
+      "Der bevorzugte Supermarkt aus dem Profil bestimmt jetzt den Laufweg durch den Markt und wird bei Produktvorschlägen berücksichtigt.",
       "Neu: diese Seite mit allen Updates.",
     ],
   },

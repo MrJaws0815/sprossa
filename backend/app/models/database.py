@@ -317,6 +317,27 @@ class QualityHint(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
 
 
+# ─── Amtliche Rückrufe (AP-10) ──────────────────────────────────────────
+
+class ProductWarning(Base):
+    """Amtliche Lebensmittel-/Produktwarnung aus dem BVL-RSS.
+
+    Reiner Spiegel der Meldung (Titel, Grund, Firma, Datum, Link). Sprossa
+    bewertet nichts und leitet keine Kaufentscheidung ab.
+    """
+
+    __tablename__ = "product_warnings"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    guid: Mapped[str] = mapped_column(String(400), nullable=False, unique=True)
+    title: Mapped[str] = mapped_column(String(300), nullable=False)
+    reason: Mapped[Optional[str]] = mapped_column(String(300), nullable=True)
+    company: Mapped[Optional[str]] = mapped_column(String(300), nullable=True)
+    published_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    url: Mapped[Optional[str]] = mapped_column(String(400), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
 # ─── Waitlist (persistente Beta-Warteschlange) ──────────────────────────
 
 class WaitlistEntryModel(Base):
