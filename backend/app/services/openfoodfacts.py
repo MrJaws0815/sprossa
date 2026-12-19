@@ -25,7 +25,7 @@ from typing import Any, Optional
 
 import httpx
 
-OFF_SEARCH = "https://world.openfoodfacts.org/cgi/search.pl"
+OFF_SEARCH = "https://search.openfoodfacts.org/search"
 OFF_PRODUCT = "https://world.openfoodfacts.org/product/{code}"
 # OFF bittet um einen aussagekräftigen User-Agent mit Kontaktadresse.
 USER_AGENT = "Sprossa/1.0 (hallo@sprossa.de)"
@@ -100,14 +100,22 @@ def bewerte(produkt: dict[str, Any]) -> dict[str, Any]:
                 warnungen.append(f"Fett/Öl an Stelle {i + 1} der Zutaten")
 
     quote = round(punkte / max_punkte * 100) if max_punkte else 0
-    if max_punkte < 50:
-        ampel = "grau"  # zu wenig Daten für ein Urteil
+    if max_punkte < 75:
+        ampel = "grau"  # zu wenig Signale für ein Urteil
     elif quote >= 70:
         ampel = "gruen"
     elif quote >= 45:
         ampel = "gelb"
     else:
         ampel = "rot"
+
+    # Ohne Nutri-Score fehlt das wichtigste Nährwert-Signal (z. B. bei Butter,
+    # Öl, Honig). Dann nie „rot" – höchstens „gelb", sonst wäre das Urteil
+    # allein aus Verarbeitungsgrad und Zutatenliste unfair.
+    if nutriscore not in {"a", "b", "c", "d", "e"}:
+        warnungen.append("kein Nutri-Score hinterlegt – Nährwerte unbewertet")
+        if ampel == "rot":
+            ampel = "gelb"
 
     return {
         "punkte": quote,
@@ -116,6 +124,51 @@ def bewerte(produkt: dict[str, Any]) -> dict[str, Any]:
         "warnungen": warnungen,
         "datenlage": max_punkte,
     }
+
+
+def _namensfilter(produkte: list[dict[str, Any]], begriff: str) -> list[dict[str, Any]]:
+    """Behält nur Produkte, deren Name den Suchbegriff enthält.
+
+    OFF liefert bei Freitext oft thematisch verwandte Treffer (zu „butter"
+    auch Schokolade). Für Produktvorschläge zählt aber der Artikel selbst.
+    """
+    wort = begriff.strip().lower()
+    if not wort:
+        return produkte
+    treffer = []
+    for p in produkte:
+        name = f"{p.get('product_name_de') or ''} {p.get('product_name') or ''}".lower()
+        if wort in name:
+            treffer.append(p)
+    return treffer
+
+
+def _marke(produkt: dict[str, Any]) -> Optional[str]:
+    """Marke robust lesen: Search-a-licious liefert Listen, der alte Endpunkt Strings."""
+    brands = produkt.get("brands")
+    if isinstance(brands, list):
+        for b in brands:
+            if b:
+                return str(b).replace("xx:", "").split(",")[0].strip()
+        return None
+    if isinstance(brands, str):
+        return brands.split(",")[0].strip() or None
+    return None
+
+
+def _relevanz(produkt: dict[str, Any], begriff: str) -> int:
+    """Namensnähe zum Suchbegriff: 3 = identisch, 2 = beginnt damit, 1 = Wort enthalten."""
+    name = f"{produkt.get('product_name_de') or ''} {produkt.get('product_name') or ''}".strip().lower()
+    wort = begriff.strip().lower()
+    if not wort:
+        return 0
+    if name == wort:
+        return 3
+    if name.startswith(wort):
+        return 2
+    if f" {wort}" in f" {name}" or f"{wort} " in name:
+        return 1
+    return 0
 
 
 async def suche_produkte(begriff: str, limit: int = 4) -> list[dict[str, Any]]:
@@ -127,19 +180,20 @@ async def suche_produkte(begriff: str, limit: int = 4) -> list[dict[str, Any]]:
         return cached[1]
 
     params = {
-        "search_terms": begriff,
-        "search_simple": 1,
-        "action": "process",
-        "json": 1,
-        "page_size": 24,
-        "countries_tags": "en:germany",
+        "q": begriff,
+        # `langs=de` liefert Produkte mit deutschsprachigen Einträgen – der
+        # klassische /cgi/search.pl verlangt inzwischen ein OFF-Konto (HTTP 503),
+        # die Search-a-licious-API (search.openfoodfacts.org) nicht.
+        "langs": "de",
+        "page_size": 50,
         "fields": FELDER,
     }
     try:
-        async with httpx.AsyncClient(timeout=12.0, headers={"User-Agent": USER_AGENT}) as client:
+        async with httpx.AsyncClient(timeout=15.0, headers={"User-Agent": USER_AGENT}) as client:
             r = await client.get(OFF_SEARCH, params=params)
             r.raise_for_status()
-            rohdaten = r.json().get("products") or []
+            rohdaten = r.json().get("hits") or []
+            rohdaten = _namensfilter(rohdaten, begriff)
     except Exception:
         return []
 
@@ -149,23 +203,27 @@ async def suche_produkte(begriff: str, limit: int = 4) -> list[dict[str, Any]]:
         if not name:
             continue
         bewertung = bewerte(p)
-        if bewertung["datenlage"] < 50:
+        if bewertung["datenlage"] < 75:
             continue  # ohne ausreichende Daten kein Urteil abgeben
         ergebnisse.append(
             {
                 "name": name,
-                "marke": (p.get("brands") or "").split(",")[0].strip() or None,
+                "marke": _marke(p),
                 "menge": p.get("quantity"),
                 "nutriscore": (p.get("nutriscore_grade") or "").upper() or None,
                 "nova": p.get("nova_group"),
                 "code": p.get("code"),
                 "off_url": OFF_PRODUCT.format(code=p.get("code")) if p.get("code") else None,
+                "_relevanz": _relevanz(p, begriff),
                 **bewertung,
             }
         )
 
-    # Beste zuerst, bei Gleichstand der mit weniger Warnungen
-    ergebnisse.sort(key=lambda e: (-e["punkte"], len(e["warnungen"]), e["name"]))
+    # Erst Namensnähe (sonst kommen zu „butter" nur Erdnussbutter-Produkte),
+    # dann Punkte, dann weniger Warnungen.
+    ergebnisse.sort(key=lambda e: (-e["_relevanz"], -e["punkte"], len(e["warnungen"]), e["name"]))
     ergebnisse = ergebnisse[:limit]
+    for e in ergebnisse:
+        e.pop("_relevanz", None)
     _CACHE[key] = (jetzt, ergebnisse)
     return ergebnisse

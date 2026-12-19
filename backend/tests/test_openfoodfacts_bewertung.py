@@ -42,6 +42,19 @@ def test_ultraverarbeitet_mit_zucker_vorne_wird_rot_oder_gelb():
     assert any("stark verarbeitet" in w for w in erg["warnungen"])
 
 
+def test_ohne_nutriscore_nie_rot():
+    """Ohne Nutri-Score fehlt das Nährwert-Signal (z. B. Butter/Öl) – höchstens gelb."""
+    p = _produkt(
+        nutriscore_grade=None,
+        nova_group=3,
+        labels_tags=[],
+        ingredients_text_de="Rahm, Milchsäurekulturen, Salz, Wasser, Emulgator, Aroma, Farbstoff, Stabilisator, Trennmittel, Antioxidationsmittel, Säuerungsmittel, Gewürz, Hefe, Zucker, Sirup, Glukose",
+    )
+    erg = bewerte(p)
+    assert erg["ampel"] in {"gelb", "grau"}
+    assert any("kein Nutri-Score" in w for w in erg["warnungen"])
+
+
 def test_ohne_daten_kein_urteil():
     erg = bewerte(_produkt())
     assert erg["ampel"] == "grau"
