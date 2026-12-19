@@ -19,6 +19,7 @@ Klartext, damit die Empfehlung erklärbar bleibt.
 """
 from __future__ import annotations
 
+import asyncio
 import re
 import time
 from typing import Any, Optional
@@ -29,7 +30,20 @@ OFF_SEARCH = "https://search.openfoodfacts.org/search"
 OFF_PRODUCT = "https://world.openfoodfacts.org/product/{code}"
 # OFF bittet um einen aussagekräftigen User-Agent mit Kontaktadresse.
 USER_AGENT = "Sprossa/1.0 (hallo@sprossa.de)"
-FELDER = "code,product_name,product_name_de,brands,quantity,nutriscore_grade,nova_group,labels_tags,ingredients_text_de,ingredients_text,categories_tags"
+FELDER = "code,product_name,product_name_de,brands,quantity,nutriscore_grade,nova_group,labels_tags,ingredients_text_de,ingredients_text,categories_tags,stores_tags"
+
+# Kettenslugs, wie sie in OFF (`stores_tags`) vorkommen können.
+MARKT_ALIASE = {
+    "rewe": {"rewe", "rewe-markt", "rewe-city"},
+    "edeka": {"edeka", "edeka-center", "edeka-markt"},
+    "aldi": {"aldi", "aldi-sued", "aldi-sued-filiale", "aldi-nord"},
+    "lidl": {"lidl", "lidl-markt"},
+    "kaufland": {"kaufland"},
+    "penny": {"penny"},
+    "netto": {"netto", "netto-marken-discount"},
+    "dm": {"dm", "dm-drogerie-markt"},
+    "rossmann": {"rossmann"},
+}
 
 BIO_LABELS = {
     "en:organic", "de:bio", "de:bio-siegel", "en:eu-organic", "fr:ab-agriculture-biologique",
@@ -156,6 +170,24 @@ def _marke(produkt: dict[str, Any]) -> Optional[str]:
     return None
 
 
+def _im_markt(produkt: dict[str, Any], supermarket: Optional[str]) -> Optional[bool]:
+    """Prüft, ob das Produkt laut OFF in der Kette verkauft wird.
+
+    Rückgabe: True = Kette in `stores_tags`, False = Kette nicht genannt,
+    None = kein Markt gewünscht. OFF-Daten dazu sind lückenhaft, deshalb wird
+    das Ergebnis nur als Zusatzinfo verwendet (kein Ausschlusskriterium).
+    """
+    if not supermarket:
+        return None
+    aliase = MARKT_ALIASE.get(str(supermarket).strip().lower())
+    if not aliase:
+        return None
+    stores = {str(s).lower().replace("en:", "") for s in (produkt.get("stores_tags") or [])}
+    if not stores:
+        return None
+    return bool(stores & aliase)
+
+
 def _relevanz(produkt: dict[str, Any], begriff: str) -> int:
     """Namensnähe zum Suchbegriff: 3 = identisch, 2 = beginnt damit, 1 = Wort enthalten."""
     name = f"{produkt.get('product_name_de') or ''} {produkt.get('product_name') or ''}".strip().lower()
@@ -171,9 +203,34 @@ def _relevanz(produkt: dict[str, Any], begriff: str) -> int:
     return 0
 
 
-async def suche_produkte(begriff: str, limit: int = 4) -> list[dict[str, Any]]:
+async def _marktinfo_nachladen(
+    client: httpx.AsyncClient, code: str, supermarket: Optional[str]
+) -> Optional[bool]:
+    """Holt `stores_tags` für ein Produkt nach (Search-API liefert sie nicht).
+
+    Pro Suche sind das maximal `limit` Zusatzaufrufe; Fehler werden still
+    ignoriert, denn der Markthinweis ist nur eine Zusatzinformation.
+    """
+    if not supermarket or not code:
+        return None
+    try:
+        r = await client.get(
+            f"https://world.openfoodfacts.org/api/v2/product/{code}.json",
+            params={"fields": "stores_tags"},
+        )
+        if r.status_code != 200:
+            return None
+        daten = (r.json() or {}).get("product") or {}
+        return _im_markt(daten, supermarket)
+    except Exception:
+        return None
+
+
+async def suche_produkte(
+    begriff: str, limit: int = 4, supermarket: Optional[str] = None
+) -> list[dict[str, Any]]:
     """Sucht Produkte bei OFF und liefert die bestbewerteten zurück."""
-    key = f"{begriff.strip().lower()}|{limit}"
+    key = f"{begriff.strip().lower()}|{limit}|{(supermarket or '').lower()}"
     jetzt = time.time()
     cached = _CACHE.get(key)
     if cached and jetzt - cached[0] < CACHE_TTL:
@@ -215,15 +272,36 @@ async def suche_produkte(begriff: str, limit: int = 4) -> list[dict[str, Any]]:
                 "code": p.get("code"),
                 "off_url": OFF_PRODUCT.format(code=p.get("code")) if p.get("code") else None,
                 "_relevanz": _relevanz(p, begriff),
+                "im_markt": _im_markt(p, supermarket),
                 **bewertung,
             }
         )
 
-    # Erst Namensnähe (sonst kommen zu „butter" nur Erdnussbutter-Produkte),
-    # dann Punkte, dann weniger Warnungen.
-    ergebnisse.sort(key=lambda e: (-e["_relevanz"], -e["punkte"], len(e["warnungen"]), e["name"]))
+    # Erst Produkte der gewünschten Kette (sofern OFF das hergibt), dann
+    # Namensnähe, dann Punkte, dann weniger Warnungen.
+    ergebnisse.sort(
+        key=lambda e: (
+            -{True: 2, None: 1, False: 0}[e["im_markt"]],
+            -e["_relevanz"],
+            -e["punkte"],
+            len(e["warnungen"]),
+            e["name"],
+        )
+    )
     ergebnisse = ergebnisse[:limit]
     for e in ergebnisse:
         e.pop("_relevanz", None)
+
+    # Markt-Zusatzinfo nachladen (Search-API kennt `stores_tags` nicht).
+    if supermarket and ergebnisse:
+        try:
+            async with httpx.AsyncClient(timeout=10.0, headers={"User-Agent": USER_AGENT}) as client:
+                marktinfos = await asyncio.gather(
+                    *[_marktinfo_nachladen(client, str(e.get("code") or ""), supermarket) for e in ergebnisse]
+                )
+            for e, info in zip(ergebnisse, marktinfos):
+                e["im_markt"] = info
+        except Exception:
+            pass
     _CACHE[key] = (jetzt, ergebnisse)
     return ergebnisse

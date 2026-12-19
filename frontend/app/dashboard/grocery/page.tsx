@@ -35,6 +35,20 @@ const gangOrder = [
   "Tiefkühl", "Getränke", "Vorrat/Konserven", "Gewürze", "Sonstiges",
 ];
 
+// Ketten-spezifische Laufwege – Spiegel der Backend-Konstante
+// SUPERMARKET_GANG_ORDERS (grocery_engine.py). Der bevorzugte Markt steht im
+// Haushaltsprofil und kommt als `supermarket` an der Liste mit.
+const MARKT_ORDNUNGEN: Record<string, string[]> = {
+  aldi: ["Backwaren", "Gemüse", "Obst", "Milchprodukte/Eier", "Fleisch/Fisch", "Tiefkühl", "Vorrat/Konserven", "Getränke", "Gewürze", "Sonstiges"],
+  edeka: ["Obst", "Gemüse", "Fleisch/Fisch", "Milchprodukte/Eier", "Backwaren", "Tiefkühl", "Getränke", "Vorrat/Konserven", "Gewürze", "Sonstiges"],
+  lidl: ["Backwaren", "Obst", "Gemüse", "Fleisch/Fisch", "Milchprodukte/Eier", "Tiefkühl", "Vorrat/Konserven", "Getränke", "Gewürze", "Sonstiges"],
+};
+
+const MARKT_LABEL: Record<string, string> = {
+  rewe: "Rewe", aldi: "Aldi", edeka: "Edeka", lidl: "Lidl",
+  kaufland: "Kaufland", penny: "Penny", netto: "Netto", dm: "dm", rossmann: "Rossmann",
+};
+
 const gangAliases: Record<string, string> = {
   "gemüse": "Gemüse", "gemuese": "Gemüse", "vegetables": "Gemüse",
   "gemüse & kräuter": "Gemüse", "kräuter": "Gemüse", "algen": "Gemüse",
@@ -72,9 +86,9 @@ function gangLabel(cat: string): string {
   return gangAliases[key] ?? (gangOrder.includes(cat) ? cat : "Sonstiges");
 }
 
-function gangIndex(cat: string): number {
-  const i = gangOrder.indexOf(gangLabel(cat));
-  return i === -1 ? gangOrder.length : i;
+function gangIndex(cat: string, ordnung: string[] = gangOrder): number {
+  const i = ordnung.indexOf(gangLabel(cat));
+  return i === -1 ? ordnung.length : i;
 }
 
 /** ISO-KW des Listen-Objekts; `cw` hat Vorrang vor dem Altfeld `week_number`. */
@@ -461,7 +475,7 @@ export default function GroceryPage() {
     setGutewahl((s) => ({ ...s, [key]: { laedt: true } }));
     try {
       const r = await fetch(
-        `${getApiBase()}/product-suggestions?q=${encodeURIComponent(zutat)}&limit=4`,
+        `${getApiBase()}/product-suggestions?q=${encodeURIComponent(zutat)}&limit=4${markt ? `&supermarket=${encodeURIComponent(markt)}` : ""}`,
         { headers: authHeaders() },
       );
       const daten = r.ok ? await r.json() : null;
@@ -492,6 +506,12 @@ export default function GroceryPage() {
       ? `Einkaufsliste KW ${listWeek(selectedList)} – Sprossa`
       : "Einkaufsliste – Sprossa";
 
+  // Bevorzugter Markt aus dem Profil (kommt an der Liste mit) steuert den
+  // Laufweg und die Produktvorschläge.
+  const markt = String(selectedList?.supermarket || "").toLowerCase();
+  const marktLabel = MARKT_LABEL[markt] || (markt ? markt : "");
+  const ordnung = MARKT_ORDNUNGEN[markt] ?? gangOrder;
+
   // AP-07: Fortschritt für den Einkaufsmodus (nur echte Einkaufsartikel,
   // Vorratsartikel zählen nicht mit).
   const alleArtikel: any[] = Object.values(grouped).flat();
@@ -509,6 +529,10 @@ export default function GroceryPage() {
           .print-area { margin: 0; padding: 0; }
           .print-area .rounded-xl { break-inside: avoid; border-color: #ccc !important; }
         }
+        /* Hinweise: Richtungspfeil zeigt, dass sich der Tipp wieder einklappen laesst */
+        .hint-details > summary::-webkit-details-marker { display: none; }
+        .hint-details > summary::after { content: " \\25BE"; font-size: 0.9em; }
+        .hint-details[open] > summary::after { content: " \\25B4"; }
       `}</style>
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -522,6 +546,7 @@ export default function GroceryPage() {
           {frequency && (
             <p className="text-sm text-sprossa-muted mt-1">
               Einkaufsfrequenz: {frequencyLabels[frequency] ?? frequency}
+              {marktLabel ? ` · Laufweg für ${marktLabel}` : ""}
             </p>
           )}
         </div>
@@ -629,7 +654,7 @@ export default function GroceryPage() {
       {Object.keys(grouped).length > 0 ? (
         <div className="print-area">
           {Object.entries(grouped)
-            .sort(([a], [b]) => gangIndex(a) - gangIndex(b))
+            .sort(([a], [b]) => gangIndex(a, ordnung) - gangIndex(b, ordnung))
             .map(([cat, items]) => {
               // F-12/SPR-023: Offene Artikel stehen oben, Erledigte wandern in
               // ein einklappbares „Erledigt (n)" – vorher liefen sie nur am
@@ -693,7 +718,7 @@ export default function GroceryPage() {
                       </span>
                     </label>
                     {hinweis && (
-                      <details className="ml-8 mb-1">
+                      <details className="hint-details ml-8 mb-1">
                         <summary className="min-h-[32px] cursor-pointer text-xs font-semibold text-sprossa-green">
                           ℹ️ {hinweis.title}
                         </summary>
@@ -760,6 +785,11 @@ export default function GroceryPage() {
                                         {p.name}
                                         {p.marke ? ` · ${p.marke}` : ""}
                                         {p.menge ? ` · ${p.menge}` : ""}
+                                        {p.im_markt === true && marktLabel ? (
+                                          <span className="ml-1 rounded-md bg-sprossa-sage px-1.5 py-0.5 text-[10px] font-bold text-sprossa-dark">
+                                            bei {marktLabel}
+                                          </span>
+                                        ) : null}
                                       </p>
                                       <p className="text-sprossa-muted-strong">
                                         {(p.kriterien || []).join(" · ") || "keine Kriterien erfüllt"}
@@ -794,6 +824,18 @@ export default function GroceryPage() {
                             )}
                             . Angaben können unvollständig sein.
                           </p>
+                          <button
+                            onClick={() =>
+                              setGutewahl((s) => {
+                                const kopie = { ...s };
+                                delete kopie[key];
+                                return kopie;
+                              })
+                            }
+                            className="mt-2 text-[11px] font-semibold text-sprossa-dark underline"
+                          >
+                            Vorschläge einklappen
+                          </button>
                         </div>
                       );
                     })()}
@@ -805,7 +847,7 @@ export default function GroceryPage() {
                 <div key={cat} className="mb-4 rounded-xl border border-sprossa-ink/10 bg-white p-4">
                   <h2 className="mb-2 font-semibold text-sprossa-ink">{categoryLabels[cat] || cat}</h2>
                   {hints.gang[cat] && (
-                    <details className="mb-3 rounded-lg bg-sprossa-sage/50 px-3 py-1">
+                    <details className="hint-details mb-3 rounded-lg bg-sprossa-sage/50 px-3 py-1">
                       <summary className="flex min-h-[36px] cursor-pointer items-center text-xs font-semibold text-sprossa-dark">
                         ℹ️ {hints.gang[cat].title}
                       </summary>

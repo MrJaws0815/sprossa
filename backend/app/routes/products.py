@@ -16,12 +16,18 @@ router = APIRouter(tags=["products"])
 async def product_suggestions(
     q: str = Query(..., min_length=2, max_length=80, description="Zutat, z. B. „Butter“"),
     limit: int = Query(4, ge=1, le=8),
+    supermarket: str | None = Query(None, max_length=40, description="Kette aus dem Profil, z. B. rewe"),
     user_id: str = Depends(get_current_user_id),
 ):
-    """Bewertete Produktvorschläge zu einem Suchbegriff."""
-    produkte = await suche_produkte(q, limit=limit)
+    """Bewertete Produktvorschläge zu einem Suchbegriff.
+
+    `supermarket` gewichtet Produkte, die laut OFF in dieser Kette verkauft
+    werden (lückenhafte Daten – nur Zusatzinfo, kein Ausschluss).
+    """
+    produkte = await suche_produkte(q, limit=limit, supermarket=supermarket)
     return {
         "query": q,
+        "supermarket": supermarket,
         "produkte": produkte,
         "quelle": {
             "name": "Open Food Facts",
