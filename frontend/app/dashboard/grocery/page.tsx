@@ -452,6 +452,25 @@ export default function GroceryPage() {
     setTimeout(() => setShareStatus(""), 5000);
   }
 
+  // AP-20: Produktvorschläge je Zutat (Open Food Facts, eigene Kriterien).
+  const [gutewahl, setGutewahl] = useState<Record<string, { laedt?: boolean; daten?: any; fehler?: string }>>({});
+
+  async function ladeGuteWahl(zutat: string) {
+    const key = zutat.toLowerCase();
+    if (gutewahl[key]?.daten || gutewahl[key]?.laedt) return;
+    setGutewahl((s) => ({ ...s, [key]: { laedt: true } }));
+    try {
+      const r = await fetch(
+        `${getApiBase()}/product-suggestions?q=${encodeURIComponent(zutat)}&limit=4`,
+        { headers: authHeaders() },
+      );
+      const daten = r.ok ? await r.json() : null;
+      setGutewahl((s) => ({ ...s, [key]: { daten } }));
+    } catch {
+      setGutewahl((s) => ({ ...s, [key]: { fehler: "Vorschläge nicht erreichbar." } }));
+    }
+  }
+
   function handlePrint() {
     window.print();
   }
@@ -691,6 +710,93 @@ export default function GroceryPage() {
                         </p>
                       </details>
                     )}
+                    {(() => {
+                      // AP-20: Produktvorschläge aus Open Food Facts (ODbL),
+                      // bewertet mit eigenen Kriterien — keine Testnoten.
+                      const key = String(item.ingredient_name || "").toLowerCase();
+                      const eintrag = gutewahl[key];
+                      const ampelFarbe: Record<string, string> = {
+                        gruen: "bg-sprossa-green",
+                        gelb: "bg-amber-500",
+                        rot: "bg-red-500",
+                        grau: "bg-sprossa-muted",
+                      };
+                      if (!eintrag) {
+                        return (
+                          <button
+                            onClick={() => ladeGuteWahl(item.ingredient_name)}
+                            className="ml-8 mb-2 text-xs font-semibold text-sprossa-green underline"
+                          >
+                            Gute Wahl? Produkte vergleichen
+                          </button>
+                        );
+                      }
+                      if (eintrag.laedt) {
+                        return <p className="ml-8 mb-2 text-xs text-sprossa-muted">Suche Produkte …</p>;
+                      }
+                      if (eintrag.fehler) {
+                        return <p className="ml-8 mb-2 text-xs text-red-600">{eintrag.fehler}</p>;
+                      }
+                      const produkte = eintrag.daten?.produkte || [];
+                      const quelle = eintrag.daten?.quelle;
+                      return (
+                        <div className="mb-3 ml-8 rounded-lg border border-sprossa-ink/10 bg-sprossa-sage/30 p-2">
+                          {produkte.length === 0 ? (
+                            <p className="text-xs text-sprossa-muted">
+                              Für „{item.ingredient_name}“ haben wir keine ausreichend gepflegten
+                              Produktdaten gefunden.
+                            </p>
+                          ) : (
+                            <ul className="space-y-2">
+                              {produkte.map((p: any) => (
+                                <li key={p.code || p.name} className="text-xs">
+                                  <div className="flex items-start gap-2">
+                                    <span
+                                      className={`mt-1 h-2.5 w-2.5 shrink-0 rounded-full ${ampelFarbe[p.ampel] || ampelFarbe.grau}`}
+                                      aria-hidden="true"
+                                    />
+                                    <div>
+                                      <p className="font-semibold text-sprossa-ink">
+                                        {p.name}
+                                        {p.marke ? ` · ${p.marke}` : ""}
+                                        {p.menge ? ` · ${p.menge}` : ""}
+                                      </p>
+                                      <p className="text-sprossa-muted-strong">
+                                        {(p.kriterien || []).join(" · ") || "keine Kriterien erfüllt"}
+                                        {p.punkte != null ? ` · ${p.punkte}/100` : ""}
+                                      </p>
+                                      {p.warnungen?.length > 0 && (
+                                        <p className="text-amber-700">{p.warnungen.join(" · ")}</p>
+                                      )}
+                                      {p.off_url && (
+                                        <a
+                                          href={p.off_url}
+                                          target="_blank"
+                                          rel="noreferrer noopener"
+                                          className="underline"
+                                        >
+                                          Produktdaten ansehen
+                                        </a>
+                                      )}
+                                    </div>
+                                  </div>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                          <p className="mt-2 text-[11px] leading-snug text-sprossa-muted">
+                            Unsere Kriterien (Nutri-Score, Verarbeitungsgrad, Siegel, Zutatenliste) — keine
+                            Testnote.{" "}
+                            {quelle && (
+                              <a href={quelle.url} target="_blank" rel="noreferrer noopener" className="underline">
+                                Daten: {quelle.name} ({quelle.lizenz})
+                              </a>
+                            )}
+                            . Angaben können unvollständig sein.
+                          </p>
+                        </div>
+                      );
+                    })()}
                   </li>
                 );
               };
