@@ -27,6 +27,18 @@ type Release = {
 
 const RELEASES: Release[] = [
   {
+    datum: "2026-12-19",
+    label: "Dezember 2026",
+    titel: "Einkaufen mit Köpfchen",
+    punkte: [
+      "Einkaufsmodus: abhaken, Fortschritt sehen, nur was noch fehlt — der Stand ist für alle im Haushalt sichtbar.",
+      "Die Liste ist jetzt wirklich nach Supermarkt-Gängen sortiert (Gemüse zuerst, Vorrat zuletzt).",
+      "Einkaufsliste in einem Schritt in die Bring!-App übernehmen — über einen Freigabe-Link, den nur ihr kennt.",
+      "Rezepte lassen sich ebenfalls in Bring! importieren, mit der richtigen Portionsmenge.",
+      "Neu: diese Seite mit allen Updates.",
+    ],
+  },
+  {
     datum: "2026-12-18",
     label: "Dezember 2026",
     titel: "Zuverlässiger planen, sicherer einkaufen",

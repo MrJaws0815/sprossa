@@ -144,9 +144,15 @@ echo "  ✓ frontend-Bindung ok"
 if [ "${B1_MIGRATE:-0}" = "1" ]; then
   echo "[3b/7] DB-Migration auf $HOST: alembic upgrade head"
   $SSH "$HOST" "cd $DEST && docker compose build backend && docker compose run --rm --no-deps backend alembic upgrade head"
+  # Erwartung dynamisch aus dem Image ableiten (nicht hart kodiert) – sonst
+  # bricht jeder Deploy mit neuer Migration ab.
+  MIG_HEAD=$($SSH "$HOST" "cd $DEST && docker compose run --rm --no-deps backend alembic heads 2>/dev/null | head -1 | awk '{print \$1}'" | tr -d '[:space:]')
   MIG_REV=$($SSH "$HOST" "docker exec sprossa-db-1 psql -U sprossa -d sprossa -tAc 'select version_num from alembic_version'" | tr -d '[:space:]')
-  [ "$MIG_REV" = "f3a4b5c6d7e8" ] || { echo "ABBRUCH: alembic_version=$MIG_REV, erwartet f3a4b5c6d7e8" >&2; exit 1; }
-  echo "  ✓ DB auf $MIG_REV"
+  if [ -z "$MIG_REV" ] || { [ -n "$MIG_HEAD" ] && [ "$MIG_REV" != "$MIG_HEAD" ]; }; then
+    echo "ABBRUCH: alembic_version=$MIG_REV, erwartet head=$MIG_HEAD" >&2
+    exit 1
+  fi
+  echo "  ✓ DB auf $MIG_REV (head)"
 fi
 
 # ── 4) Container ────────────────────────────────────────────────────────────
