@@ -16,19 +16,64 @@ const frequencyLabels: Record<string, string> = {
 };
 
 const categoryLabels: Record<string, string> = {
-  vegetables: "🥦 Gemüse", fruit: "🍎 Obst", meat: "🥩 Fleisch/Fisch", fish: "🐟 Fisch",
-  dairy: "🥛 Milchprodukte/Eier", grains: "🍞 Backwaren", frozen: "❄️ Tiefkühl",
-  beverages: "🥤 Getränke", drinks: "🥤 Getränke", canned: "🥫 Vorrat/Konserven",
-  condiments: "🍯 Soßen & Co.", spices: "🧂 Gewürze", other: "📦 Sonstiges",
+  "Gemüse": "🥦 Gemüse", "Obst": "🍎 Obst", "Fleisch/Fisch": "🥩 Fleisch/Fisch",
+  "Milchprodukte/Eier": "🥛 Milchprodukte/Eier", "Backwaren": "🍞 Backwaren",
+  "Tiefkühl": "❄️ Tiefkühl", "Getränke": "🥤 Getränke",
+  "Vorrat/Konserven": "🥫 Vorrat/Konserven", "Gewürze": "🧂 Gewürze",
+  "Sonstiges": "📦 Sonstiges",
 };
 
-// Supermarkt-Gang-Reihenfolge (muss zur Backend-Konstante passen)
+// Supermarkt-Gang-Reihenfolge – muss der Backend-Konstante
+// `SUPERMARKET_GANG_ORDER` (backend/app/services/grocery_engine.py) entsprechen.
+// Die API liefert `category` als kanonisches deutsches Gang-Label ("Gemüse");
+// historische Listen tragen englische Slugs ("vegetables"). Beide werden über
+// `gangAliases` auf das Gang-Label normalisiert – vorher sortierte das Frontend
+// mit englischen Slugs gegen deutsche Werte, wodurch `gangIndex` immer -1 ergab
+// und die Sortierung nach Laufweg faktisch ausfiel.
 const gangOrder = [
-  "vegetables", "fruit", "meat", "fish", "dairy", "grains", "frozen",
-  "beverages", "drinks", "canned", "condiments", "spices", "other",
+  "Gemüse", "Obst", "Fleisch/Fisch", "Milchprodukte/Eier", "Backwaren",
+  "Tiefkühl", "Getränke", "Vorrat/Konserven", "Gewürze", "Sonstiges",
 ];
+
+const gangAliases: Record<string, string> = {
+  "gemüse": "Gemüse", "gemuese": "Gemüse", "vegetables": "Gemüse",
+  "gemüse & kräuter": "Gemüse", "kräuter": "Gemüse", "algen": "Gemüse",
+  "obst": "Obst", "fruit": "Obst", "fruits": "Obst", "beeren": "Obst",
+  "fleisch": "Fleisch/Fisch", "meat": "Fleisch/Fisch", "geflügel": "Fleisch/Fisch",
+  "wurst": "Fleisch/Fisch", "fleisch & fisch": "Fleisch/Fisch",
+  "fisch": "Fleisch/Fisch", "fish": "Fleisch/Fisch",
+  "fisch & meeresfrüchte": "Fleisch/Fisch", "meeresfrüchte": "Fleisch/Fisch",
+  "seafood": "Fleisch/Fisch",
+  "milchprodukte": "Milchprodukte/Eier", "milchprodukte & eier": "Milchprodukte/Eier",
+  "dairy": "Milchprodukte/Eier", "dairy & eggs": "Milchprodukte/Eier",
+  "eier": "Milchprodukte/Eier", "eggs": "Milchprodukte/Eier", "käse": "Milchprodukte/Eier",
+  "backwaren": "Backwaren", "bread": "Backwaren", "bakery": "Backwaren",
+  "backzutaten": "Backwaren", "baking": "Backwaren", "grains": "Backwaren",
+  "tiefkühl": "Tiefkühl", "tiefkuehl": "Tiefkühl", "frozen": "Tiefkühl",
+  "tk & fertigprodukte": "Tiefkühl",
+  "getränke": "Getränke", "getraenke": "Getränke", "beverages": "Getränke", "drinks": "Getränke",
+  "vorrat": "Vorrat/Konserven", "vorrat & konserven": "Vorrat/Konserven",
+  "konserven": "Vorrat/Konserven", "canned": "Vorrat/Konserven",
+  "condiments": "Vorrat/Konserven", "pantry": "Vorrat/Konserven",
+  "getreide": "Vorrat/Konserven", "reis & getreide": "Vorrat/Konserven",
+  "nudeln": "Vorrat/Konserven", "hülsenfrüchte": "Vorrat/Konserven",
+  "nüsse": "Vorrat/Konserven", "soßen & öle": "Vorrat/Konserven",
+  "soßen & oele": "Vorrat/Konserven", "sauces": "Vorrat/Konserven", "oils": "Vorrat/Konserven",
+  "gewürze": "Gewürze", "gewuerze": "Gewürze", "spices": "Gewürze",
+  "gewürze & brühen": "Gewürze", "brühen": "Gewürze",
+  "other": "Sonstiges", "sonstiges": "Sonstiges", "misc": "Sonstiges",
+  "küchenbedarf": "Sonstiges", "kuechenbedarf": "Sonstiges",
+  "hilfsmittel": "Sonstiges", "tofu": "Sonstiges",
+};
+
+/** Kategorie-Wert (DE-Label oder historischer Slug) -> kanonischer Gang. */
+function gangLabel(cat: string): string {
+  const key = String(cat || "").trim().toLowerCase();
+  return gangAliases[key] ?? (gangOrder.includes(cat) ? cat : "Sonstiges");
+}
+
 function gangIndex(cat: string): number {
-  const i = gangOrder.indexOf(cat);
+  const i = gangOrder.indexOf(gangLabel(cat));
   return i === -1 ? gangOrder.length : i;
 }
 
@@ -125,6 +170,10 @@ export default function GroceryPage() {
   // SPR-023: Die gewählte Woche steht in der URL (?week=51) – Zurück-Button
   // und geteilte Links zeigen denselben Stand.
   const wochenParam = Number(searchParams.get("week")) || null;
+  // AP-07: Store-Modus aus der URL (?modus=einkauf) – Lesezeichen auf dem Handy.
+  useEffect(() => {
+    if (searchParams.get("modus") === "einkauf") setStoreMode(true);
+  }, [searchParams]);
   const [lists, setLists] = useState<any[]>([]);
   const [selectedList, setSelectedList] = useState<any>(null);
   const [grouped, setGrouped] = useState<Record<string, any[]>>({});
@@ -138,6 +187,10 @@ export default function GroceryPage() {
   const [frequency, setFrequency] = useState<string | null>(null);
   // S-06(b): Einkaufstage aus dem Haushaltsprofil (1 = Mo … 7 = So)
   const [shoppingDays, setShoppingDays] = useState<number[]>([]);
+  // AP-07 Store-Modus: abhak-orientierte Ansicht für den Laden (nur offene
+  // Artikel, große Tap-Flächen, Fortschritt). Wird über ?modus=einkauf auch
+  // aus der URL gesetzt, damit man sie auf dem Handy als Lesezeichen öffnen kann.
+  const [storeMode, setStoreMode] = useState(false);
   const cw = currentISOWeek();
   // Nur die neueste Liste der aktuellen ISO-KW als „aktuell" markieren.
   const currentListId = lists.find((l) => listWeek(l) === cw)?.id ?? null;
@@ -261,7 +314,7 @@ export default function GroceryPage() {
           pantry.push(item);
           continue;
         }
-        const cat = item.category || "other";
+        const cat = gangLabel(item.category || "");
         if (!g[cat]) g[cat] = [];
         g[cat].push(item);
       }
@@ -362,6 +415,13 @@ export default function GroceryPage() {
       ? `Einkaufsliste KW ${listWeek(selectedList)} – Sprossa`
       : "Einkaufsliste – Sprossa";
 
+  // AP-07: Fortschritt für den Einkaufsmodus (nur echte Einkaufsartikel,
+  // Vorratsartikel zählen nicht mit).
+  const alleArtikel: any[] = Object.values(grouped).flat();
+  const erledigtAnzahl = alleArtikel.filter((i) => !!checked[i.id]).length;
+  const offenAnzahl = alleArtikel.length - erledigtAnzahl;
+  const fortschritt = alleArtikel.length > 0 ? Math.round((erledigtAnzahl / alleArtikel.length) * 100) : 0;
+
   return (
     <section className="py-8">
       <Seitentitel titel={seitentitel} />
@@ -392,6 +452,15 @@ export default function GroceryPage() {
           <button onClick={handlePrint} className="inline-flex min-h-[44px] items-center rounded-xl border border-sprossa-green px-4 font-bold text-sprossa-green hover:bg-sprossa-sage"><Printer className="inline size-4 align-[-2px]" aria-hidden="true" /> Drucken</button>
           <a href={selectedList ? `${getApiBase()}/grocery-lists/${selectedList.id}/export?format=csv` : "#"} className="inline-flex min-h-[44px] items-center rounded-xl border border-sprossa-green px-4 font-bold text-sprossa-green hover:bg-sprossa-sage">⬇️ Als CSV herunterladen</a>
           <button onClick={handleShare} className="inline-flex min-h-[44px] items-center rounded-xl border border-sprossa-green px-4 font-bold text-sprossa-green hover:bg-sprossa-sage"><Link2 className="inline size-4 align-[-2px]" aria-hidden="true" /> Teilen</button>
+          {/* AP-07: Einkaufsmodus – nur offene Artikel, große Zeilen, Fortschritt */}
+          <button
+            onClick={() => setStoreMode((v) => !v)}
+            aria-pressed={storeMode}
+            className={`inline-flex min-h-[44px] items-center rounded-xl px-4 font-bold ${storeMode ? "bg-sprossa-green text-white" : "border border-sprossa-green text-sprossa-green hover:bg-sprossa-sage"}`}
+          >
+            <ShoppingCart className="inline size-4 align-[-2px]" aria-hidden="true" />
+            {storeMode ? "Einkaufsmodus beenden" : "Einkaufsmodus"}
+          </button>
           <button onClick={generateGrocery} className="rounded-xl bg-sprossa-green px-4 py-2 font-bold text-white hover:bg-sprossa-dark">+ Neue Liste</button>
         </div>
       </div>
@@ -454,6 +523,28 @@ export default function GroceryPage() {
       )}
 
       {/* Items – nach Supermarkt-Gängen sortiert */}
+      {storeMode && alleArtikel.length > 0 && (
+        <div className="mb-4 rounded-xl border border-sprossa-green/40 bg-sprossa-sage/60 p-4">
+          <div className="flex items-baseline justify-between gap-3">
+            <p className="font-display text-lg font-bold text-sprossa-dark">
+              {erledigtAnzahl} von {alleArtikel.length} im Wagen
+            </p>
+            <p className="text-sm font-semibold text-sprossa-dark">
+              {offenAnzahl === 0 ? "Liste komplett 🎉" : `${offenAnzahl} offen`}
+            </p>
+          </div>
+          <div className="mt-2 h-2 overflow-hidden rounded-full bg-white">
+            <div
+              className="h-2 rounded-full bg-sprossa-green transition-[width] duration-300"
+              style={{ width: `${fortschritt}%` }}
+              aria-hidden="true"
+            />
+          </div>
+          <p className="mt-2 text-xs text-sprossa-muted">
+            Einkaufsmodus: erledigte Artikel verschwinden, der Stand bleibt für alle im Haushalt sichtbar.
+          </p>
+        </div>
+      )}
       {Object.keys(grouped).length > 0 ? (
         <div className="print-area">
           {Object.entries(grouped)
@@ -530,7 +621,7 @@ export default function GroceryPage() {
                   ) : (
                     <p className="text-sm text-sprossa-muted">Alles erledigt.</p>
                   )}
-                  {fertig.length > 0 && (
+                  {fertig.length > 0 && !storeMode && (
                     <details className={offen.length > 0 ? "mt-1 no-print" : "no-print"}>
                       <summary className="flex min-h-[44px] cursor-pointer items-center text-xs font-semibold text-sprossa-muted">
                         ✓ Erledigt ({fertig.length})
@@ -550,7 +641,7 @@ export default function GroceryPage() {
       )}
 
       {/* U5: Grundvorrat – eingeklappt, ohne Mengen */}
-      {pantryItems.length > 0 && (
+      {pantryItems.length > 0 && !storeMode && (
         <details className="mt-6 rounded-xl border border-sprossa-ink/10 bg-sprossa-sage/40 p-4 no-print">
           <summary className="cursor-pointer font-semibold text-sprossa-dark">
             🧂 Hast du wahrscheinlich da ({pantryItems.length})
