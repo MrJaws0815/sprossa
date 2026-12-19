@@ -295,6 +295,28 @@ class GroceryItem(Base):
     ingredient: Mapped["Ingredient"] = relationship("Ingredient")
 
 
+# ─── Qualitätshinweise (AP-09) ──────────────────────────────────────────
+
+class QualityHint(Base):
+    """Redaktioneller Hinweis zur Einkaufsliste (Zutat- oder Gang-Ebene).
+
+    Keine Testergebnisse Dritter (lizenzpflichtig), keine Gesundheitsaussagen:
+    vorsichtige eigene Formulierung + Verweis auf die zuständige Stelle.
+    """
+
+    __tablename__ = "quality_hints"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    match_type: Mapped[str] = mapped_column(String(20), nullable=False)  # 'ingredient' | 'gang'
+    match_value: Mapped[str] = mapped_column(String(120), nullable=False)  # Zutat (klein) oder Gang-Label
+    title: Mapped[str] = mapped_column(String(160), nullable=False)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    source_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    source_url: Mapped[str] = mapped_column(String(300), nullable=False)
+    active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
 # ─── Waitlist (persistente Beta-Warteschlange) ──────────────────────────
 
 class WaitlistEntryModel(Base):

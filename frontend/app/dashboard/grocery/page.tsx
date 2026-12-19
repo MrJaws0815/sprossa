@@ -191,12 +191,37 @@ export default function GroceryPage() {
   // Artikel, große Tap-Flächen, Fortschritt). Wird über ?modus=einkauf auch
   // aus der URL gesetzt, damit man sie auf dem Handy als Lesezeichen öffnen kann.
   const [storeMode, setStoreMode] = useState(false);
+  // AP-09: redaktionelle Qualitätshinweise (Zutat- und Gang-Ebene).
+  const [hints, setHints] = useState<{ gang: Record<string, any>; zutat: Record<string, any> }>({
+    gang: {},
+    zutat: {},
+  });
   const cw = currentISOWeek();
   // Nur die neueste Liste der aktuellen ISO-KW als „aktuell" markieren.
   const currentListId = lists.find((l) => listWeek(l) === cw)?.id ?? null;
 
   useEffect(() => {
     loadGrocery();
+  }, []);
+
+  // AP-09: Qualitätshinweise einmalig laden und nach Zutat/Gang indizieren.
+  useEffect(() => {
+    (async () => {
+      try {
+        const r = await fetch(`${getApiBase()}/quality-hints`, { headers: authHeaders() });
+        if (!r.ok) return;
+        const liste = await r.json();
+        const gang: Record<string, any> = {};
+        const zutat: Record<string, any> = {};
+        for (const h of Array.isArray(liste) ? liste : []) {
+          if (h.match_type === "gang") gang[h.match_value] = h;
+          else if (h.match_type === "ingredient") zutat[String(h.match_value).toLowerCase()] = h;
+        }
+        setHints({ gang, zutat });
+      } catch {
+        /* Hinweise sind Beiwerk – Fehler bleiben still. */
+      }
+    })();
   }, []);
 
   // L-02: Live-Sync der gemeinsamen Liste. EventSource ueberträgt das
@@ -598,6 +623,8 @@ export default function GroceryPage() {
 
               const zeile = (item: any) => {
                 const erledigt = !!checked[item.id];
+                // AP-09: Hinweis auf Zutat-Ebene (z. B. Butter, Eier, Reis).
+                const hinweis = hints.zutat[String(item.ingredient_name || "").toLowerCase()];
                 const toggle = () => {
                   const s = { ...checked };
                   const neu = !s[item.id];
@@ -646,6 +673,24 @@ export default function GroceryPage() {
                         )}
                       </span>
                     </label>
+                    {hinweis && (
+                      <details className="ml-8 mb-1">
+                        <summary className="min-h-[32px] cursor-pointer text-xs font-semibold text-sprossa-green">
+                          ℹ️ {hinweis.title}
+                        </summary>
+                        <p className="mt-1 text-xs leading-relaxed text-sprossa-muted-strong">
+                          {hinweis.body}{" "}
+                          <a
+                            href={hinweis.source_url}
+                            target="_blank"
+                            rel="noreferrer noopener"
+                            className="underline"
+                          >
+                            Quelle: {hinweis.source_name}
+                          </a>
+                        </p>
+                      </details>
+                    )}
                   </li>
                 );
               };
@@ -653,6 +698,24 @@ export default function GroceryPage() {
               return (
                 <div key={cat} className="mb-4 rounded-xl border border-sprossa-ink/10 bg-white p-4">
                   <h2 className="mb-2 font-semibold text-sprossa-ink">{categoryLabels[cat] || cat}</h2>
+                  {hints.gang[cat] && (
+                    <details className="mb-3 rounded-lg bg-sprossa-sage/50 px-3 py-1">
+                      <summary className="flex min-h-[36px] cursor-pointer items-center text-xs font-semibold text-sprossa-dark">
+                        ℹ️ {hints.gang[cat].title}
+                      </summary>
+                      <p className="pb-2 text-xs leading-relaxed text-sprossa-muted-strong">
+                        {hints.gang[cat].body}{" "}
+                        <a
+                          href={hints.gang[cat].source_url}
+                          target="_blank"
+                          rel="noreferrer noopener"
+                          className="underline"
+                        >
+                          Quelle: {hints.gang[cat].source_name}
+                        </a>
+                      </p>
+                    </details>
+                  )}
                   {offen.length > 0 ? (
                     <ul className="space-y-1">{offen.map(zeile)}</ul>
                   ) : (
