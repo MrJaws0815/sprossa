@@ -35,6 +35,8 @@ const RELEASES: Release[] = [
       "Die Liste ist jetzt wirklich nach Supermarkt-Gängen sortiert (Gemüse zuerst, Vorrat zuletzt).",
       "Einkaufsliste in einem Schritt in die Bring!-App übernehmen — über einen Freigabe-Link, den nur ihr kennt.",
       "Rezepte lassen sich ebenfalls in Bring! importieren, mit der richtigen Portionsmenge.",
+      "Qualitäts-Tipps zu Zutaten: worauf bei Butter, Eiern, Hackfleisch, Reis oder Honig zu achten ist — jeweils mit Quellenangabe.",
+      "„Gute Wahl?“ vergleicht konkrete Produkte mit nachvollziehbaren Kriterien (Nutri-Score, Verarbeitungsgrad, Bio-Siegel, Zutatenliste), Daten von Open Food Facts.",
       "Neu: diese Seite mit allen Updates.",
     ],
   },
