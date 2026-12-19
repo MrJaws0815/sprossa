@@ -104,6 +104,7 @@ from app.routes.family import router as family_router
 # bringt noch Alt-Definitionen derselben GET-Pfade mit, die damit nicht mehr
 # greifen (FastAPI nimmt die erste passende Route).
 from app.routes.recipes import router as recipes_router
+from app.routes.public import router as public_router
 from app.routes.waitlist import router as waitlist_router
 from app.routes.swap import router as swap_router
 from app.routes.track import router as track_router
@@ -112,6 +113,7 @@ from app.routes.feedback_board import router as feedback_board_router
 app.include_router(auth_router, prefix="/api/v1")
 app.include_router(household_router, prefix="/api/v1")
 app.include_router(recipes_router, prefix="/api/v1")
+app.include_router(public_router, prefix="/api/v1")
 app.include_router(family_router, prefix="/api/v1")
 app.include_router(waitlist_router, prefix="/api/v1")
 app.include_router(swap_router, prefix="/api/v1")

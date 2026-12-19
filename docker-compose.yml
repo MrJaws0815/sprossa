@@ -51,6 +51,10 @@ services:
         CSP_ENFORCE: "1"
     environment:
       NODE_ENV: production
+      # AP-08: Server-gerenderte Share-Seiten (Bring!-Import) brauchen einen
+      # absoluten API-Basispfad, weil `fetch("/api/…")` in Server-Komponenten
+      # keinen Host hat.
+      INTERNAL_API_BASE: "http://backend:8000"
       # S-09/CSP: erzwingende Content-Security-Policy (statt Report-Only).
       # Auf Staging mit identischem Code verifiziert: 0 Verstoesse auf
       # /, /login, /register, /datenschutz, /dashboard, /dashboard/plan,

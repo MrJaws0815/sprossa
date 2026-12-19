@@ -394,6 +394,39 @@ export default function GroceryPage() {
     setTimeout(() => setShareStatus(""), 3000);
   }
 
+  /**
+   * AP-08: Liste für den Bring!-Import freigeben.
+   *
+   * Erzeugt serverseitig einen opaken Slug (einmalig) und teilt den Link
+   * `/share/liste/<slug>`. Diese Seite ist server-gerendert und trägt
+   * `schema.org`-Markup, damit der Bring!-Parser sie lesen kann – die
+   * App-Ansicht selbst ist für den Parser unsichtbar (JS-only).
+   */
+  async function handleBringShare() {
+    if (!selectedList?.id) return;
+    try {
+      const r = await fetch(`${getApiBase()}/grocery-lists/${selectedList.id}/share`, {
+        method: "POST",
+        headers: authHeaders(),
+      });
+      if (!r.ok) throw new Error("Freigabe fehlgeschlagen");
+      const { path } = await r.json();
+      const link = `${window.location.origin}${path}`;
+      if (typeof navigator !== "undefined" && navigator.share) {
+        await navigator.share({ title: "Sprossa Einkaufsliste", url: link, text: "In Bring! importieren" });
+        setShareStatus("Bring!-Link geteilt!");
+      } else if (typeof navigator !== "undefined" && navigator.clipboard) {
+        await navigator.clipboard.writeText(link);
+        setShareStatus("Bring!-Link kopiert!");
+      } else {
+        setShareStatus(`Bring!-Link: ${link}`);
+      }
+    } catch (e: any) {
+      if (e?.name !== "AbortError") setShareStatus("Bring!-Freigabe fehlgeschlagen.");
+    }
+    setTimeout(() => setShareStatus(""), 5000);
+  }
+
   function handlePrint() {
     window.print();
   }
@@ -452,6 +485,10 @@ export default function GroceryPage() {
           <button onClick={handlePrint} className="inline-flex min-h-[44px] items-center rounded-xl border border-sprossa-green px-4 font-bold text-sprossa-green hover:bg-sprossa-sage"><Printer className="inline size-4 align-[-2px]" aria-hidden="true" /> Drucken</button>
           <a href={selectedList ? `${getApiBase()}/grocery-lists/${selectedList.id}/export?format=csv` : "#"} className="inline-flex min-h-[44px] items-center rounded-xl border border-sprossa-green px-4 font-bold text-sprossa-green hover:bg-sprossa-sage">⬇️ Als CSV herunterladen</a>
           <button onClick={handleShare} className="inline-flex min-h-[44px] items-center rounded-xl border border-sprossa-green px-4 font-bold text-sprossa-green hover:bg-sprossa-sage"><Link2 className="inline size-4 align-[-2px]" aria-hidden="true" /> Teilen</button>
+          {/* AP-08: Freigabe-Link für den Bring!-Import */}
+          <button onClick={handleBringShare} className="inline-flex min-h-[44px] items-center rounded-xl border border-sprossa-green px-4 font-bold text-sprossa-green hover:bg-sprossa-sage">
+            In Bring! importieren
+          </button>
           {/* AP-07: Einkaufsmodus – nur offene Artikel, große Zeilen, Fortschritt */}
           <button
             onClick={() => setStoreMode((v) => !v)}

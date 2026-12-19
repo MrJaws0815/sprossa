@@ -266,6 +266,10 @@ class GroceryList(Base):
     week_number: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)  # NULL = Monatsliste
     generated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
     is_master_list: Mapped[bool] = mapped_column(Boolean, default=False)
+    # AP-08: Opaker Freigabe-Slug. NULL = Liste ist nicht öffentlich. Erst wenn
+    # der Nutzer aktiv "Für Bring! teilen" wählt, wird ein Slug gesetzt; nur
+    # dann liefert der öffentliche Endpunkt die Artikel (ohne Haushaltsbezug).
+    share_slug: Mapped[Optional[str]] = mapped_column(String(64), nullable=True, unique=True)
 
     household: Mapped["Household"] = relationship("Household", back_populates="grocery_lists")
     monthly_plan: Mapped["MonthlyPlan"] = relationship("MonthlyPlan", back_populates="grocery_lists")

@@ -1394,6 +1394,41 @@ async def check_grocery_item(
     return None
 
 
+@router.post("/grocery-lists/{gl_id}/share", status_code=201)
+async def share_grocery_list(
+    gl_id: UUID,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """AP-08: Einkaufsliste für den Bring!-Import freigeben.
+
+    Setzt einmalig einen opaken Slug. Nur dieser Slug öffnet den öffentlichen
+    Endpunkt `/public/grocery-lists/<slug>`; er enthält keine Nutzer- oder
+    Haushaltsdaten und ist nicht erratbar. Die Freigabe ist damit eine bewusste
+    Handlung des Haushalts, keine stille Öffentlichkeit.
+    """
+    households = await get_user_households(db, user_id)
+    if not households:
+        raise HTTPException(status_code=404, detail="Kein Haushalt gefunden.")
+    hid = households[0].id
+
+    liste = (
+        await db.execute(
+            select(GroceryList).where(
+                GroceryList.id == gl_id, GroceryList.household_id == hid
+            )
+        )
+    ).scalar_one_or_none()
+    if liste is None:
+        raise HTTPException(status_code=404, detail="Einkaufsliste nicht gefunden.")
+
+    if not liste.share_slug:
+        liste.share_slug = secrets.token_urlsafe(16)
+        await db.commit()
+
+    return {"slug": liste.share_slug, "path": f"/share/liste/{liste.share_slug}"}
+
+
 @router.get("/grocery-lists/{gl_id}/stream")
 async def stream_grocery_list(
     gl_id: UUID,

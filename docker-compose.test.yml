@@ -82,6 +82,10 @@ services:
       - ./frontend:/app
     environment:
       NODE_ENV: development
+      # AP-08: Server-gerenderte Share-Seiten (Bring!-Import) brauchen einen
+      # absoluten API-Basispfad, weil `fetch("/api/…")` in Server-Komponenten
+      # keinen Host hat.
+      INTERNAL_API_BASE: "http://backend:8000"
       # S-09: CSP erzwingen (Report-Only-Modus auf Staging verifiziert:
       # 0 Verstoesse auf /, /login, /register, /datenschutz, /dashboard,
       # /dashboard/plan, /dashboard/grocery, /dashboard/profile, /onboarding).
