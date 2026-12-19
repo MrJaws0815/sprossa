@@ -54,6 +54,10 @@ export default function RecipesPage() {
   const [tags, setTags] = useState<string[]>([]);
   const [ohne, setOhne] = useState<string[]>([]);
   const [filterPlanned, setFilterPlanned] = useState(false);
+  // SPR-018: Ergebnisse der serverseitigen Suche. `null` = keine Serverabfrage
+  // aktiv, dann wird wie bisher der einmal geladene Katalog lokal gefiltert.
+  const [serverRecipes, setServerRecipes] = useState<any[] | null>(null);
+  const [serverLaedt, setServerLaedt] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [visibleCount, setVisibleCount] = useState(12);
@@ -149,11 +153,59 @@ export default function RecipesPage() {
 
   const tokens = useMemo(() => sucheToken(search), [search]);
 
+  /**
+   * SPR-018: Suche und Tag-Filter laufen zusätzlich auf dem Server.
+   *
+   * Der Katalog wird weiterhin einmal komplett geladen (für die lokalen
+   * Filter „Schwierigkeit", „Zeit", „nur Geplante" und die URL-Parameter).
+   * Sobald aber ein Suchbegriff (≥ 2 Zeichen) oder ein Tag gesetzt ist, holt
+   * diese Abfrage die Treffermenge vom Server (`GET /recipes?q=&tags=`) –
+   * inklusive Treffer über Zutaten, die der lokale Textvergleich nicht kennt.
+   * Die lokalen Filter laufen danach auf der Servermenge weiter.
+   */
+  useEffect(() => {
+    const q = search.trim();
+    const brauchtServer = q.length >= 2 || tags.length > 0;
+    if (!brauchtServer) {
+      setServerRecipes(null);
+      setServerLaedt(false);
+      return;
+    }
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setServerLaedt(true);
+      try {
+        const params = new URLSearchParams();
+        if (q) params.set("q", q);
+        if (tags.length) params.set("tags", tags.join(","));
+        const r = await fetch(`${getApiBase()}/recipes?${params.toString()}`, {
+          headers: authHeaders(),
+          signal: controller.signal,
+        });
+        if (r.ok) setServerRecipes(normalizeList(await r.json()));
+      } catch (e: any) {
+        if (e?.name !== "AbortError") {
+          // Server nicht erreichbar: lokale Filterung bleibt als Rückfallebene.
+          setServerRecipes(null);
+        }
+      } finally {
+        setServerLaedt(false);
+      }
+    }, 300);
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, [search, tags]);
+
   const gefiltert = useMemo(
     () =>
-      filtereRezepte(recipes, {
-        tokens,
-        tags,
+      filtereRezepte(serverRecipes ?? recipes, {
+        // Liegen Serverergebnisse vor, hat der Server Suche und Tags bereits
+        // angewendet (`q`, `tags`). Der lokale Textvergleich würde Treffer über
+        // Zutaten sonst wieder herauswerfen – deshalb hier leer lassen.
+        tokens: serverRecipes ? [] : tokens,
+        tags: serverRecipes ? [] : tags,
         ohne,
         difficulty,
         maxTime,
@@ -161,7 +213,7 @@ export default function RecipesPage() {
         geplanteIds: plannedIds,
         tagLabel,
       }),
-    [recipes, difficulty, maxTime, filterPlanned, tags, ohne, tokens, plannedIds],
+    [recipes, serverRecipes, difficulty, maxTime, filterPlanned, tags, ohne, tokens, plannedIds],
   );
 
   useEffect(() => {
@@ -203,6 +255,11 @@ export default function RecipesPage() {
           value={search} onChange={(e) => setSearch(e.target.value)}
           aria-label="Rezepte durchsuchen"
           className="w-full rounded-xl border-2 border-sprossa-muted/20 bg-white px-4 py-3 text-sprossa-ink" />
+        {serverLaedt && (
+          <p className="text-xs text-sprossa-muted" role="status" aria-live="polite">
+            Suche läuft …
+          </p>
+        )}
 
         <div className="flex flex-wrap items-end gap-3">
           <label className="flex flex-col gap-1 text-xs font-semibold text-sprossa-muted">
