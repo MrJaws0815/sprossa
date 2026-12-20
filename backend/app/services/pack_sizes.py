@@ -50,7 +50,7 @@ PACK_JE_ZUTAT: dict[str, tuple[float, str]] = {
     "margarine": (250.0, "g"),
     "milch": (1000.0, "ml"),
     "hafermilch": (1000.0, "ml"),
-    "sahne": (200.0, "ml"),
+    "sahne": (200.0, "g"),
     "schlagsahne": (200.0, "ml"),
     "schmand": (200.0, "g"),
     "creme fraiche": (200.0, "g"),
@@ -59,16 +59,16 @@ PACK_JE_ZUTAT: dict[str, tuple[float, str]] = {
     "griechischer joghurt": (500.0, "g"),
     "quark": (500.0, "g"),
     "frischkase": (200.0, "g"),
+    "kase gerieben": (200.0, "g"),
     "parmesan": (100.0, "g"),
     "mozzarella": (125.0, "g"),
     "feta": (200.0, "g"),
-    "eger": (10.0, "Stück"),
-    "eier": (10.0, "Stück"),
+    "eier": (6.0, "Stück"),  # 6er-Pack ist die gängige Kleinpackung
     # Backen & Getreide
     "mehl": (1000.0, "g"),
     "zucker": (1000.0, "g"),
     "salz": (500.0, "g"),
-    "backpulver": (16.0, "g"),
+    # "backpulver" ohne Wert: Rezepte nutzen "Päckchen" – 10x15-g-Packung hilft nicht
     "hefe": (42.0, "g"),
     "haferflocken": (500.0, "g"),
     "reis": (500.0, "g"),
@@ -79,8 +79,8 @@ PACK_JE_ZUTAT: dict[str, tuple[float, str]] = {
     "bulgur": (500.0, "g"),
     # Vorrat
     "linsen": (500.0, "g"),
-    "kichererbsen": (400.0, "g"),
-    "kidneybohnen": (400.0, "g"),
+    "kichererbsen": (265.0, "g"),
+    "kidneybohnen": (240.0, "g"),
     # "tomaten" bewusst ohne Wert: frische Tomaten werden nach Gewicht/Stück
     # verkauft, Dosentomaten laufen über "passierte tomaten"/"tomaten (dose)".
     "passierte tomaten": (500.0, "g"),
@@ -105,7 +105,7 @@ PACK_JE_ZUTAT: dict[str, tuple[float, str]] = {
     "hahnchenbrust": (400.0, "g"),
     "lachsfilet": (250.0, "g"),
     "tofu": (200.0, "g"),
-    "seitan": (200.0, "g"),
+    "seitan": (240.0, "g"),
     "brot": (500.0, "g"),
     "toastbrot": (500.0, "g"),
 }

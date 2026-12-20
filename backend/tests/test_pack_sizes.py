@@ -40,10 +40,11 @@ def test_unbekannte_kategorie_ohne_einzelwert():
 
 
 def test_eier_werden_gezaehlt():
-    kauf = kaufmenge(12, "Stück", "Eier", "Milchprodukte & Eier")
+    """6er-Pack ist die gängige Kleinpackung (Rewe-Bio-Eier 6 Stück)."""
+    kauf = kaufmenge(8, "Stück", "Eier", "Milchprodukte & Eier")
     assert kauf is not None
     assert kauf["packs"] == 2
-    assert kauf["hint"] == "2 × 10 Stück"
+    assert kauf["hint"] == "2 × 6 Stück"
 
 
 def test_menge_null_oder_negativ():
