@@ -76,11 +76,30 @@ def test_wenn_zu_wenig_alternativen_bleibt_alles_erhalten():
     assert all(p["markt_stufe"] == STUFE_FREMD for p in ergebnis)
 
 
-def test_passende_eigenmarke_steht_vorn():
+def test_qualitaet_entscheidet_ueber_den_ersten_platz():
+    """Höchste Punktzahl steht vorn — auch gegen die Eigenmarke der Kette."""
     produkte = [
-        _produkt("Kerrygold Butter", marke="Kerrygold", punkte=95),
         _produkt("Gut & Günstig Butter", marke="Gut & Günstig", punkte=55),
+        _produkt("Kerrygold Butter", marke="Kerrygold", punkte=95),
+    ]
+    ergebnis = sortiere_und_filtere(produkte, "edeka", limit=4)
+    assert ergebnis[0]["name"] == "Kerrygold Butter"
+
+
+def test_marktpassung_bricht_gleichstand():
+    produkte = [
+        _produkt("Kerrygold Butter", marke="Kerrygold", punkte=75),
+        _produkt("Gut & Günstig Butter", marke="Gut & Günstig", punkte=75),
     ]
     ergebnis = sortiere_und_filtere(produkte, "edeka", limit=4)
     assert ergebnis[0]["name"] == "Gut & Günstig Butter"
     assert ergebnis[0]["markt_hinweis"] == "Eigenmarke Edeka"
+
+
+def test_qualitaet_ohne_marktangabe():
+    produkte = [
+        _produkt("schlecht", punkte=31),
+        _produkt("gut", punkte=75),
+    ]
+    ergebnis = sortiere_und_filtere(produkte, None, limit=4)
+    assert [p["name"] for p in ergebnis] == ["gut", "schlecht"]

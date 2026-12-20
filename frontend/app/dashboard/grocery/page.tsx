@@ -825,7 +825,7 @@ export default function GroceryPage() {
                             <p className="mb-1 text-[11px] font-semibold text-sprossa-muted-strong">
                               {eintrag.daten?.markt_fallback
                                 ? `Für ${marktLabel} haben wir kaum passende Produkte gefunden – gezeigt wird auch Ware anderer Ketten (gekennzeichnet).`
-                                : `Abgestimmt auf ${marktLabel}: Eigenmarken der Kette zuerst, Eigenmarken anderer Ketten aussortiert.`}
+                                : `Sortiert nach Qualitätspunkten; bei gleicher Punktzahl zuerst Eigenmarken von ${marktLabel}.`}
                             </p>
                           )}
                           {produkte.length === 0 ? (

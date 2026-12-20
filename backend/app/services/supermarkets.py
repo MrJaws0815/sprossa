@@ -159,16 +159,22 @@ def markt_passung(
 def sortiere_und_filtere(
     produkte: list[dict[str, Any]], supermarket: Optional[str], limit: int
 ) -> list[dict[str, Any]]:
-    """Sortiert nach Marktpassung, dann Namensnähe, dann Qualität.
+    """Sortiert nach Qualitätspunkten, dann Marktpassung, dann Namensnähe.
 
-    Produkte von Fremd-Eigenmarken fliegen raus — aber nur, solange mindestens
-    zwei Alternativen übrig bleiben. Sonst bleibt die Liste vollständig und die
+    **Qualität zuerst** – die Punktzahl aus den eigenen Kriterien (Nutri-Score,
+    Verarbeitungsgrad, Bio-Siegel, Zutatenliste) entscheidet über die vorderen
+    Plätze. Marktpassung und Namensnähe brechen Gleichstände, weil die
+    Punktzahl bewusst in Stufen (z. B. 75/60/45) vergeben wird.
+
+    Fremd-Eigenmarken fliegen raus — aber nur, solange mindestens zwei
+    Alternativen übrig bleiben. Sonst bleibt die Liste vollständig und die
     Einträge werden im UI als Fremd-Eigenmarke gekennzeichnet.
     """
     if not supermarket:
         for p in produkte:
             p["markt_stufe"] = STUFE_UNBEKANNT
             p["markt_hinweis"] = None
+        produkte.sort(key=_qualitaets_schluessel)
         return produkte[:limit]
 
     for p in produkte:
@@ -178,13 +184,16 @@ def sortiere_und_filtere(
 
     passend = [p for p in produkte if p["markt_stufe"] != STUFE_FREMD]
     auswahl = passend if len(passend) >= 2 else produkte
-    auswahl.sort(
-        key=lambda e: (
-            -e["markt_stufe"],
-            -e.get("_relevanz", 0),
-            -e.get("punkte", 0),
-            len(e.get("warnungen") or []),
-            e.get("name", ""),
-        )
-    )
+    auswahl.sort(key=_qualitaets_schluessel)
     return auswahl[:limit]
+
+
+def _qualitaets_schluessel(p: dict[str, Any]) -> tuple:
+    """Sortierschlüssel: Qualität vor Markt vor Namensnähe."""
+    return (
+        -(p.get("punkte") or 0),
+        -int(p.get("markt_stufe") or STUFE_UNBEKANNT),
+        -int(p.get("_relevanz") or 0),
+        len(p.get("warnungen") or []),
+        str(p.get("name") or ""),
+    )
