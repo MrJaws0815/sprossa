@@ -26,31 +26,47 @@ MARKT_NAMEN = {
     "kaufland": "Kaufland",
     "penny": "Penny",
     "netto": "Netto",
+    "norma": "NORMA",
     "dm": "dm",
     "rossmann": "Rossmann",
 }
 
 # Marke → Ketten, die sie führen. Mehrfachnennungen sind Absicht: ja! gibt es
-# bei Rewe und Penny, Gut & Günstig bei Edeka und Netto.
+# bei Rewe (historisch auch Penny), Gut & Günstig bei Edeka und Netto.
+# Stand 20.12.2026, Zuordnungen gegen Hersteller-/Handelsseiten geprüft; als
+# nicht belegbar entfernt: „sanugo" (Penny) und „vorteil" (Rewe), außerdem
+# „Edeka Bestes" (existiert nicht – Premiumlinien heißen EDEKA Selection,
+# Genussmomente, Herzstücke).
 EIGENMARKEN: dict[str, set[str]] = {
     # Rewe-Gruppe
     "ja": {"rewe", "penny"},
     "rewe": {"rewe"},
     "rewe beste wahl": {"rewe"},
     "rewe bio": {"rewe"},
-    "wilhelm brandenburg": {"rewe"},
-    "vorteil": {"rewe"},
+    "wilhelm brandenburg": {"rewe", "penny"},
     "penny": {"penny"},
-    "sanugo": {"penny"},
+    # Penny stellt die Dachmarke bis 2026 auf Fachmarken um:
+    "milprima": {"penny"},
+    "san fabio": {"penny"},
+    "lindenhof": {"penny"},
+    "baeckerkroenung": {"penny"},
+    "naturgut": {"penny"},
+    "food for future": {"penny"},
+    "butcher s": {"penny"},
     # Edeka-Gruppe
     "edeka": {"edeka"},
     "edeka bio": {"edeka"},
+    "edeka selection": {"edeka"},
+    "edeka genussmomente": {"edeka"},
+    "edeka herzstuecke": {"edeka"},
     "gut und gunstig": {"edeka", "netto"},
     "gut & gunstig": {"edeka", "netto"},
-    "edeka bestes": {"edeka"},
     "netto": {"netto"},
-    "bio sonne": {"netto"},
+    "beste ernte": {"netto"},
     "hofgut": {"netto"},
+    "biobio": {"netto"},
+    # NORMA
+    "bio sonne": {"norma"},
     # Schwarz-Gruppe
     "lidl": {"lidl"},
     "pilos": {"lidl"},
@@ -63,11 +79,12 @@ EIGENMARKEN: dict[str, set[str]] = {
     "maribel": {"lidl"},
     "saskia": {"lidl"},
     "deluxe": {"lidl"},
+    "vitakrone": {"lidl"},
     "kaufland": {"kaufland"},
     "k classic": {"kaufland"},
     "k bio": {"kaufland"},
+    "k bio organic": {"kaufland"},
     "bevola": {"kaufland"},
-    "vitakrone": {"kaufland"},
     # Aldi (Nord + Süd)
     "aldi": {"aldi"},
     "gut bio": {"aldi"},
@@ -75,7 +92,6 @@ EIGENMARKEN: dict[str, set[str]] = {
     "choceur": {"aldi"},
     "mamia": {"aldi"},
     "moser roth": {"aldi"},
-    "beste ernte": {"aldi"},
     # Drogerien
     "dm": {"dm"},
     "dm bio": {"dm"},

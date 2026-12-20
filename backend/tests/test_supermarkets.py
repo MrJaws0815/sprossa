@@ -50,6 +50,25 @@ def test_off_schreibweise_gut_gunstig():
     assert markt_passung("Gut und Günstig", None, "edeka")[0] == STUFE_PASST
 
 
+def test_korrigierte_zuordnungen_20_12():
+    """Aus der Quellenprüfung korrigierte Zuordnungen (netto/lidl/norma/penny)."""
+    assert markt_passung("Beste Ernte", None, "netto")[0] == STUFE_PASST
+    assert markt_passung("Beste Ernte", None, "aldi")[0] == STUFE_FREMD
+    assert markt_passung("Vitakrone", None, "lidl")[0] == STUFE_PASST
+    assert markt_passung("Vitakrone", None, "kaufland")[0] == STUFE_FREMD
+    assert markt_passung("Bio Sonne", None, "norma")[0] == STUFE_PASST
+    assert markt_passung("Bio Sonne", None, "netto")[0] == STUFE_FREMD
+    assert markt_passung("Wilhelm Brandenburg", None, "penny")[0] == STUFE_PASST
+    assert markt_passung("Milprima", None, "penny")[0] == STUFE_PASST
+    assert markt_passung("EDEKA Selection", None, "edeka")[0] == STUFE_PASST
+
+
+def test_nicht_belegbare_marken_sind_entfernt():
+    """„sanugo" und „vorteil" waren nicht belegbar und dürfen nichts auslösen."""
+    assert markt_passung("Sanugo", None, "penny")[0] == STUFE_UNBEKANNT
+    assert markt_passung("Vorteil", None, "rewe")[0] == STUFE_UNBEKANNT
+
+
 def test_ohne_markt_keine_aenderung():
     assert markt_passung("ja!", None, None) == (STUFE_UNBEKANNT, None)
 
