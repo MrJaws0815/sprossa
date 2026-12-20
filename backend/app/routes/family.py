@@ -25,6 +25,7 @@ from app.models.database import (
 from app.core.database import get_db
 from app.core.dependencies import get_current_user_id
 from app.jobs.plan_lifecycle import plan_lifecycle_status
+from app.services.pack_sizes import kaufmenge
 from app.services.enrich import allergene_anzeigen, tags_anzeigen
 from app.schemas.api import (
     RecipeCreate, RecipeOut, IngredientCreate, IngredientOut,
@@ -1334,6 +1335,14 @@ async def generate_grocery(
             "category": item.category_override or "other",
             "is_checked": item.is_checked,
             "notes": _clean_item_notes(item.notes),
+            "purchase_hint": (
+                (kaufmenge(
+                    item.quantity_total,
+                    item.unit,
+                    item.ingredient.name if item.ingredient else "",
+                    item.ingredient.category if item.ingredient else None,
+                ) or {}).get("hint")
+            ),
             "name": grocery_item_display_name(
                 item.ingredient.name if item.ingredient else "Zutat",
                 item.notes,
@@ -1638,6 +1647,17 @@ async def list_grocery_lists(
                         item.ingredient.name if item.ingredient else None,
                         item.unit,
                     ),
+                    purchase_hint=(
+                        (
+                            kaufmenge(
+                                item.quantity_total,
+                                item.unit,
+                                item.ingredient.name if item.ingredient else "",
+                                item.ingredient.category if item.ingredient else None,
+                            )
+                            or {}
+                        ).get("hint")
+                    ),
                 )
                 for item in raw_items
             ],
@@ -1748,6 +1768,17 @@ async def get_grocery_list(
                     is_pantry=is_pantry_staple(
                         item.ingredient.name if item.ingredient else None,
                         item.unit,
+                    ),
+                    purchase_hint=(
+                        (
+                            kaufmenge(
+                                item.quantity_total,
+                                item.unit,
+                                item.ingredient.name if item.ingredient else "",
+                                item.ingredient.category if item.ingredient else None,
+                            )
+                            or {}
+                        ).get("hint")
                     ),
                 )
                 for item in raw_items

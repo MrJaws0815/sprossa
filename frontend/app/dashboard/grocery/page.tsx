@@ -732,6 +732,11 @@ export default function GroceryPage() {
                       >
                         {item.ingredient_name || "Zutat"} (
                         {formatQuantity(item.quantity_total, item.unit)})
+                        {item.purchase_hint && (
+                          <span className="ml-1 text-[13px] text-sprossa-muted-strong">
+                            — kaufen: {item.purchase_hint}
+                          </span>
+                        )}
                         {vorrat.has(String(item.ingredient_name || "").toLowerCase()) && (
                           <span className="ml-2 rounded-md bg-sprossa-sage px-2 py-0.5 text-[13px] font-semibold text-sprossa-dark">
                             im Vorrat

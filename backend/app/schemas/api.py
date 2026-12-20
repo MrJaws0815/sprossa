@@ -384,6 +384,8 @@ class GroceryItemOut(BaseModel):
     # U5: Grundvorrat (Salz, Pfeffer, Oel …) → eigene, eingeklappte Sektion
     # "Hast du wahrscheinlich da", ohne Mengenangabe.
     is_pantry: bool = False
+    # AP-11: kaufbare Packung („2 × 250 g"), berechnet aus üblicher Packungsgröße.
+    purchase_hint: Optional[str] = None
 
 
 class GroceryListOut(BaseModel):

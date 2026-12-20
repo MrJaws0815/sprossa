@@ -148,7 +148,7 @@ class TestCsvExport:
         rows = build_export_rows(export_items)
         csv_text = build_export_csv(rows)
         lines = csv_text.split("\r\n")
-        assert lines[0] == "Menge;Einheit;Zutat;Gang"
+        assert lines[0] == "Menge;Einheit;Zutat;Gang;Kaufmenge"
         assert "3;Stück;Karotten;Gemüse" in csv_text
         assert "2,5" not in csv_text  # Äpfel sind 1,5 kg
         assert "1,5;kg;Äpfel;Obst" in csv_text

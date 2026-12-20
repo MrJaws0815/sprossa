@@ -32,6 +32,7 @@ from app.models.database import (
 from app.repositories.grocery import GroceryItemRepository, GroceryListRepository
 from app.repositories.ingredient import IngredientRepository
 from app.repositories.recipe import RecipeRepository
+from app.services.pack_sizes import kaufmenge
 
 
 # ─── Supermarkt-Gang-Reihenfolge (konfigurierbar) ─────────────────────────
@@ -568,6 +569,10 @@ def build_export_rows(
             "category": category or "other",
             "gang": gang_for_category(category, order),
             "notes": notes,
+            # AP-11: kaufbare Packung auch im Export zeigen.
+            "purchase_hint": (
+                (kaufmenge(quantity, unit, str(name), category) or {}).get("hint")
+            ),
         })
     return sorted(
         rows,
@@ -593,9 +598,11 @@ def build_export_csv(
     )
     buffer = io.StringIO()
     writer = csv.writer(buffer, delimiter=";", lineterminator="\r\n", quoting=csv.QUOTE_MINIMAL)
-    writer.writerow(["Menge", "Einheit", "Zutat", "Gang"])
+    writer.writerow(["Menge", "Einheit", "Zutat", "Gang", "Kaufmenge"])
     for row in ordered_rows:
-        writer.writerow([row["quantity"], row["unit"], row["name"], row["gang"]])
+        writer.writerow([
+            row["quantity"], row["unit"], row["name"], row["gang"], row.get("purchase_hint") or "",
+        ])
     return buffer.getvalue()
 
 
@@ -619,6 +626,8 @@ def build_export_txt(
         for row in group["items"]:
             quantity = f"{row['quantity']} {row['unit']}".strip()
             line = f"[ ] {quantity} {row['name']}".replace("  ", " ").strip()
+            if row.get("purchase_hint"):
+                line += f"  (kaufen: {row['purchase_hint']})"
             if row.get("notes"):
                 line += f"  – Hinweis: {row['notes']}"
             lines.append(line)
@@ -994,6 +1003,11 @@ class GroceryAggregator:
                 if n not in notes:
                     notes.append(n)
 
+        # AP-11: kaufbare Packung („2 × 250 g" bei 300 g Butter).
+        kauf = None
+        if round_purchases and " + " not in unit_label:
+            kauf = kaufmenge(quantity, primary["unit"], group, primary["category"])
+
         return {
             "group": group,
             "ingredient_id": next(iter(self._ids.get(group, [])), None),
@@ -1005,6 +1019,10 @@ class GroceryAggregator:
             "unit": unit_label,
             "notes": notes,
             "variants": variants,
+            "purchase_hint": kauf["hint"] if kauf else None,
+            "purchase_packs": kauf["packs"] if kauf else None,
+            "purchase_amount": kauf["total"] if kauf else None,
+            "purchase_unit": kauf["pack_unit"] if kauf else None,
         }
 
 

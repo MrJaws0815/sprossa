@@ -27,6 +27,17 @@ type Release = {
 
 const RELEASES: Release[] = [
   {
+    datum: "2026-12-20",
+    label: "Dezember 2026",
+    titel: "Ehrliche Vorschläge, kaufbare Mengen",
+    punkte: [
+      "Produktvorschläge sortieren jetzt nach Qualitätspunkten — die beste Bewertung steht oben; der Supermarkt aus dem Profil entscheidet bei gleicher Punktzahl.",
+      "Eigenmarken-Zuordnung korrigiert: Beste Ernte gehört zu Netto, Bio Sonne zu NORMA, Vitakrone zu Lidl, Wilhelm Brandenburg auch zu Penny. Falsche Zuordnungen hätten passende Produkte aussortiert.",
+      "Die Einkaufsliste nennt jetzt auch die kaufbare Menge: „300 g Butter“ wird zu „2 × 250 g“ — gerundet auf gängige Packungsgrößen.",
+      "Der Laufweg durch den Markt folgt dem gewählten Supermarkt (Edeka beginnt mit Obst, Aldi/Lidl mit Backwaren).",
+    ],
+  },
+  {
     datum: "2026-12-19",
     label: "Dezember 2026",
     titel: "Einkaufen mit Köpfchen",
