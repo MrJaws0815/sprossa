@@ -26,6 +26,8 @@ from typing import Any, Optional
 
 import httpx
 
+from app.services.supermarkets import sortiere_und_filtere
+
 OFF_SEARCH = "https://search.openfoodfacts.org/search"
 OFF_PRODUCT = "https://world.openfoodfacts.org/product/{code}"
 # OFF bittet um einen aussagekräftigen User-Agent mit Kontaktadresse.
@@ -277,31 +279,30 @@ async def suche_produkte(
             }
         )
 
-    # Erst Produkte der gewünschten Kette (sofern OFF das hergibt), dann
-    # Namensnähe, dann Punkte, dann weniger Warnungen.
-    ergebnisse.sort(
-        key=lambda e: (
-            -{True: 2, None: 1, False: 0}[e["im_markt"]],
-            -e["_relevanz"],
-            -e["punkte"],
-            len(e["warnungen"]),
-            e["name"],
-        )
-    )
-    ergebnisse = ergebnisse[:limit]
-    for e in ergebnisse:
-        e.pop("_relevanz", None)
-
-    # Markt-Zusatzinfo nachladen (Search-API kennt `stores_tags` nicht).
+    # Vorauswahl für den Markt-Abgleich: die 8 namensnächsten/besten Kandidaten
+    # bekommen ihre `stores_tags` nachgeladen (Search-API liefert sie nicht).
+    ergebnisse.sort(key=lambda e: (-e["_relevanz"], -e["punkte"]))
     if supermarket and ergebnisse:
         try:
             async with httpx.AsyncClient(timeout=10.0, headers={"User-Agent": USER_AGENT}) as client:
                 marktinfos = await asyncio.gather(
-                    *[_marktinfo_nachladen(client, str(e.get("code") or ""), supermarket) for e in ergebnisse]
+                    *[
+                        _marktinfo_nachladen(client, str(e.get("code") or ""), supermarket)
+                        for e in ergebnisse[:8]
+                    ]
                 )
-            for e, info in zip(ergebnisse, marktinfos):
-                e["im_markt"] = info
+            for e, info in zip(ergebnisse[:8], marktinfos):
+                if info is not None:
+                    e["im_markt"] = info
         except Exception:
             pass
+
+    # Erst Marktpassung (Eigenmarken der Kette, dann OFF-Bestätigung), dann
+    # Namensnähe, dann Punkte. Fremd-Eigenmarken werden aussortiert, solange
+    # genug Alternativen bleiben.
+    ergebnisse = sortiere_und_filtere(ergebnisse, supermarket, limit)
+    for e in ergebnisse:
+        e.pop("_relevanz", None)
+
     _CACHE[key] = (jetzt, ergebnisse)
     return ergebnisse

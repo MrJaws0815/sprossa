@@ -25,9 +25,13 @@ async def product_suggestions(
     werden (lückenhafte Daten – nur Zusatzinfo, kein Ausschluss).
     """
     produkte = await suche_produkte(q, limit=limit, supermarket=supermarket)
+    # Fallback erkennbar machen: Wenn Produkte anderer Eigenmarken mitgeliefert
+    # werden, weil für die Kette zu wenig übrig blieb, sagt das UI das offen.
+    fremde = [p for p in produkte if p.get("markt_stufe") == 0]
     return {
         "query": q,
         "supermarket": supermarket,
+        "markt_fallback": bool(fremde),
         "produkte": produkte,
         "quelle": {
             "name": "Open Food Facts",

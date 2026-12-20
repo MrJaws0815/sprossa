@@ -821,6 +821,13 @@ export default function GroceryPage() {
                       const quelle = eintrag.daten?.quelle;
                       return (
                         <div className="mb-3 ml-8 rounded-lg border border-sprossa-ink/10 bg-sprossa-sage/30 p-2">
+                          {marktLabel && produkte.length > 0 && (
+                            <p className="mb-1 text-[11px] font-semibold text-sprossa-muted-strong">
+                              {eintrag.daten?.markt_fallback
+                                ? `Für ${marktLabel} haben wir kaum passende Produkte gefunden – gezeigt wird auch Ware anderer Ketten (gekennzeichnet).`
+                                : `Abgestimmt auf ${marktLabel}: Eigenmarken der Kette zuerst, Eigenmarken anderer Ketten aussortiert.`}
+                            </p>
+                          )}
                           {produkte.length === 0 ? (
                             <p className="text-xs text-sprossa-muted">
                               Für „{item.ingredient_name}“ haben wir keine ausreichend gepflegten
@@ -840,9 +847,15 @@ export default function GroceryPage() {
                                         {p.name}
                                         {p.marke ? ` · ${p.marke}` : ""}
                                         {p.menge ? ` · ${p.menge}` : ""}
-                                        {p.im_markt === true && marktLabel ? (
-                                          <span className="ml-1 rounded-md bg-sprossa-sage px-1.5 py-0.5 text-[10px] font-bold text-sprossa-dark">
-                                            bei {marktLabel}
+                                        {p.markt_hinweis ? (
+                                          <span
+                                            className={`ml-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
+                                              p.markt_stufe === 0
+                                                ? "bg-amber-100 text-amber-900"
+                                                : "bg-sprossa-sage text-sprossa-dark"
+                                            }`}
+                                          >
+                                            {p.markt_hinweis}
                                           </span>
                                         ) : null}
                                       </p>
