@@ -68,7 +68,9 @@ sprossa.de {
 
 	# ── 2) App-Seiten -> Next.js-Container ──
 	# Nur echte App-Routen. / und /features bleiben Landingpage.
-	@app path /login* /register* /forgot-password* /reset-password* /onboarding* /dashboard* /feedback* /share* /neuigkeiten* /sw.js /manifest.webmanifest /icon-192.png /icon-512.png /apple-touch-icon.png /sitemap.xml
+	# WICHTIG: Neue App-Routen (z. B. /ratgeber*) MÜSSEN hier eingetragen werden,
+	# sonst antwortet Caddy mit 404, weil der Rest an die Landingpage geht.
+	@app path /login* /register* /forgot-password* /reset-password* /onboarding* /dashboard* /feedback* /share* /neuigkeiten* /ratgeber* /sw.js /manifest.webmanifest /icon-192.png /icon-512.png /apple-touch-icon.png /sitemap.xml
 	handle @app {
 		reverse_proxy 127.0.0.1:3000
 	}

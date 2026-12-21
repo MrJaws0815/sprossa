@@ -27,6 +27,16 @@ type Release = {
 
 const RELEASES: Release[] = [
   {
+    datum: "2026-12-21",
+    label: "Dezember 2026",
+    titel: "Zwei Ratgeber-Seiten",
+    punkte: [
+      "„Essensplan für die Familie“: warum ein Monatsplan drei von vier Planungsrunden spart, mit belegten Zahlen zu Lebensmittelabfällen und einer Anleitung für diese Woche.",
+      "„Essensplaner im Vergleich“: sieben Prüfkriterien, an denen sich Familien-Planer unterscheiden — inklusive der Punkte, die Apps gern auslassen (Portionen pro Kind, kaufbare Mengen, Export).",
+      "Beide Seiten stehen unter /ratgeber und sind in der Sitemap.",
+    ],
+  },
+  {
     datum: "2026-12-20",
     label: "Dezember 2026",
     titel: "Ehrliche Vorschläge, kaufbare Mengen",
