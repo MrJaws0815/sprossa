@@ -170,6 +170,16 @@ export default function AgbPage() {
           Hinweis zu den Rezeptbildern
         </a>.
       </p>
+      <p className="mt-2">
+        (6) <strong>Allergenangaben in der Beta:</strong> Die
+        Allergen-Kennzeichnung der Rezepte befindet sich im Aufbau und ist in
+        der Beta-Phase nicht für alle Rezepte vollständig oder abschließend
+        geprüft. Eine Garantie, dass ein Rezept frei von einem bestimmten
+        Allergen, Allergenspuren oder Kreuzkontaminationen ist, übernehmen wir
+        nicht. Vor der Zubereitung sind die Zutatenliste und die
+        Allergenangaben der verwendeten Produkte stets selbst zu prüfen; bei
+        Unsicherheit ist von der Zubereitung Abstand zu nehmen.
+      </p>
 
       <h2 className="text-xl font-bold mt-6 mb-3">§ 7 Nutzungsrechte und Inhalte</h2>
       <p>
@@ -225,7 +235,10 @@ export default function AgbPage() {
         (3) Die Haftung nach dem Produkthaftungsgesetz sowie Ansprüche aus
         Garantien bleiben unberührt. Eine Haftung für die Richtigkeit
         ernährungsbezogener Empfehlungen im Einzelfall ist ausgeschlossen,
-        soweit gesetzlich zulässig; § 6 bleibt maßgeblich.
+        soweit gesetzlich zulässig. <strong>Die Haftung für die Verletzung von
+        Leben, Körper oder Gesundheit nach Absatz 1 bleibt unberührt. Eine
+        Beschränkung der Haftung für gesundheitliche Schäden ist mit dieser
+        Klausel nicht verbunden;</strong> § 6 bleibt maßgeblich.
       </p>
       <p className="mt-2">
         (4) Für Datenverluste haften wir nur für den Aufwand der
