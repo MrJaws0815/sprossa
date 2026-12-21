@@ -17,6 +17,7 @@ Statuswechsel sind ausschließlich über die Admin-Endpunkte möglich
 from __future__ import annotations
 
 import hashlib
+import logging
 import os
 import time
 from collections import defaultdict
@@ -33,7 +34,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.database import get_db
-from app.models.database import FEEDBACK_STATUSES, FEEDBACK_TYPES, FeedbackItem, FeedbackVote
+logger = logging.getLogger("sprossa.feedback")
+
+from app.models.database import (
+    AdminAudit, FEEDBACK_STATUSES, FEEDBACK_TYPES, FeedbackItem, FeedbackVote,
+)
 from app.routes.track import require_dashboard_auth
 
 class _NoIndexRoute(APIRoute):
@@ -105,6 +110,27 @@ def _admin_ip_hash(request: Request) -> str:
         or (request.client.host if request.client else "")
     )
     return hashlib.sha256(f"sprossa-board-admin:{ip}".encode()).hexdigest()[:32]
+
+
+async def _audit(
+    db: AsyncSession, request: Request, action: str, object_type: str,
+    object_id=None, detail=None,
+) -> None:
+    """SPR-031: schreibt eine Zeile in den Audit-Trail – scheitert nie am Aufruf."""
+    try:
+        db.add(
+            AdminAudit(
+                actor_hash=_admin_ip_hash(request),
+                action=action,
+                object_type=object_type,
+                object_id=object_id,
+                detail=(str(detail)[:300] if detail else None),
+            )
+        )
+        await db.commit()
+    except Exception as exc:  # Protokoll darf die eigentliche Aktion nicht kippen
+        logger.warning("Audit-Eintrag fehlgeschlagen: %s", exc)
+        await db.rollback()
 
 
 def require_board_admin(request: Request) -> None:
@@ -301,7 +327,12 @@ async def vote(item_id: UUID, payload: VoteIn, request: Request, db: AsyncSessio
     "/feedback/items/{item_id}",
     dependencies=[Depends(require_board_admin)],
 )
-async def update_item(item_id: UUID, payload: ItemPatch, db: AsyncSession = Depends(get_db)):
+async def update_item(
+    item_id: UUID,
+    payload: ItemPatch,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
     """Status/Art/Text ändern – nur intern (Basic-Auth wie das Dashboard)."""
     item = (await db.execute(select(FeedbackItem).where(FeedbackItem.id == item_id))).scalar_one_or_none()
     if item is None:
@@ -325,6 +356,15 @@ async def update_item(item_id: UUID, payload: ItemPatch, db: AsyncSession = Depe
     item.updated_at = datetime.now(UTC)
     await db.commit()
     await db.refresh(item)
+
+    # SPR-031: wer, wann, was – ohne Klartext-IP.
+    felder = [
+        f"{k}->{v}" for k, v in (
+            ("status", payload.status), ("type", payload.type),
+            ("title", payload.title), ("description", payload.description),
+        ) if v is not None
+    ]
+    await _audit(db, request, "feedback.update", "feedback_item", item.id, ", ".join(felder))
     return _item_out(item, 0)
 
 
@@ -332,10 +372,40 @@ async def update_item(item_id: UUID, payload: ItemPatch, db: AsyncSession = Depe
     "/feedback/items/{item_id}",
     dependencies=[Depends(require_board_admin)],
 )
-async def delete_item(item_id: UUID, db: AsyncSession = Depends(get_db)):
+async def delete_item(
+    item_id: UUID,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
     item = (await db.execute(select(FeedbackItem).where(FeedbackItem.id == item_id))).scalar_one_or_none()
     if item is None:
         raise HTTPException(status_code=404, detail="Eintrag nicht gefunden.")
+    titel = (item.title or "")[:120]
     await db.execute(sa_delete(FeedbackItem).where(FeedbackItem.id == item_id))
     await db.commit()
+    await _audit(db, request, "feedback.delete", "feedback_item", item_id, titel)
     return {"ok": True}
+
+@router.get("/feedback/audit", dependencies=[Depends(require_board_admin)])
+async def audit_trail(limit: int = 200, db: AsyncSession = Depends(get_db)):
+    """SPR-031: lesbarer Audit-Trail für die Board-Verwaltung (neueste zuerst)."""
+    limit = max(1, min(int(limit or 200), 500))
+    rows = (
+        await db.execute(
+            select(AdminAudit).order_by(AdminAudit.created_at.desc()).limit(limit)
+        )
+    ).scalars().all()
+    return {
+        "eintraege": [
+            {
+                "id": str(r.id),
+                "actor_hash": r.actor_hash[:12],
+                "action": r.action,
+                "object_type": r.object_type,
+                "object_id": str(r.object_id) if r.object_id else None,
+                "detail": r.detail,
+                "created_at": r.created_at.isoformat() if r.created_at else None,
+            }
+            for r in rows
+        ]
+    }

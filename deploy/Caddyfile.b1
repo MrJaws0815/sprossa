@@ -22,7 +22,10 @@
 # CSP-Header auf derselben Antwort wuerden sich gegenseitig verschaerfen.
 (landing_csp) {
 	header {
-		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; manifest-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+		# SPR-032: style-src ohne 'unsafe-inline' - die Landingpage hat (gemessen 21.12.)
+# 0 inline style-Attribute und 0 inline <style>-Blöcke. script-src braucht es
+# weiter: der statische Export enthält ~20 inline-Skripte (ld+json, Tracking).
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; manifest-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
 	}
 }
 

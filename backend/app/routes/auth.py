@@ -124,6 +124,11 @@ _LOGIN_LIMIT = int(os.environ.get("MM_LOGIN_LIMIT", "10"))
 _LOGIN_FENSTER = 15 * 60
 
 
+def _reset_token_hash(token: str) -> str:
+    """AP-17: Reset-Token nur als Hash speichern (Klartext lebt in der Mail)."""
+    return hashlib.sha256(f"sprossa-reset:{str(token).strip()}".encode()).hexdigest()
+
+
 def _login_ip_hash(request: Request) -> str:
     ip = (request.headers.get("x-forwarded-for", "").split(",")[0].strip()
           or (request.client.host if request.client else ""))
@@ -408,7 +413,13 @@ async def forgot_password(
     if user is not None:
         token = str(uuid4())
         expires = datetime.now(UTC) + timedelta(hours=1)
-        await repo.update_orm(user.id, reset_token=token, reset_token_expires=expires)
+        # AP-17: In der DB steht nur der Hash — wer den Datensatz liest, kann den
+        # Link nicht selbst bauen. Der Klartext-Token lebt ausschliesslich in der Mail.
+        await repo.update_orm(
+            user.id,
+            reset_token=_reset_token_hash(token),
+            reset_token_expires=expires,
+        )
         send_password_reset_email(body.email, token)
     else:
         log.info("Forgot-password für nicht-existente E-Mail: %s", body.email)
@@ -425,7 +436,8 @@ async def reset_password(
 ):
     """Setzt das Passwort zurück, wenn Token gültig und nicht abgelaufen."""
     repo = UserRepository(db)
-    user = await repo.get_by_reset_token(body.token)
+    # AP-17: Lookup ueber den Hash, nie ueber den Klartext-Token.
+    user = await repo.get_by_reset_token(_reset_token_hash(body.token))
     if user is None:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

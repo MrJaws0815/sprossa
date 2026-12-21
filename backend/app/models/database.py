@@ -592,3 +592,22 @@ class FeedbackVote(Base):
     )
 
     item: Mapped["FeedbackItem"] = relationship("FeedbackItem", back_populates="votes")
+
+
+class AdminAudit(Base):
+    """SPR-031: Audit-Trail für interne Aenderungen (Board-Verwaltung).
+
+    Wer (gehashte IP, kein Klartext), wann, was (Aktion + Objekt). Reines
+    Protokoll: keine personenbezogenen Inhalte ausser der Aktion selbst, damit
+    der Trail die Loeschung eines Eintrags nicht selbst wieder begruendet.
+    """
+
+    __tablename__ = "admin_audit"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    actor_hash: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    action: Mapped[str] = mapped_column(String(40), nullable=False)  # z. B. "feedback.update"
+    object_type: Mapped[str] = mapped_column(String(40), nullable=False)  # z. B. "feedback_item"
+    object_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), nullable=True)
+    detail: Mapped[Optional[str]] = mapped_column(String(300), nullable=True)  # "status->released"
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, index=True)
