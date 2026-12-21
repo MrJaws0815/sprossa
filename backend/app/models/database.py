@@ -611,3 +611,23 @@ class AdminAudit(Base):
     object_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), nullable=True)
     detail: Mapped[Optional[str]] = mapped_column(String(300), nullable=True)  # "status->released"
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, index=True)
+
+
+class SwapHistory(Base):
+    """SPR-050: persistierter Tausch-Verlauf je Plan.
+
+    Vorher lebte der Verlauf nur in der Browser-Sitzung (SPR-039, Undo-Toast);
+    nach einem Reload war nicht mehr nachvollziehbar, was getauscht wurde.
+    """
+
+    __tablename__ = "swap_history"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    plan_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("monthly_plans.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    slot_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    from_recipe_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), nullable=True)
+    to_recipe_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    actor_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, index=True)

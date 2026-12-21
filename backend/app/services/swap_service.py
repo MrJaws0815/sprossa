@@ -16,6 +16,7 @@ Regeln:
   Listenerstellung (SPR-036).
 """
 import hashlib
+import logging
 from typing import Optional
 from uuid import UUID
 
@@ -24,12 +25,15 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+logger = logging.getLogger("sprossa.swap")
+
 from app.core.ownership import require_plan_owner
 from app.models.database import (
     MealSlot,
     Recipe,
     RecipeIngredient,
     WeeklyPlan,
+    SwapHistory,
 )
 from app.repositories.household import HouseholdRepository
 from app.repositories.member import MemberRepository
@@ -527,6 +531,20 @@ async def swap_slot_recipe(
     # Gericht). Portionen = Haushaltsfaktor des neuen Rezepts.
     old_recipe_id = slot.recipe_id
     was_cook_once = _is_cook_once_slot(slot, selected, old_recipe_id, all_recipes)
+
+    # SPR-050: Tausch persistieren (wer, wann, von -> nach). Scheitert nie am Swap.
+    try:
+        db.add(
+            SwapHistory(
+                plan_id=plan_id,
+                slot_id=slot_id,
+                from_recipe_id=old_recipe_id,
+                to_recipe_id=selected.id,
+                actor_id=UUID(str(user_id)) if user_id else None,
+            )
+        )
+    except Exception as exc:  # Protokoll ist Beiwerk, nicht Voraussetzung
+        logger.warning("Swap-Verlauf nicht geschrieben: %s", exc)
     slot.recipe_id = selected.id
     slot.is_repeat = False
     slot.servings_multiplier = _household_multiplier(selected, household_portions)

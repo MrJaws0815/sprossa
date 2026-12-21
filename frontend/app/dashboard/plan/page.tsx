@@ -390,12 +390,42 @@ export default function PlanPage() {
   const [undoInfo, setUndoInfo] = useState<
     { slotId: string; recipeId: string; title: string } | null
   >(null);
-  // SPR-039: Verlauf je Slot („Zuletzt getauscht") – hilft auch nach dem
-  // Ausblenden des Toasts, das Original wiederzufinden. Lebt in der Sitzung;
-  // ein serverseitiger Verlauf wäre ein Backend-Ticket.
+  // SPR-039/SPR-050: Verlauf je Slot („Zuletzt getauscht"). Bis 21.12. lebte er
+  // nur in der Sitzung – ein Reload verlor ihn. Jetzt kommt er zusätzlich aus
+  // `GET /plans/<id>/swaps` und wird beim Laden des Plans gemischt.
   const [verlauf, setVerlauf] = useState<
     { slotId: string; vonId: string | null; vonTitel: string; nachTitel: string }[]
   >([]);
+
+  useEffect(() => {
+    const pid = activePlanId;
+    if (!pid) return;
+    (async () => {
+      try {
+        const r = await fetch(`${getApiBase()}/plans/${pid}/swaps?limit=30`, {
+          headers: authHeaders(),
+        });
+        if (!r.ok) return;
+        const d = await r.json();
+        const vomServer = (d.eintraege || [])
+          .filter((e: any) => e.to_recipe)
+          .map((e: any) => ({
+            slotId: String(e.slot_id),
+            vonId: null, // Originalgericht nicht erneut erzwingen
+            vonTitel: e.from_recipe || "?",
+            nachTitel: e.to_recipe || "?",
+          }));
+        if (vomServer.length === 0) return;
+        setVerlauf((bisher) => {
+          const bekannt = new Set(bisher.map((v: { slotId: string; nachTitel: string }) => `${v.slotId}|${v.nachTitel}`));
+          const neu = vomServer.filter((v: { slotId: string; nachTitel: string }) => !bekannt.has(`${v.slotId}|${v.nachTitel}`));
+          return [...neu, ...bisher];
+        });
+      } catch {
+        /* Verlauf ist Beiwerk – Fehler bleiben still. */
+      }
+    })();
+  }, [activePlanId]);
 
   async function openSwapSheet(slotId: string) {
     if (!activePlanId) return;

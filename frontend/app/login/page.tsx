@@ -78,16 +78,16 @@ export default function LoginPage() {
 
       <form onSubmit={handleLogin} className="space-y-4 w-full">
         <div>
-          <label className="block mb-1 text-sm font-semibold text-sprossa-ink">E-Mail</label>
-          <input type="email" value={email} name="email" autoComplete="email"
+          <label htmlFor="login-email" className="block mb-1 text-sm font-semibold text-sprossa-ink">E-Mail</label>
+          <input id="login-email" type="email" value={email} name="email" autoComplete="email"
             onChange={e => setEmail(e.target.value)}
             className="w-full rounded-xl border-2 border-sprossa-muted/20 bg-white px-4 py-3 text-sprossa-ink text-base"
             placeholder="ich@familie.de" required />
         </div>
         <div>
-          <label className="block mb-1 text-sm font-semibold text-sprossa-ink">Passwort</label>
+          <label htmlFor="login-password" className="block mb-1 text-sm font-semibold text-sprossa-ink">Passwort</label>
           <div className="relative">
-            <input type={showPassword ? "text" : "password"} value={password}
+            <input id="login-password" type={showPassword ? "text" : "password"} value={password}
               name="password" autoComplete="current-password"
               onChange={e => setPassword(e.target.value)}
               className="w-full rounded-xl border-2 border-sprossa-muted/20 bg-white px-4 py-3 pr-12 text-sprossa-ink text-base"

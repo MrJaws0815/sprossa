@@ -24,7 +24,7 @@ import { NextRequest, NextResponse } from "next/server";
  * `'unsafe-inline'`, weil React `style`-Attribute setzt; das ist kein
  * Script-Ausführungsvektor.
  */
-export function middleware(request: NextRequest) {
+export async function middleware(request: NextRequest) {
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
   const isDev = process.env.NODE_ENV !== "production";
 
@@ -77,6 +77,47 @@ export function middleware(request: NextRequest) {
     process.env.CSP_ENFORCE === "1"
       ? "Content-Security-Policy"
       : "Content-Security-Policy-Report-Only";
+
+  // SPR-050: echtes 404 für unbekannte Rezepte.
+  // Die Route ist eine Client-Seite; ihr Status war immer 200, auch wenn das
+  // 404-Layout erschien. Hier wird vor dem Rendern geprüft und hart mit 404
+  // geantwortet (gleiches Muster wie der API-Endpunkt).
+  const rezeptTreffer = request.nextUrl.pathname.match(
+    /^\/dashboard\/recipes\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/?$/i,
+  );
+  if (rezeptTreffer) {
+    const token = request.cookies.get("sprossa_token")?.value;
+    const roh =
+      process.env.INTERNAL_API_BASE || process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
+    const basis = roh.endsWith("/api/v1") ? roh : `${roh}/api/v1`;
+    try {
+      const antwort = await fetch(`${basis}/recipes/${rezeptTreffer[1]}`, {
+        headers: token ? { cookie: `sprossa_token=${token}` } : {},
+        cache: "no-store",
+      });
+      // 404 = Rezept gibt es nicht. 401 = nicht eingeloggt; das regelt die
+      // Seite selbst (Weiterleitung zum Login), also hier nicht abfangen.
+      if (antwort.status === 404) {
+        return new NextResponse(
+          `<!doctype html><html lang="de"><head><meta charset="utf-8">` +
+            `<meta name="robots" content="noindex">` +
+            `<title>Rezept nicht gefunden – Sprossa</title>` +
+            `<style>body{margin:0;font-family:system-ui,sans-serif;background:#f7f5ef;color:#1d2b23;` +
+            `display:grid;place-items:center;min-height:100vh;padding:24px}` +
+            `h1{font-size:1.5rem;margin:0 0 .5rem}p{max-width:32rem;line-height:1.5}` +
+            `a{display:inline-block;margin-top:1rem;padding:.6rem 1rem;border:1.5px solid #3f7d4e;` +
+            `border-radius:10px;color:#3f7d4e;font-weight:700;text-decoration:none}</style></head>` +
+            `<body><main><h1>Dieses Rezept gibt es nicht</h1>` +
+            `<p>Der Link ist veraltet oder das Rezept wurde entfernt. In der Rezeptübersicht` +
+            ` findest du alle Gerichte eures Haushalts.</p>` +
+            `<a href="/dashboard/recipes">Zu den Rezepten</a></main></body></html>`,
+          { status: 404, headers: { "content-type": "text/html; charset=utf-8" } },
+        );
+      }
+    } catch {
+      /* Netzfehler: die Seite selbst zeigt ihren Fehlerzustand. */
+    }
+  }
 
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-nonce", nonce);

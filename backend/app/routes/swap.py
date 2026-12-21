@@ -9,6 +9,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.core.dependencies import get_current_user_id
 from app.services.swap_service import suggest_slot_alternatives, swap_slot_recipe
+from app.models.database import Recipe, SwapHistory
+from app.core.ownership import require_plan_owner
+from app.repositories.plan import MonthlyPlanRepository
+from sqlalchemy import select
 
 router = APIRouter(tags=["swap"])
 
@@ -60,3 +64,51 @@ async def swap_slot(
         slot_id=slot_id,
         requested_recipe_id=body.recipe_id if body else None,
     )
+
+
+@router.get("/plans/{plan_id}/swaps")
+async def swap_history(
+    plan_id: UUID,
+    limit: int = 20,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """SPR-050: persistierter Tausch-Verlauf eines Plans (neueste zuerst).
+
+    Vorher überlebte der Verlauf nur die Browser-Sitzung – nach einem Reload
+    war nicht mehr nachvollziehbar, was getauscht wurde.
+    """
+    plan = await MonthlyPlanRepository(db).get(plan_id)
+    await require_plan_owner(db, user_id, plan)
+
+    limit = max(1, min(int(limit or 20), 100))
+    eintraege = (
+        await db.execute(
+            select(SwapHistory)
+            .where(SwapHistory.plan_id == plan_id)
+            .order_by(SwapHistory.created_at.desc())
+            .limit(limit)
+        )
+    ).scalars().all()
+
+    ids = {e.from_recipe_id for e in eintraege if e.from_recipe_id} | {
+        e.to_recipe_id for e in eintraege
+    }
+    titel: dict = {}
+    if ids:
+        rows = (await db.execute(select(Recipe.id, Recipe.title).where(Recipe.id.in_(ids)))).all()
+        titel = {rid: title for rid, title in rows}
+
+    return {
+        "plan_id": str(plan_id),
+        "eintraege": [
+            {
+                "id": str(e.id),
+                "slot_id": str(e.slot_id),
+                "from_recipe": titel.get(e.from_recipe_id),
+                "to_recipe": titel.get(e.to_recipe_id),
+                "created_at": e.created_at.isoformat() if e.created_at else None,
+            }
+            for e in eintraege
+        ],
+    }

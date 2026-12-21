@@ -60,7 +60,7 @@ export default function RegisterPage() {
             placeholder="ich@familie.de" required />
         </div>
         <div>
-          <label className="block mb-1 text-sm font-semibold text-sprossa-ink">Passwort</label>
+          <label htmlFor="password" className="block mb-1 text-sm font-semibold text-sprossa-ink">Passwort</label>
           <div className="relative">
             <input id="password" name="password" type={showPassword ? "text" : "password"}
               autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)}
