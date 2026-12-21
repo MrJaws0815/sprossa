@@ -451,15 +451,22 @@ export default function GroceryPage() {
       if (!r.ok) throw new Error("Freigabe fehlgeschlagen");
       const { path } = await r.json();
       const link = `${window.location.origin}${path}`;
-      if (typeof navigator !== "undefined" && navigator.share) {
-        await navigator.share({ title: "Sprossa Einkaufsliste", url: link, text: "In Bring! importieren" });
-        setShareStatus("Bring!-Link geteilt!");
-      } else if (typeof navigator !== "undefined" && navigator.clipboard) {
-        await navigator.clipboard.writeText(link);
-        setShareStatus("Bring!-Link kopiert!");
-      } else {
-        setShareStatus(`Bring!-Link: ${link}`);
+      // Vorher wurde hier nur ein Link kopiert – sichtbar passierte nichts, was
+      // wie ein Fehler aussah. Jetzt öffnet sich die Freigabeseite mit dem
+      // Bring!-Button; der Link wird zusätzlich kopiert, damit man ihn teilen kann.
+      try {
+        if (typeof navigator !== "undefined" && navigator.clipboard) {
+          await navigator.clipboard.writeText(link);
+        }
+      } catch {
+        /* Kopieren ist Kür – die Seite öffnet trotzdem. */
       }
+      // window.open liefert mit "noopener" je nach Browser null – deshalb keine
+      // Erfolgsprüfung über den Rückgabewert.
+      window.open(link, "_blank", "noopener,noreferrer");
+      setShareStatus(
+        "Bring!-Seite geöffnet – dort auf „In Bring! übernehmen“ tippen. Link ist kopiert.",
+      );
     } catch (e: any) {
       if (e?.name !== "AbortError") setShareStatus("Bring!-Freigabe fehlgeschlagen.");
     }

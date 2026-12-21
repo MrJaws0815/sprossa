@@ -88,8 +88,6 @@ export default async function ShareListePage({ params }: { params: Promise<{ slu
     <main className="mx-auto max-w-2xl p-6 pb-16">
       {/* Bring!-Import-Widget: parst diese Seite (JSON-LD + Liste unten). */}
       <script async src="//platform.getbring.com/widgets/import.js" nonce={nonce}></script>
-      <BringImport url={shareUrl} baseQuantity={4} />
-
       <script type="application/ld+json">{JSON.stringify(jsonLd)}</script>
 
       <h1 className="font-display text-3xl font-bold text-sprossa-ink">{liste.label}</h1>
@@ -104,6 +102,19 @@ export default async function ShareListePage({ params }: { params: Promise<{ slu
           </li>
         ))}
       </ul>
+
+      <section className="mt-8 rounded-xl border border-sprossa-ink/10 bg-sprossa-sage/30 p-4">
+        <h2 className="font-display text-lg font-bold text-sprossa-ink">In Bring! übernehmen</h2>
+        <p className="mt-1 text-sm text-sprossa-muted-strong">
+          Der Button übergibt die Liste an die Bring!-App. Auf dem Handy öffnet sich die App,
+          am Rechner die Bring!-Webseite (dort ist eine Anmeldung nötig). Ist Bring! nicht
+          installiert, führt der Button zur Installation.
+        </p>
+        <BringImport url={shareUrl} baseQuantity={4} />
+        <p className="mt-2 text-xs text-sprossa-muted">
+          Tipp: Diese Seite bleibt gültig – ihr könnt den Link auch später noch öffnen.
+        </p>
+      </section>
 
       <p className="mt-6 text-sm text-sprossa-muted">
         Nur diese freigegebenen Artikel sind sichtbar – keine Konten, Pläne oder Haushaltsdaten.

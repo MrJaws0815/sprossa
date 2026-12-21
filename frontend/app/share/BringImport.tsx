@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 /**
  * AP-08: Bring!-Import-Button.
@@ -23,6 +23,7 @@ export default function BringImport({
   baseQuantity: number;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const [fehlgeschlagen, setFehlgeschlagen] = useState(false);
 
   useEffect(() => {
     const el = ref.current;
@@ -49,7 +50,12 @@ export default function BringImport({
     const timer = window.setInterval(() => {
       if (versucheRendern()) window.clearInterval(timer);
     }, 400);
-    const stop = window.setTimeout(() => window.clearInterval(timer), 8000);
+    const stop = window.setTimeout(() => {
+      window.clearInterval(timer);
+      // Kein Widget (blockiert, offline, alter Browser): sichtbare Rückfallebene
+      // statt eines leeren Kastens. Vorher blieb hier nur eine leere Fläche.
+      setFehlgeschlagen(true);
+    }, 8000);
     return () => {
       window.clearInterval(timer);
       window.clearTimeout(stop);
@@ -59,6 +65,15 @@ export default function BringImport({
   return (
     <div className="mt-4">
       <div ref={ref} />
+      {fehlgeschlagen && (
+        <p className="text-sm text-sprossa-muted-strong">
+          Der Bring!-Button konnte nicht geladen werden. Öffne die Liste in der Bring!-App
+          über diese Adresse:
+        </p>
+      )}
+      {fehlgeschlagen && (
+        <p className="mt-1 break-all text-sm font-semibold text-sprossa-ink">{url}</p>
+      )}
       <noscript>
         <a href={url} className="text-sm underline">
           Rezept öffnen und in der Bring!-App importieren

@@ -103,8 +103,6 @@ export default async function ShareRezeptPage({ params }: { params: Promise<{ ri
           data-bring-base-quantity = Basisportionen, damit Bring! die Mengen
           korrekt umrechnen kann. */}
       <script async src="//platform.getbring.com/widgets/import.js" nonce={nonce}></script>
-      <BringImport url={shareUrl} baseQuantity={rezept.base_servings} />
-
       <script type="application/ld+json">{JSON.stringify(jsonLd)}</script>
 
       <h1 className="font-display text-3xl font-bold text-sprossa-ink">{rezept.title}</h1>
@@ -125,6 +123,15 @@ export default async function ShareRezeptPage({ params }: { params: Promise<{ ri
           <li key={`${z}-${i}`} className="text-sprossa-ink">{z}</li>
         ))}
       </ul>
+
+      <section className="mt-8 rounded-xl border border-sprossa-ink/10 bg-sprossa-sage/30 p-4">
+        <h2 className="font-display text-lg font-bold text-sprossa-ink">In Bring! übernehmen</h2>
+        <p className="mt-1 text-sm text-sprossa-muted-strong">
+          Der Button übergibt das Rezept mit den passenden Mengen an die Bring!-App. Am Rechner
+          öffnet sich die Bring!-Webseite (Anmeldung nötig), auf dem Handy die App.
+        </p>
+        <BringImport url={shareUrl} baseQuantity={rezept.base_servings} />
+      </section>
 
       <p className="mt-6 text-sm text-sprossa-muted">
         Diese Seite ist für den Import in die Bring!-Einkaufsliste gedacht. Alle Rezepte und der
