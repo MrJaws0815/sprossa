@@ -8,6 +8,16 @@ Artikel verschwinden.
 Warum der Slot bestehen bleibt: Rueckgaengig muss ohne Datenverlust moeglich
 sein, und im Plan soll sichtbar bleiben, dass fuer diesen Tag etwas geplant
 war (sonst wirkt die Woche wie eine Luecke).
+
+Regeln, die hier zusammenlaufen:
+- BUG-1: Ein uebersprungener Kochtag nimmt seinen Restetag mit. Sonst steht
+  am Folgetag "Reste von Mittwoch" ohne Zutaten in der Liste.
+- BUG-2: Steigt die Menge eines abgehakten Artikels (z. B. Gouda 100 -> 350 g
+  beim Rueckgaengigmachen), wird der Haken geoeffnet - sonst fehlt die
+  Differenz im Einkauf.
+- BUG-4: Nur Artikel, die beim Ueberspringen wirklich aus der Liste fielen,
+  bekommen beim Rueckgaengigmachen ihren Haken zurueck - ein spaeter vom
+  Nutzer entfernter Haken bleibt entfernt.
 """
 from __future__ import annotations
 
@@ -33,6 +43,9 @@ from app.services.grocery_engine import iso_year_week, sync_grocery_list_for_wee
 
 STATUS_PLANNED = "planned"
 STATUS_SKIPPED = "skipped"
+
+# Mengen sind Floats aus Rezeptdaten - Vergleich mit Toleranz statt ==.
+_EPS = 1e-6
 
 
 def _slot_payload(slot: MealSlot, recipe: Optional[Recipe] = None) -> dict:
@@ -65,6 +78,56 @@ async def _lade_slot(db: AsyncSession, plan_id: UUID, slot_id: UUID) -> tuple[Me
     return slot, weekly
 
 
+async def _liste_der_woche(
+    db: AsyncSession, household_id: UUID, iso_week: int
+) -> Optional[GroceryList]:
+    return (
+        await db.execute(
+            select(GroceryList).where(
+                GroceryList.household_id == household_id,
+                GroceryList.week_number == iso_week,
+            )
+        )
+    ).scalar_one_or_none()
+
+
+async def _artikel_stand(db: AsyncSession, list_id: UUID) -> dict[str, dict]:
+    """{Zutat: {id, menge, abgehakt}} - Vergleichsbasis vor/nach dem Sync."""
+    rows = (
+        await db.execute(
+            select(
+                Ingredient.name,
+                GroceryItem.id,
+                GroceryItem.quantity_total,
+                GroceryItem.is_checked,
+            )
+            .join(GroceryItem, GroceryItem.ingredient_id == Ingredient.id)
+            .where(GroceryItem.grocery_list_id == list_id)
+        )
+    ).all()
+    return {name: {"id": iid, "qty": qty, "checked": checked} for name, iid, qty, checked in rows}
+
+
+async def _restetage(db: AsyncSession, slot: MealSlot) -> list[MealSlot]:
+    """Reste-Slots desselben Gerichts in derselben Woche.
+
+    Verknuepfung wie im Tausch (SPR-033): gleiche Woche, is_repeat=True,
+    gleiches Rezept. Zusaetzlich alles, was dieser Slot schon einmal
+    mitgenommen hat.
+    """
+    rows = (
+        await db.execute(
+            select(MealSlot).where(
+                MealSlot.weekly_plan_id == slot.weekly_plan_id,
+                MealSlot.id != slot.id,
+                ((MealSlot.is_repeat.is_(True)) & (MealSlot.recipe_id == slot.recipe_id))
+                | (MealSlot.skip_source_slot_id == slot.id),
+            )
+        )
+    ).scalars().all()
+    return list(rows)
+
+
 async def set_slot_skipped(
     db: AsyncSession,
     user_id: str,
@@ -90,46 +153,44 @@ async def set_slot_skipped(
         ).scalar_one_or_none()
         return _slot_payload(slot, recipe)
 
-    slot.status = ziel
-    slot.skipped_at = datetime.now(timezone.utc) if skipped else None
-
     # Einkaufsliste der betroffenen Woche nachziehen - gleiche KW-Logik wie im
     # Tausch (Task 74): massgeblich ist das Startdatum der Woche.
     _iso_year, iso_week = iso_year_week(weekly.start_date)
     if iso_week is None:
         iso_week = weekly.week_number
 
-    # Haken sichern: beim Ueberspringen fallen Artikel aus der Liste, ihre
-    # Zeilen werden geloescht. Wer die Avocado schon gekauft hat, soll sie
-    # nach dem Rueckgaengigmachen nicht erneut abhaken muessen - deshalb
-    # merken wir uns die Namen an der Liste selbst.
-    liste = (
-        await db.execute(
-            select(GroceryList).where(
-                GroceryList.household_id == plan.household_id,
-                GroceryList.week_number == iso_week,
-            )
-        )
-    ).scalar_one_or_none()
+    liste = await _liste_der_woche(db, plan.household_id, iso_week)
+    vorher = await _artikel_stand(db, liste.id) if liste is not None else {}
 
-    erledigt: set[str] = set(liste.paused_checks or []) if liste is not None else set()
-    if liste is not None:
-        aktuell = {
-            name
-            for (name,) in (
-                await db.execute(
-                    select(Ingredient.name)
-                    .join(GroceryItem, GroceryItem.ingredient_id == Ingredient.id)
-                    .where(
-                        GroceryItem.grocery_list_id == liste.id,
-                        GroceryItem.is_checked.is_(True),
-                    )
-                )
-            ).all()
-        }
-        # Beim Skip sammeln, beim Unskip anwenden und danach vergessen.
-        liste.paused_checks = sorted(erledigt | aktuell) if skipped else None
-        erledigt = erledigt | aktuell
+    # BUG-1: Restetag mitnehmen bzw. beim Rueckgaengigmachen mit zurueckholen.
+    restetage = await _restetage(db, slot)
+    mitgenommen: list[MealSlot] = []
+    zurueckgeholt: list[MealSlot] = []
+    if skipped:
+        mitgenommen = [
+            dep
+            for dep in restetage
+            if getattr(dep, "status", STATUS_PLANNED) != STATUS_SKIPPED
+        ]
+    else:
+        zurueckgeholt = [
+            dep
+            for dep in restetage
+            if getattr(dep, "skip_source_slot_id", None) == slot.id
+            and getattr(dep, "status", STATUS_PLANNED) == STATUS_SKIPPED
+        ]
+
+    slot.status = ziel
+    slot.skipped_at = datetime.now(timezone.utc) if skipped else None
+
+    for dep in mitgenommen:
+        dep.status = STATUS_SKIPPED
+        dep.skipped_at = slot.skipped_at
+        dep.skip_source_slot_id = slot.id
+    for dep in zurueckgeholt:
+        dep.status = STATUS_PLANNED
+        dep.skipped_at = None
+        dep.skip_source_slot_id = None
 
     weekly_full = await WeeklyPlanRepository(db).get_with_slots(weekly.id)
     if weekly_full is not None:
@@ -141,26 +202,69 @@ async def set_slot_skipped(
             week_number=iso_week,
         )
 
-    if erledigt:
-        wieder = (
-            await db.execute(
-                select(GroceryItem)
-                .join(GroceryList, GroceryList.id == GroceryItem.grocery_list_id)
-                .join(Ingredient, Ingredient.id == GroceryItem.ingredient_id)
-                .where(
-                    GroceryList.household_id == plan.household_id,
-                    GroceryList.week_number == iso_week,
-                    Ingredient.name.in_(erledigt),
-                    GroceryItem.is_checked.is_(False),
-                )
-            )
-        ).scalars().all()
-        for item in wieder:
-            item.is_checked = True
+    # Liste nach dem Sync neu lesen: der Sync legt Zeilen neu an.
+    liste = await _liste_der_woche(db, plan.household_id, iso_week)
+    nachher = await _artikel_stand(db, liste.id) if liste is not None else {}
+
+    # BUG-2: Menge eines abgehakten Artikels gestiegen -> Haken oeffnen.
+    for name, jetzt in nachher.items():
+        vorher_wert = vorher.get(name)
+        if (
+            jetzt["checked"]
+            and vorher_wert is not None
+            and jetzt["qty"] > vorher_wert["qty"] + _EPS
+        ):
+            item = await db.get(GroceryItem, jetzt["id"])
+            if item is not None:
+                item.is_checked = False
+                jetzt["checked"] = False
+
+    if liste is not None:
+        if skipped:
+            # Haken der Artikel sichern, die jetzt verschwinden (BUG-4: nur die).
+            gemerkt: dict[str, dict] = {
+                eintrag.get("name"): eintrag
+                for eintrag in (liste.paused_checks or [])
+                if isinstance(eintrag, dict) and eintrag.get("name")
+            }
+            for name, wert in vorher.items():
+                if wert["checked"] and name not in nachher:
+                    gemerkt[name] = {"name": name, "qty": wert["qty"]}
+            liste.paused_checks = sorted(gemerkt.values(), key=lambda e: e["name"]) or None
+        else:
+            # Zurueckgeholte Artikel wieder abhaken - aber nur, wenn die Menge
+            # den damals gekauften Stand nicht uebersteigt (BUG-2).
+            for eintrag in liste.paused_checks or []:
+                if not isinstance(eintrag, dict):
+                    continue
+                jetzt = nachher.get(eintrag.get("name"))
+                if jetzt is None or jetzt["checked"]:
+                    continue
+                try:
+                    gekauft = float(eintrag.get("qty"))
+                except (TypeError, ValueError):
+                    continue
+                if jetzt["qty"] <= gekauft + _EPS:
+                    item = await db.get(GroceryItem, jetzt["id"])
+                    if item is not None:
+                        item.is_checked = True
+            liste.paused_checks = None
 
     await db.flush()
     await db.refresh(slot)
     recipe = (
         await db.execute(select(Recipe).where(Recipe.id == slot.recipe_id))
     ).scalar_one_or_none()
-    return _slot_payload(slot, recipe)
+    payload = _slot_payload(slot, recipe)
+    # Die UI erklaert damit, warum der Folgetag mit verschwindet.
+    payload["cascaded"] = [
+        {
+            "id": str(dep.id),
+            "date": dep.date.isoformat() if dep.date else None,
+            "day_of_week": dep.day_of_week,
+            "recipe_title": recipe.title if recipe else None,
+        }
+        for dep in mitgenommen
+    ]
+    payload["restored"] = [str(dep.id) for dep in zurueckgeholt]
+    return payload

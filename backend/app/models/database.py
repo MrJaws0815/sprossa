@@ -244,6 +244,13 @@ class MealSlot(Base):
     original_meal_slot_id: Mapped[Optional[uuid.UUID]] = mapped_column(
         UUID(as_uuid=True), ForeignKey("meal_slots.id"), nullable=True
     )
+    # F1/BUG-1: Wenn ein Kochtag uebersprungen wird, muss sein Restetag mit.
+    # Hier steht, welcher Slot ihn mitgenommen hat - nur so laesst sich beim
+    # Rueckgaengigmachen genau dieser Restetag wieder aktivieren, ohne einen
+    # vom Nutzer selbst uebersprungenen Tag zu reaktivieren.
+    skip_source_slot_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), nullable=True
+    )
     # SPR-045: Zeitpunkt des letzten manuellen Tauschs. Wird automatisch
     # gesetzt, sobald `recipe_id` eines PERSISTENTEN Slots geändert wird
     # (siehe Event-Listener unten) – nicht beim Anlegen into der Planung.

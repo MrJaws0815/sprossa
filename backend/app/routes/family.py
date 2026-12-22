@@ -1181,10 +1181,16 @@ async def get_today(
         return {"date": ziel.isoformat(), "slot": None}
 
     recipe = slot.recipe
+    # Die Tageskarte bietet "Selbst kochen"/"Doch kochen" an - dafuer braucht
+    # sie den Plan, zu dem der Slot gehoert.
+    weekly = (
+        await db.execute(select(WeeklyPlan).where(WeeklyPlan.id == slot.weekly_plan_id))
+    ).scalar_one_or_none()
     return {
         "date": ziel.isoformat(),
         "slot": {
             "id": str(slot.id),
+            "plan_id": str(weekly.monthly_plan_id) if weekly is not None else None,
             "day_of_week": slot.day_of_week,
             "meal_type": slot.meal_type,
             "recipe_id": str(slot.recipe_id),
@@ -1842,6 +1848,10 @@ async def get_grocery_list(
                         select(func.count(MealSlot.id)).where(
                             MealSlot.weekly_plan_id == week_start,
                             MealSlot.status == "skipped",
+                            # BUG-3: Reste-Tage aendern die Einkaufsliste nicht -
+                            # sie duerfen den Hinweis "Zutaten fehlen" nicht
+                            # ausloesen.
+                            MealSlot.is_repeat.is_(False),
                         )
                     )
                 ).scalar()

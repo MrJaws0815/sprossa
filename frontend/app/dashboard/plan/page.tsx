@@ -98,6 +98,8 @@ export default function PlanPage() {
   const [swappingSlotId, setSwappingSlotId] = useState<string | null>(null);
   // F1: Gericht ueberspringen ("heute kochen wir selbst")
   const [skippingSlotId, setSkippingSlotId] = useState<string | null>(null);
+  // BUG-1: Wenn der Restetag mit uebersprungen wurde, muss das sichtbar sein.
+  const [skipHinweis, setSkipHinweis] = useState("");
   const [swapError, setSwapError] = useState("");
   // F-11: Die Generierung dauert ~10 s. Ohne Rueckmeldung wirkt das wie ein
   // Haenger - besonders auf dem Handy, wo kein Fortschrittsbalken des
@@ -189,7 +191,14 @@ export default function PlanPage() {
       // des Monats. Ein Plan, der im November in der Kalenderwoche 44 aufschlaegt,
       // obwohl heute KW 48 ist, wirkt wie ein Fehler.
       // SPR-010: ?week=3 aus der URL hat Vorrang.
-      const ausUrl = weekNr != null ? (w as any[]).findIndex((x) => Number(x?.week_number) === weekNr) : -1;
+      // BUG-5: Die Einkaufsliste kennt nur die ISO-Kalenderwoche (z. B. 53),
+      // der Plan seine interne Nummer (1..5). Beide akzeptieren.
+      const ausUrl =
+        weekNr != null
+          ? (w as any[]).findIndex(
+              (x) => Number(x?.week_number) === weekNr || Number(x?.cw) === weekNr,
+            )
+          : -1;
       const aktuell = (w as any[]).findIndex((x) => wocheEnthaeltHeute(x));
       setSelectedWeek(ausUrl >= 0 ? ausUrl : aktuell >= 0 ? aktuell : 0);
     } catch (e) { setError("Fehler beim Laden der Pläne"); }
@@ -534,14 +543,33 @@ export default function PlanPage() {
         return;
       }
       const updated = await r.json();
-      setWeeks(prev => prev.map(w => ({
-        ...w,
-        meal_slots: (w.meal_slots || []).map((s: any) =>
-          s.id === updated.id
-            ? { ...s, status: updated.status, skipped_at: updated.skipped_at }
-            : s
-        ),
-      })));
+
+      // Der Server kann einen zweiten Slot mitgenommen haben (Restetag).
+      // Deshalb die Woche frisch holen statt nur den einen Slot zu patchen.
+      const wRes = await fetch(`${getApiBase()}/plans/${activePlanId}/weeks`, {
+        headers: { ...authHeaders() },
+      });
+      if (wRes.ok) setWeeks(await wRes.json());
+
+      const kaskade = (updated.cascaded || []) as any[];
+      if (skip && kaskade.length > 0) {
+        const tage = kaskade
+          .map((c) => {
+            if (!c.date) return "";
+            const d = new Date(`${c.date}T00:00:00`);
+            if (Number.isNaN(d.getTime())) return "";
+            return `${dayNames[(d.getDay() + 6) % 7]} ${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}.`;
+          })
+          .filter(Boolean)
+          .join(", ");
+        setSkipHinweis(
+          `Der Restetag${tage ? ` (${tage})` : ""} wurde mit übersprungen – sonst bliebe dort „Reste“ ohne Zutaten stehen.`
+        );
+      } else if (!skip && (updated.restored || []).length > 0) {
+        setSkipHinweis("Der Restetag ist wieder eingeplant.");
+      } else {
+        setSkipHinweis("");
+      }
       trackEvent(skip ? "meal_skipped" : "meal_unskipped", {});
     } catch {
       setSwapError("Netzwerkfehler beim Überspringen.");
@@ -734,6 +762,18 @@ export default function PlanPage() {
           {swapError}
         </div>
       )}
+      {skipHinweis && (
+        <div className="mb-3 flex items-start justify-between gap-3 rounded-lg bg-sprossa-sage/60 p-3 text-sm text-sprossa-ink no-print">
+          <span>{skipHinweis}</span>
+          <button
+            onClick={() => setSkipHinweis("")}
+            className="shrink-0 text-sprossa-muted hover:text-sprossa-ink"
+            aria-label="Hinweis schließen"
+          >
+            ✕
+          </button>
+        </div>
+      )}
       {weeks.length > selectedWeek && weeks[selectedWeek] && (
         <div className="rounded-xl border border-sprossa-ink/10 bg-white p-4">
           <ResteLegende />
@@ -799,7 +839,7 @@ export default function PlanPage() {
                   {s.status === "skipped" ? (
                     <>
                       <span className="rounded-md bg-sprossa-muted/15 px-2 py-0.5 text-xs font-semibold text-sprossa-muted">
-                        übersprungen
+                        {s.is_repeat ? "Reste ausgelassen" : "übersprungen"}
                       </span>
                       <button
                         onClick={() => handleSkip(s.id, false)}
@@ -822,10 +862,16 @@ export default function PlanPage() {
                       <button
                         onClick={() => handleSkip(s.id, true)}
                         disabled={skippingSlotId === s.id}
-                        title="Heute selbst kochen – Zutaten verschwinden aus der Einkaufsliste"
+                        // BUG-3: Ein Reste-Tag aendert die Einkaufsliste nicht -
+                        // der Tooltip darf nichts anderes behaupten.
+                        title={
+                          s.is_repeat
+                            ? "Reste auslassen – die Einkaufsliste bleibt unverändert"
+                            : "Selbst kochen – die Zutaten dieses Gerichts verschwinden aus der Einkaufsliste"
+                        }
                         className="min-h-[44px] rounded-lg border border-sprossa-muted/40 px-3 text-xs font-semibold text-sprossa-muted hover:border-sprossa-muted hover:text-sprossa-ink disabled:opacity-50 transition-colors"
                       >
-                        {skippingSlotId === s.id ? "…" : "Heute nicht"}
+                        {skippingSlotId === s.id ? "…" : "Selbst kochen"}
                       </button>
                     </>
                   )}

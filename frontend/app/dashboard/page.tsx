@@ -12,7 +12,7 @@ export default function DashboardPage() {
   const router = useRouter();
   const [stats, setStats] = useState({ plannedRecipes: 0, weeksPlanned: 0, groceryItems: 0 });
   const [planCount, setPlanCount] = useState(0);
-  const [weeklyMeals, setWeeklyMeals] = useState<{ day: string; date?: string | null; meal: string; servings?: number | null; recipe_id?: string | null; multiplier?: number; status?: string }[]>([]);
+  const [weeklyMeals, setWeeklyMeals] = useState<{ day: string; date?: string | null; meal: string; servings?: number | null; recipe_id?: string | null; multiplier?: number; status?: string; isRepeat?: boolean }[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   // F-02/S-01: Das Dashboard beantwortet zuerst "Was kochen wir heute?".
@@ -21,10 +21,40 @@ export default function DashboardPage() {
   // das Gericht der falschen Woche.
   const [todaySlot, setTodaySlot] = useState<any>(null);
   const [heuteName, setHeuteName] = useState("");
+  // BUG-3/Verbesserung: Ueberspringen auch direkt von der Tageskarte aus
+  // moeglich - bisher ging das nur ueber den Plan.
+  const [skipBusy, setSkipBusy] = useState(false);
 
   useEffect(() => {
     loadDashboard();
   }, []);
+
+  /** Holt das Tagesgericht neu - nach dem Skip-Statuswechsel. */
+  async function ladeHeute() {
+    try {
+      const r = await fetch(`${getApiBase()}/today`, { headers: authHeaders() });
+      if (r.ok) setTodaySlot((await r.json())?.slot ?? null);
+    } catch {
+      /* Karte ist optional */
+    }
+  }
+
+  async function heuteSkip(skip: boolean) {
+    if (!todaySlot?.plan_id || !todaySlot?.id) return;
+    setSkipBusy(true);
+    try {
+      const r = await fetch(
+        `${getApiBase()}/plans/${todaySlot.plan_id}/slots/${todaySlot.id}/${skip ? "skip" : "unskip"}`,
+        { method: "POST", headers: { ...authHeaders() } },
+      );
+      if (r.ok) {
+        await ladeHeute();
+        await loadDashboard();
+      }
+    } finally {
+      setSkipBusy(false);
+    }
+  }
 
   async function loadDashboard() {
     try {
@@ -113,6 +143,7 @@ export default function DashboardPage() {
                     meal: s.recipe_title || "Rezept",
                     // F1: uebersprungene Gerichte auch in der Vorschau kennzeichnen
                     status: s.status ?? "planned",
+                    isRepeat: Boolean(s.is_repeat),
                     // B-05: Auch hier skalieren. Vorher stand hier die
                     // Rezeptbasis ohne Multiplier - der Plan zeigte 3.0
                     // Portionen, das Dashboard 4.
@@ -241,11 +272,14 @@ export default function DashboardPage() {
                   {m.is_repeat ? `Reste: ${m.recipe_title}` : m.recipe_title}
                 </h2>
                 {/* F1: uebersprungenes Gericht - das Dashboard muss das sagen,
-                    sonst wirkt der Plan wie nicht gespeichert. */}
+                    sonst wirkt der Plan wie nicht gespeichert. BUG-3: Ein
+                    Reste-Tag aendert die Einkaufsliste nicht, der Text darf
+                    das auch nicht behaupten. */}
                 {m.status === "skipped" ? (
                   <p className="text-sm font-medium text-sprossa-ink">
-                    Heute kochst du selbst – dieses Gericht ist übersprungen.
-                    Seine Zutaten stehen nicht auf der Einkaufsliste.
+                    {m.is_repeat
+                      ? "Reste ausgelassen – die Einkaufsliste bleibt unverändert."
+                      : "Heute kochst du selbst – dieses Gericht ist übersprungen. Seine Zutaten stehen nicht auf der Einkaufsliste."}
                   </p>
                 ) : (
                   <p className="text-sm text-sprossa-muted-strong">
@@ -253,6 +287,7 @@ export default function DashboardPage() {
                     {portionen ? ` · ${formatPortions(portionen)} Portionen` : ""}
                   </p>
                 )}
+                <div className="mt-1 flex flex-wrap items-center gap-2">
                 {m.recipe_id && m.status !== "skipped" && (
                   <Link
                     // SPR-005: Multiplier mitgeben – das Rezept zeigte sonst
@@ -263,6 +298,23 @@ export default function DashboardPage() {
                     Rezept öffnen
                   </Link>
                 )}
+                {m.plan_id && (
+                  <button
+                    onClick={() => heuteSkip(m.status !== "skipped")}
+                    disabled={skipBusy}
+                    title={
+                      m.status === "skipped"
+                        ? "Gericht wieder einplanen"
+                        : m.is_repeat
+                          ? "Reste auslassen – die Einkaufsliste bleibt unverändert"
+                          : "Selbst kochen – die Zutaten verschwinden aus der Einkaufsliste"
+                    }
+                    className="inline-flex min-h-11 items-center rounded-xl border border-sprossa-muted/40 px-4 py-2.5 text-sm font-semibold text-sprossa-muted hover:border-sprossa-muted hover:text-sprossa-ink disabled:opacity-50"
+                  >
+                    {skipBusy ? "…" : m.status === "skipped" ? "Doch kochen" : "Selbst kochen"}
+                  </button>
+                )}
+                </div>
               </div>
             </div>
           </div>
@@ -325,11 +377,17 @@ export default function DashboardPage() {
                         <span className="ml-1.5 text-xs font-normal text-sprossa-muted">{datum}</span>
                       )}
                     </span>
-                    <span className={"text-sm " + (meal.status === "skipped" ? "text-sprossa-muted line-through decoration-sprossa-muted/50" : "text-sprossa-muted")}>
+                    <span className="text-sm text-sprossa-muted">
                       {meal.status === "skipped" ? "🍳 " : "🍽 "}
-                      {meal.meal}
+                      <span className={meal.status === "skipped" ? "line-through decoration-sprossa-muted/50" : undefined}>
+                        {meal.meal}
+                      </span>
                       {meal.status === "skipped" ? (
-                        <span className="ml-1 text-xs font-semibold text-sprossa-ink no-underline">· selbst kochen</span>
+                        // BUG-6: Nur das Gericht ist durchgestrichen - der
+                        // Zusatz sagt ja, dass stattdessen gekocht wird.
+                        <span className="ml-1 text-xs font-semibold text-sprossa-ink">
+                          {meal.isRepeat ? "· Reste ausgelassen" : "· selbst kochen"}
+                        </span>
                       ) : meal.servings ? (
                         <span className="text-sprossa-muted/70"> · {formatPortions(meal.servings)} Port.</span>
                       ) : null}

@@ -548,6 +548,22 @@ export default function GroceryPage() {
   const offenAnzahl = alleArtikel.length - erledigtAnzahl;
   const fortschritt = alleArtikel.length > 0 ? Math.round((erledigtAnzahl / alleArtikel.length) * 100) : 0;
 
+  // BUG-5: Link in den Plan mit Monat und Woche der angezeigten Liste.
+  const planLink = (() => {
+    const params = new URLSearchParams();
+    const von = selectedList?.covers_from;
+    if (von) {
+      const d = new Date(`${String(von).slice(0, 10)}T00:00:00`);
+      if (!Number.isNaN(d.getTime())) {
+        params.set("month", `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`);
+      }
+    }
+    const woche = listWeek(selectedList);
+    if (woche != null) params.set("week", String(woche));
+    const query = params.toString();
+    return query ? `/dashboard/plan?${query}` : "/dashboard/plan";
+  })();
+
   return (
     <section className="py-8">
       <Seitentitel titel={seitentitel} />
@@ -587,7 +603,9 @@ export default function GroceryPage() {
                   ? "1 Gericht übersprungen – seine Zutaten stehen deshalb nicht auf der Liste."
                   : `${selectedList.skipped_slots} Gerichte übersprungen – ihre Zutaten stehen deshalb nicht auf der Liste.`}
               </span>
-              <a href="/dashboard/plan" className="font-semibold text-sprossa-green underline">
+              {/* BUG-5: Die Woche mitgeben - sonst landet man in der
+                  aktuellen Woche statt in der, aus der man kommt. */}
+              <a href={planLink} className="font-semibold text-sprossa-green underline">
                 Im Plan ansehen
               </a>
             </p>
