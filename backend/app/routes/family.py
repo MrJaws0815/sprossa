@@ -1096,6 +1096,10 @@ async def get_weekly_plan(
                 recipe_servings=slot.recipe.servings if slot.recipe else None,
                 servings_multiplier=slot.servings_multiplier,
                 is_repeat=slot.is_repeat,
+                # F1: ohne diese zwei Felder sah ein uebersprungener Slot nach
+                # dem Neuladen wieder geplant aus (Frontend-Default "planned").
+                status=getattr(slot, "status", "planned"),
+                skipped_at=getattr(slot, "skipped_at", None),
             )
             for slot in (weekly.meal_slots or [])
         ],
@@ -1138,6 +1142,9 @@ async def list_weekly_plans(
                     recipe_servings=s.recipe.servings if s.recipe else None,
                     servings_multiplier=s.servings_multiplier,
                     is_repeat=s.is_repeat,
+                    # F1: siehe get_weekly_plan()
+                    status=getattr(s, "status", "planned"),
+                    skipped_at=getattr(s, "skipped_at", None),
                 )
                 for s in (wp_full.meal_slots if wp_full else [])
             ],

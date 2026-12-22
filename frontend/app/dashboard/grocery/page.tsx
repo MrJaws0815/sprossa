@@ -584,9 +584,8 @@ export default function GroceryPage() {
               <span aria-hidden="true">🍳</span>
               <span>
                 {selectedList.skipped_slots === 1
-                  ? "1 Gericht übersprungen"
-                  : `${selectedList.skipped_slots} Gerichte übersprungen`}
-                {" – "}seine Zutaten stehen deshalb nicht auf der Liste.
+                  ? "1 Gericht übersprungen – seine Zutaten stehen deshalb nicht auf der Liste."
+                  : `${selectedList.skipped_slots} Gerichte übersprungen – ihre Zutaten stehen deshalb nicht auf der Liste.`}
               </span>
               <a href="/dashboard/plan" className="font-semibold text-sprossa-green underline">
                 Im Plan ansehen

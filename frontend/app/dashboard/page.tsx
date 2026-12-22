@@ -12,7 +12,7 @@ export default function DashboardPage() {
   const router = useRouter();
   const [stats, setStats] = useState({ plannedRecipes: 0, weeksPlanned: 0, groceryItems: 0 });
   const [planCount, setPlanCount] = useState(0);
-  const [weeklyMeals, setWeeklyMeals] = useState<{ day: string; date?: string | null; meal: string; servings?: number | null; recipe_id?: string | null; multiplier?: number }[]>([]);
+  const [weeklyMeals, setWeeklyMeals] = useState<{ day: string; date?: string | null; meal: string; servings?: number | null; recipe_id?: string | null; multiplier?: number; status?: string }[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   // F-02/S-01: Das Dashboard beantwortet zuerst "Was kochen wir heute?".
@@ -111,6 +111,8 @@ export default function DashboardPage() {
                     day: dayNames[s.day_of_week - 1] || `Tag ${s.day_of_week}`,
                     date: s.date ?? null,
                     meal: s.recipe_title || "Rezept",
+                    // F1: uebersprungene Gerichte auch in der Vorschau kennzeichnen
+                    status: s.status ?? "planned",
                     // B-05: Auch hier skalieren. Vorher stand hier die
                     // Rezeptbasis ohne Multiplier - der Plan zeigte 3.0
                     // Portionen, das Dashboard 4.
@@ -235,14 +237,23 @@ export default function DashboardPage() {
                 <p className="text-xs font-bold uppercase tracking-wide text-sprossa-green">
                   Heute · {heuteName}
                 </p>
-                <h2 className="font-display text-2xl font-bold text-sprossa-ink">
+                <h2 className={"font-display text-2xl font-bold " + (m.status === "skipped" ? "text-sprossa-muted line-through decoration-sprossa-muted/50" : "text-sprossa-ink")}>
                   {m.is_repeat ? `Reste: ${m.recipe_title}` : m.recipe_title}
                 </h2>
-                <p className="text-sm text-sprossa-muted-strong">
-                  {minuten > 0 ? `${minuten} Minuten` : "Zeit wird geladen …"}
-                  {portionen ? ` · ${formatPortions(portionen)} Portionen` : ""}
-                </p>
-                {m.recipe_id && (
+                {/* F1: uebersprungenes Gericht - das Dashboard muss das sagen,
+                    sonst wirkt der Plan wie nicht gespeichert. */}
+                {m.status === "skipped" ? (
+                  <p className="text-sm font-medium text-sprossa-ink">
+                    Heute kochst du selbst – dieses Gericht ist übersprungen.
+                    Seine Zutaten stehen nicht auf der Einkaufsliste.
+                  </p>
+                ) : (
+                  <p className="text-sm text-sprossa-muted-strong">
+                    {minuten > 0 ? `${minuten} Minuten` : "Zeit wird geladen …"}
+                    {portionen ? ` · ${formatPortions(portionen)} Portionen` : ""}
+                  </p>
+                )}
+                {m.recipe_id && m.status !== "skipped" && (
                   <Link
                     // SPR-005: Multiplier mitgeben – das Rezept zeigte sonst
                     // die Basisportionen (4) statt der Planportionen (6,7).
@@ -314,9 +325,12 @@ export default function DashboardPage() {
                         <span className="ml-1.5 text-xs font-normal text-sprossa-muted">{datum}</span>
                       )}
                     </span>
-                    <span className="text-sm text-sprossa-muted">
-                      🍽 {meal.meal}
-                      {meal.servings ? (
+                    <span className={"text-sm " + (meal.status === "skipped" ? "text-sprossa-muted line-through decoration-sprossa-muted/50" : "text-sprossa-muted")}>
+                      {meal.status === "skipped" ? "🍳 " : "🍽 "}
+                      {meal.meal}
+                      {meal.status === "skipped" ? (
+                        <span className="ml-1 text-xs font-semibold text-sprossa-ink no-underline">· selbst kochen</span>
+                      ) : meal.servings ? (
                         <span className="text-sprossa-muted/70"> · {formatPortions(meal.servings)} Port.</span>
                       ) : null}
                     </span>
