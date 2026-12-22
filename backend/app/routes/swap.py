@@ -66,6 +66,36 @@ async def swap_slot(
     )
 
 
+@router.post("/plans/{plan_id}/slots/{slot_id}/skip")
+async def skip_slot(
+    plan_id: UUID,
+    slot_id: UUID,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """F1: Gericht ueberspringen ("heute kochen wir selbst").
+
+    Der Slot bleibt im Plan (gedimmt, rueckgaengig moeglich), seine Zutaten
+    fallen aber aus der Einkaufsliste der Woche.
+    """
+    from app.services.skip_service import set_slot_skipped
+
+    return await set_slot_skipped(db, user_id, plan_id, slot_id, skipped=True)
+
+
+@router.post("/plans/{plan_id}/slots/{slot_id}/unskip")
+async def unskip_slot(
+    plan_id: UUID,
+    slot_id: UUID,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """F1: Ueberspringen rueckgaengig machen - Zutaten kommen zurueck."""
+    from app.services.skip_service import set_slot_skipped
+
+    return await set_slot_skipped(db, user_id, plan_id, slot_id, skipped=False)
+
+
 @router.get("/plans/{plan_id}/swaps")
 async def swap_history(
     plan_id: UUID,

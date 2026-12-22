@@ -386,6 +386,11 @@ async def _plan_state(db: AsyncSession, plan_id: UUID) -> dict:
                             s.manually_swapped_at.isoformat()
                             if s.manually_swapped_at else None
                         ),
+                        # F1: uebersprungene Slots bleiben sichtbar
+                        "status": getattr(s, "status", "planned"),
+                        "skipped_at": (
+                            s.skipped_at.isoformat() if getattr(s, "skipped_at", None) else None
+                        ),
                     }
                     for s in sorted(
                         (w.meal_slots or []),
@@ -1180,6 +1185,7 @@ async def get_today(
             "recipe_servings": recipe.servings if recipe else None,
             "servings_multiplier": slot.servings_multiplier,
             "is_repeat": slot.is_repeat,
+            "status": getattr(slot, "status", "planned"),
             "image_url": recipe.image_url if recipe else None,
             "prep_time_minutes": recipe.prep_time_minutes if recipe else None,
             "cook_time_minutes": recipe.cook_time_minutes if recipe else None,
@@ -1805,6 +1811,38 @@ async def get_grocery_list(
     )
     _ende = schedule.get("covers_until")
 
+    # F1: wie viele Gerichte dieser Woche wurden uebersprungen?
+    skipped = 0
+    try:
+        from app.services.grocery_engine import iso_year_week as _iyw
+
+        week_start = None
+        if gl.monthly_plan_id is not None and gl.week_number is not None:
+            weeks = (
+                await db.execute(
+                    select(WeeklyPlan).where(WeeklyPlan.monthly_plan_id == gl.monthly_plan_id)
+                )
+            ).scalars().all()
+            for w in weeks:
+                _jy, jw = _iyw(w.start_date)
+                if (jw if jw is not None else w.week_number) == gl.week_number:
+                    week_start = w.id
+                    break
+        if week_start is not None:
+            skipped = int(
+                (
+                    await db.execute(
+                        select(func.count(MealSlot.id)).where(
+                            MealSlot.weekly_plan_id == week_start,
+                            MealSlot.status == "skipped",
+                        )
+                    )
+                ).scalar()
+                or 0
+            )
+    except Exception:
+        skipped = 0
+
     return GroceryListOut(
         id=gl.id,
         week_number=gl.week_number,
@@ -1820,6 +1858,7 @@ async def get_grocery_list(
         segment_label=getattr(gl, "segment_label", None),
         is_archive=bool(_ende is not None and _ende < date.today()),
         **_schedule_gl(schedule),
+        skipped_slots=skipped,
         items=items,
     )
 

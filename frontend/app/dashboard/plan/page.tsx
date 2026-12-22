@@ -96,6 +96,8 @@ export default function PlanPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [swappingSlotId, setSwappingSlotId] = useState<string | null>(null);
+  // F1: Gericht ueberspringen ("heute kochen wir selbst")
+  const [skippingSlotId, setSkippingSlotId] = useState<string | null>(null);
   const [swapError, setSwapError] = useState("");
   // F-11: Die Generierung dauert ~10 s. Ohne Rueckmeldung wirkt das wie ein
   // Haenger - besonders auf dem Handy, wo kein Fortschrittsbalken des
@@ -516,6 +518,38 @@ export default function PlanPage() {
     }
   }
 
+  /** F1: Slot ueberspringen bzw. rueckgaengig machen. */
+  async function handleSkip(slotId: string, skip: boolean) {
+    if (!activePlanId) return;
+    setSkippingSlotId(slotId);
+    setSwapError("");
+    try {
+      const r = await fetch(
+        `${getApiBase()}/plans/${activePlanId}/slots/${slotId}/${skip ? "skip" : "unskip"}`,
+        { method: "POST", headers: { ...authHeaders() } },
+      );
+      if (!r.ok) {
+        const err = await r.json().catch(() => ({}));
+        setSwapError(err.detail || "Überspringen fehlgeschlagen. Bitte erneut versuchen.");
+        return;
+      }
+      const updated = await r.json();
+      setWeeks(prev => prev.map(w => ({
+        ...w,
+        meal_slots: (w.meal_slots || []).map((s: any) =>
+          s.id === updated.id
+            ? { ...s, status: updated.status, skipped_at: updated.skipped_at }
+            : s
+        ),
+      })));
+      trackEvent(skip ? "meal_skipped" : "meal_unskipped", {});
+    } catch {
+      setSwapError("Netzwerkfehler beim Überspringen.");
+    } finally {
+      setSkippingSlotId(null);
+    }
+  }
+
   // SPR-039: Der Toast bleibt mindestens 12 s (vorher 6 s – im Test war er
   // weg, bevor man reagieren konnte) und pausiert, solange Maus/Fokus darauf
   // liegen. Jede neue Aktion (Tausch-Dialog, neuer Tausch) räumt ihn ab.
@@ -748,7 +782,7 @@ export default function PlanPage() {
                   })()}
                 </span>
                 <div className="flex flex-wrap items-center justify-end gap-2">
-                  <a href={"/dashboard/recipes/"+s.recipe_id+"?multiplier="+(s.servings_multiplier ?? 1)} className="inline-flex flex-wrap items-center gap-2 text-sm font-medium text-sprossa-green hover:underline hover:text-sprossa-dark transition-colors">
+                  <a href={"/dashboard/recipes/"+s.recipe_id+"?multiplier="+(s.servings_multiplier ?? 1)} className={"inline-flex flex-wrap items-center gap-2 text-sm font-medium hover:underline transition-colors " + (s.status === "skipped" ? "text-sprossa-muted line-through decoration-sprossa-muted/50" : "text-sprossa-green hover:text-sprossa-dark")}>
                     {/* SPR-008: Reste-Slots nennen den Quelltag im Klartext. */}
                     {s.is_repeat && (
                       <span className="rounded-md bg-sprossa-sage px-2 py-0.5 text-xs font-semibold text-sprossa-dark">
@@ -762,14 +796,39 @@ export default function PlanPage() {
                       {scaled}
                     </span>
                   )}
-                  <button
-                    onClick={() => openSwapSheet(s.id)}
-                    disabled={swappingSlotId === s.id}
-                    // min-h 44px: mit dem Wagen in der Hand trifft niemand 26 px
-                    className="min-h-[44px] rounded-lg border border-sprossa-green px-3 text-xs font-bold text-sprossa-green hover:bg-sprossa-green hover:text-white disabled:opacity-50 transition-colors"
-                  >
-                    {swappingSlotId === s.id ? "…" : "Tauschen"}
-                  </button>
+                  {s.status === "skipped" ? (
+                    <>
+                      <span className="rounded-md bg-sprossa-muted/15 px-2 py-0.5 text-xs font-semibold text-sprossa-muted">
+                        übersprungen
+                      </span>
+                      <button
+                        onClick={() => handleSkip(s.id, false)}
+                        disabled={skippingSlotId === s.id}
+                        className="min-h-[44px] rounded-lg border border-sprossa-green px-3 text-xs font-bold text-sprossa-green hover:bg-sprossa-green hover:text-white disabled:opacity-50 transition-colors"
+                      >
+                        {skippingSlotId === s.id ? "…" : "Doch kochen"}
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        onClick={() => openSwapSheet(s.id)}
+                        disabled={swappingSlotId === s.id}
+                        // min-h 44px: mit dem Wagen in der Hand trifft niemand 26 px
+                        className="min-h-[44px] rounded-lg border border-sprossa-green px-3 text-xs font-bold text-sprossa-green hover:bg-sprossa-green hover:text-white disabled:opacity-50 transition-colors"
+                      >
+                        {swappingSlotId === s.id ? "…" : "Tauschen"}
+                      </button>
+                      <button
+                        onClick={() => handleSkip(s.id, true)}
+                        disabled={skippingSlotId === s.id}
+                        title="Heute selbst kochen – Zutaten verschwinden aus der Einkaufsliste"
+                        className="min-h-[44px] rounded-lg border border-sprossa-muted/40 px-3 text-xs font-semibold text-sprossa-muted hover:border-sprossa-muted hover:text-sprossa-ink disabled:opacity-50 transition-colors"
+                      >
+                        {skippingSlotId === s.id ? "…" : "Heute nicht"}
+                      </button>
+                    </>
+                  )}
                 </div>
                 </div>
                 {/* SPR-039: „Zuletzt getauscht"-Verlauf direkt am Slot, mit

@@ -304,6 +304,9 @@ class MealSlotOut(BaseModel):
     recipe_servings: Optional[int] = None
     servings_multiplier: float
     is_repeat: bool
+    # F1: 'planned' oder 'skipped' (heute wird selbst gekocht)
+    status: str = "planned"
+    skipped_at: Optional[datetime] = None
 
     class Config:
         from_attributes = True
@@ -420,4 +423,7 @@ class GroceryListOut(BaseModel):
     # SPR-048: Nur Listen, deren Woche vollständig vorbei ist, gehören ins
     # Archiv. Serverseitig berechnet – nicht mehr aus der KW allein ableiten.
     is_archive: bool = False
+    # F1: Anzahl der Gerichte, die in dieser Woche uebersprungen wurden.
+    # Die UI erklaert damit, warum Zutaten fehlen (statt stiller Schwund).
+    skipped_slots: int = 0
     items: list[GroceryItemOut] = []

@@ -138,6 +138,8 @@ async def track_pageview(body: PageviewIn, request: Request, db: AsyncSession = 
 ALLOWED_EVENTS = {
     "signup", "onboarding_step", "onboarding_done", "plan_generated",
     "meal_swapped", "recipe_opened", "grocery_item_checked", "week2_return",
+    # F1: Gericht uebersprungen / rueckgaengig (KPI: wie oft kochen Familien selbst?)
+    "meal_skipped", "meal_unskipped",
     # LP-10: Klick auf den Primaer-CTA der Landingpage (Header/Hero/Ende)
     "cta_start_click",
 }

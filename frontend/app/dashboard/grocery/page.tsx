@@ -578,6 +578,21 @@ export default function GroceryPage() {
               {marktLabel ? ` · Laufweg für ${marktLabel}` : ""}
             </p>
           )}
+          {/* F1: erklaert fehlende Zutaten - stiller Schwund waere ein Vertrauensproblem */}
+          {(selectedList?.skipped_slots ?? 0) > 0 && (
+            <p className="mt-2 inline-flex flex-wrap items-center gap-2 rounded-lg bg-sprossa-sage/60 px-3 py-1.5 text-sm text-sprossa-ink no-print">
+              <span aria-hidden="true">🍳</span>
+              <span>
+                {selectedList.skipped_slots === 1
+                  ? "1 Gericht übersprungen"
+                  : `${selectedList.skipped_slots} Gerichte übersprungen`}
+                {" – "}seine Zutaten stehen deshalb nicht auf der Liste.
+              </span>
+              <a href="/dashboard/plan" className="font-semibold text-sprossa-green underline">
+                Im Plan ansehen
+              </a>
+            </p>
+          )}
         </div>
         <div className="flex flex-wrap gap-2 no-print">
           <button onClick={handlePrint} className="inline-flex min-h-[44px] items-center rounded-xl border border-sprossa-green px-4 font-bold text-sprossa-green hover:bg-sprossa-sage"><Printer className="inline size-4 align-[-2px]" aria-hidden="true" /> Drucken</button>

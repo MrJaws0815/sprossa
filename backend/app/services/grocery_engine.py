@@ -1329,6 +1329,18 @@ async def _load_plan_recipes(weekly_plan, db: AsyncSession) -> tuple[dict, dict]
     return recipes, lookup
 
 
+def slot_counts_for_shopping(slot) -> bool:
+    """Zaehlt dieser Slot fuer die Einkaufsliste?
+
+    Zwei Gruende, einen Slot auszulassen:
+      * CookOnce-EatTwice: der Reste-Tag kauft nicht erneut ein (is_repeat).
+      * F1: der Slot wurde uebersprungen - heute wird selbst gekocht.
+    """
+    if getattr(slot, "is_repeat", False):
+        return False
+    return getattr(slot, "status", "planned") != "skipped"
+
+
 async def aggregate_plan_slots(weekly_plan, db: AsyncSession) -> list[dict]:
     """SPR-036: der EINE Aggregationspfad für Einkaufslisten.
 
@@ -1340,8 +1352,8 @@ async def aggregate_plan_slots(weekly_plan, db: AsyncSession) -> list[dict]:
     recipes, lookup = await _load_plan_recipes(weekly_plan, db)
     aggregator = GroceryAggregator()
     for slot in list(getattr(weekly_plan, "meal_slots", []) or []):
-        if slot.is_repeat:
-            continue  # CookOnce-EatTwice: nur einmal einkaufen
+        if not slot_counts_for_shopping(slot):
+            continue
         recipe = recipes.get(slot.recipe_id)
         if not recipe:
             continue

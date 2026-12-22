@@ -250,6 +250,15 @@ class MealSlot(Base):
     manually_swapped_at: Mapped[Optional[datetime]] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # F1: 'planned' = wie geplant, 'skipped' = heute wird selbst gekocht.
+    # Ein übersprungener Slot bleibt erhalten (rückgängig machen, Nachvoll-
+    # ziehbarkeit), fällt aber aus der Einkaufsliste heraus.
+    status: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="planned", server_default="planned"
+    )
+    skipped_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
     weekly_plan: Mapped["WeeklyPlan"] = relationship("WeeklyPlan", back_populates="meal_slots")
     recipe: Mapped["Recipe"] = relationship("Recipe")
