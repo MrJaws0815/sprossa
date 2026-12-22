@@ -27,6 +27,18 @@ type Release = {
 
 const RELEASES: Release[] = [
   {
+    datum: "2026-12-22",
+    label: "Dezember 2026",
+    titel: "Heute kochen wir selbst",
+    punkte: [
+      "Gerichte lassen sich im Monatsplan überspringen: „Selbst kochen“ entfernt die Zutaten des Gerichts aus der Einkaufsliste — der Tag bleibt im Plan sichtbar und lässt sich mit „Doch kochen“ zurückholen.",
+      "Reste-Tage denken mit: Wird ein Kochtag übersprungen, verschwindet der zugehörige Reste-Tag automatisch mit — statt „Reste von Mittwoch“ ohne Zutaten.",
+      "Schon abgehakte Artikel bleiben abgehakt. Steigt die Menge durch das Zurückholen (etwa Gouda von 100 auf 350 g), steht der Artikel wieder offen auf der Liste.",
+      "Die Einkaufsliste erklärt fehlende Zutaten („2 Gerichte übersprungen“) und verlinkt direkt in die passende Woche des Plans.",
+      "Auch von der Startseite aus: Die Tageskarte hat jetzt einen eigenen Knopf zum Überspringen und Zurückholen.",
+    ],
+  },
+  {
     datum: "2026-12-21",
     label: "Dezember 2026",
     titel: "Zwei Ratgeber-Seiten",
