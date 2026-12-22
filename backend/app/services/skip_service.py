@@ -20,7 +20,14 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.ownership import require_plan_owner
-from app.models.database import MealSlot, Recipe, WeeklyPlan
+from app.models.database import (
+    GroceryItem,
+    GroceryList,
+    Ingredient,
+    MealSlot,
+    Recipe,
+    WeeklyPlan,
+)
 from app.repositories.plan import MonthlyPlanRepository, WeeklyPlanRepository
 from app.services.grocery_engine import iso_year_week, sync_grocery_list_for_week
 
@@ -92,6 +99,38 @@ async def set_slot_skipped(
     if iso_week is None:
         iso_week = weekly.week_number
 
+    # Haken sichern: beim Ueberspringen fallen Artikel aus der Liste, ihre
+    # Zeilen werden geloescht. Wer die Avocado schon gekauft hat, soll sie
+    # nach dem Rueckgaengigmachen nicht erneut abhaken muessen - deshalb
+    # merken wir uns die Namen an der Liste selbst.
+    liste = (
+        await db.execute(
+            select(GroceryList).where(
+                GroceryList.household_id == plan.household_id,
+                GroceryList.week_number == iso_week,
+            )
+        )
+    ).scalar_one_or_none()
+
+    erledigt: set[str] = set(liste.paused_checks or []) if liste is not None else set()
+    if liste is not None:
+        aktuell = {
+            name
+            for (name,) in (
+                await db.execute(
+                    select(Ingredient.name)
+                    .join(GroceryItem, GroceryItem.ingredient_id == Ingredient.id)
+                    .where(
+                        GroceryItem.grocery_list_id == liste.id,
+                        GroceryItem.is_checked.is_(True),
+                    )
+                )
+            ).all()
+        }
+        # Beim Skip sammeln, beim Unskip anwenden und danach vergessen.
+        liste.paused_checks = sorted(erledigt | aktuell) if skipped else None
+        erledigt = erledigt | aktuell
+
     weekly_full = await WeeklyPlanRepository(db).get_with_slots(weekly.id)
     if weekly_full is not None:
         await sync_grocery_list_for_week(
@@ -101,6 +140,23 @@ async def set_slot_skipped(
             monthly_plan_id=plan_id,
             week_number=iso_week,
         )
+
+    if erledigt:
+        wieder = (
+            await db.execute(
+                select(GroceryItem)
+                .join(GroceryList, GroceryList.id == GroceryItem.grocery_list_id)
+                .join(Ingredient, Ingredient.id == GroceryItem.ingredient_id)
+                .where(
+                    GroceryList.household_id == plan.household_id,
+                    GroceryList.week_number == iso_week,
+                    Ingredient.name.in_(erledigt),
+                    GroceryItem.is_checked.is_(False),
+                )
+            )
+        ).scalars().all()
+        for item in wieder:
+            item.is_checked = True
 
     await db.flush()
     await db.refresh(slot)

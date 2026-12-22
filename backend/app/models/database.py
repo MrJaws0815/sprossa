@@ -279,6 +279,11 @@ class GroceryList(Base):
     # der Nutzer aktiv "Für Bring! teilen" wählt, wird ein Slug gesetzt; nur
     # dann liefert der öffentliche Endpunkt die Artikel (ohne Haushaltsbezug).
     share_slug: Mapped[Optional[str]] = mapped_column(String(64), nullable=True, unique=True)
+    # F1: Namen der abgehakten Artikel, die beim Ueberspringen eines Gerichts
+    # aus der Liste fielen. Beim Rueckgaengigmachen werden ihre Haken wieder
+    # gesetzt - wer die Avocado schon gekauft hat, soll sie nicht erneut
+    # abhaken muessen.
+    paused_checks: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
 
     household: Mapped["Household"] = relationship("Household", back_populates="grocery_lists")
     monthly_plan: Mapped["MonthlyPlan"] = relationship("MonthlyPlan", back_populates="grocery_lists")
