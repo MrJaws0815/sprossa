@@ -27,6 +27,17 @@ type Release = {
 
 const RELEASES: Release[] = [
   {
+    datum: "2026-12-23",
+    label: "Dezember 2026",
+    titel: "Favoriten",
+    punkte: [
+      "Rezepte lassen sich mit einem Stern als Favorit markieren — direkt im Rezeptbuch und im Monatsplan, ohne die Seite zu verlassen.",
+      "Der Filter „Favoriten“ im Rezeptbuch zeigt nur noch die markierten Gerichte, mit Zähler daneben.",
+      "Der Monatsplan nimmt Favoriten bevorzugt auf, aber höchstens zwei von fünf Kochtagen pro Woche — der Plan bleibt abwechslungsreich, und über den Monat kommen alle Favoriten einmal dran.",
+      "Favorit und Bewertung sind getrennt: „mag ich / mag ich nicht“ bleibt eine Bewertung, der Stern ist ein Lesezeichen.",
+    ],
+  },
+  {
     datum: "2026-12-22",
     label: "Dezember 2026",
     titel: "Heute kochen wir selbst",
