@@ -373,7 +373,10 @@ export default function RecipesPage() {
           <p className="w-full text-xs text-sprossa-muted">
             <span aria-hidden="true">★</span> Favorit = Lesezeichen für Gerichte, die es
             öfter geben soll. „Mag ich / mag ich nicht“ auf der Rezeptseite ist die
-            Bewertung — sie fließt zusätzlich in die Planung ein.
+            Bewertung — sie fließt zusätzlich in die Planung ein. Der Plan nimmt
+            Favoriten bevorzugt (höchstens zweimal im Monat), auch wenn sie im
+            Vormonatsplan standen; ob ein Favorit in einem bestimmten Monat vorkommt,
+            hängt zusätzlich von Zeitbudget, Ernährungsprofil und Abwechslung ab.
           </p>
 
           {hasFilters && (

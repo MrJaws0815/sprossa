@@ -1112,6 +1112,37 @@ async def _get_recent_recipe_ids(
     return recent
 
 
+def _favoriten_trotz_abwechslungsrad(
+    filtered: list[Recipe],
+    safety_pool: list[Recipe],
+    favorite_ids: set[UUID],
+) -> list[Recipe]:
+    """F4: Favoriten sind eine ausdrueckliche Wahl und bleiben im Pool.
+
+    Das Abwechslungs-Rad (`_filter_recent_recipes`) nimmt alle Rezepte heraus,
+    die in den letzten vier Monatsplaenen standen. Fuer Favoriten ist das
+    falsch: ein Gericht, das im Vormonat auf dem Plan stand, fehlte dadurch
+    einen ganzen Monat (Nutzerbefund 23.12.: zwei Favoriten aus dem
+    Dezember-Plan kamen im Januar nie vor). Die Vielfalt sichern hier schon der
+    Wochen- und Monatsdeckel (max. 2 pro Woche, max. 2 pro Monat).
+
+    Zurueckgeholt wird nur aus `safety_pool` - also nach Ernaehrungsprofil,
+    Allergenen und Saison. Ein Favorit, der nicht zum Profil passt, bleibt
+    draussen.
+    """
+    if not favorite_ids:
+        return filtered
+    vorhanden = {r.id for r in filtered}
+    zurueck = [
+        r
+        for r in safety_pool
+        if r.id in favorite_ids and r.id not in vorhanden
+    ]
+    if not zurueck:
+        return filtered
+    return filtered + zurueck
+
+
 def _filter_recent_recipes(
     recipes: list[Recipe],
     recent_ids: set[UUID],
@@ -1364,7 +1395,15 @@ def _select_cook_once_for_week(
     if einsaetze and len(pool) > k:
         # Aus den am seltensten eingeplanten Kandidaten ziehen - so kommt kein
         # Gericht doppelt, solange es Alternativen gibt.
-        pool = sorted(pool, key=lambda r: (einsaetze.get(r, 0), str(r)))
+        # F4-Fix (23.12.): Der Gleichstand wurde nach `str(id)` aufgeloest und
+        # dann auf die k*2 kleinsten gekuerzt. Damit kamen nur die Rezepte mit
+        # den kleinsten UUIDs je in die Auswahl - bei 31 vegetarischen
+        # Kochtag-Rezepten und 10 Plaetzen im Monat wurden zwei Favoriten nie
+        # eingeplant, egal wie oft man neu generierte. Jetzt entscheidet der
+        # Wochen-Seed ueber den Gleichstand, "am seltensten" bleibt erhalten.
+        mischen = random.Random(_week_seed(week_number, start_date, variant) + 4711)
+        gemischt = mischen.sample(pool, len(pool))
+        pool = sorted(gemischt, key=lambda r: einsaetze.get(r, 0))
         pool = pool[: max(k * 2, k)]
     return rng.sample(pool, k)
 
@@ -2244,6 +2283,10 @@ async def generate_and_persist_monthly_plan(
         filtered = _filter_recent_recipes(filtered, recent_ids)
         if len(filtered) < 5:
             filtered = safety_pool
+        # F4: Favoriten vom Abwechslungs-Rad ausnehmen (Nutzerbefund 23.12.).
+        filtered = _favoriten_trotz_abwechslungsrad(
+            filtered, safety_pool, set(config.favorite_recipe_ids)
+        )
 
     # ── Schritt 4: Monatsplan anlegen ──
     num_weeks = weeks_in_month(config.month, config.year)

@@ -454,8 +454,8 @@ export default function RecipeDetailPage() {
         </button>
         <p className="basis-full text-xs text-sprossa-muted">
           Favorit = Lesezeichen: das Gericht kommt bevorzugt in den Monatsplan
-          (höchstens zweimal im Monat). Die Daumen oben sind die Bewertung und
-          wirken zusätzlich.
+          (höchstens zweimal im Monat) — auch dann, wenn es im Vormonatsplan
+          stand. Die Daumen oben sind die Bewertung und wirken zusätzlich.
         </p>
         {/* SPR-027: sichtbare Rückmeldung, per Live-Region auch für Screenreader */}
         {favoritHinweis && (
