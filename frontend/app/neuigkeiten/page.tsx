@@ -29,12 +29,13 @@ const RELEASES: Release[] = [
   {
     datum: "2026-12-23",
     label: "Dezember 2026",
-    titel: "Favoriten",
+    titel: "Favoriten, aufgeräumter Plan, verlässliches Tauschen",
     punkte: [
-      "Rezepte lassen sich mit einem Stern als Favorit markieren — direkt im Rezeptbuch und im Monatsplan, ohne die Seite zu verlassen.",
-      "Der Filter „Favoriten“ im Rezeptbuch zeigt nur noch die markierten Gerichte, mit Zähler daneben.",
-      "Der Monatsplan nimmt Favoriten bevorzugt auf, aber höchstens zwei von fünf Kochtagen pro Woche — der Plan bleibt abwechslungsreich, und über den Monat kommen alle Favoriten einmal dran.",
-      "Favorit und Bewertung sind getrennt: „mag ich / mag ich nicht“ bleibt eine Bewertung, der Stern ist ein Lesezeichen.",
+      "Rezepte lassen sich mit einem Stern als Favorit markieren — im Rezeptbuch, auf der Rezeptseite und im Monatsplan. Der Filter „Favoriten“ zeigt nur die markierten Gerichte, mit Zähler daneben.",
+      "Der Monatsplan nimmt Favoriten bevorzugt auf, aber höchstens zweimal pro Monat — und auch dann, wenn das Gericht im Vormonatsplan stand. Favorit und Bewertung sind getrennt: „mag ich / mag ich nicht“ bleibt eine Bewertung, der Stern ein Lesezeichen.",
+      "Der Plan ist aufgeräumt: eine Zeile pro Tag mit festen Spalten, Reste-Tage sind ruhig abgesetzt, und die Portionen stehen als Zusatz hinter dem Gericht. Auf großen Bildschirmen nutzt die Seite jetzt die Breite — nichts bricht mehr um.",
+      "Tauschen rechnet richtig: Wird ein Kochtag getauscht, bleiben 7,4 Portionen für den Reste-Tag stehen, und die Einkaufsliste kauft die passende Menge ein.",
+      "„Original wiederherstellen“ holt nach dem Neuladen wirklich das ursprüngliche Gericht zurück — inklusive Portionen und Reste-Tag.",
     ],
   },
   {
