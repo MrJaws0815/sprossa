@@ -16,11 +16,13 @@ from typing import Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.dependencies import get_current_user_id
 from app.core.ownership import get_user_households
+from app.models.database import RecipeFavorite
 from app.repositories.recipe import RecipeRepository
 from app.schemas.api import RecipeDetailOut, RecipeOut
 from app.services.enrich import allergene_anzeigen, tags_anzeigen
@@ -28,7 +30,7 @@ from app.services.enrich import allergene_anzeigen, tags_anzeigen
 router = APIRouter(tags=["recipes"])
 
 
-def _recipe_out(recipe) -> RecipeOut:
+def _recipe_out(recipe, is_favorite: bool = False) -> RecipeOut:
     """Listen-Darstellung eines Rezepts (ohne Zutaten)."""
     return RecipeOut(
         id=recipe.id,
@@ -47,6 +49,7 @@ def _recipe_out(recipe) -> RecipeOut:
         allergens=list(recipe.allergens or []),
         allergen_labels=allergene_anzeigen(list(recipe.allergens or [])),
         created_at=recipe.created_at,
+        is_favorite=is_favorite,
     )
 
 
@@ -62,6 +65,7 @@ async def list_recipes(
     without_allergens: list[str] = Query(
         default=[], description="Rezepte mit diesen Allergenen ausschliessen"
     ),
+    favorites_only: bool = False,
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
@@ -71,7 +75,21 @@ async def list_recipes(
     Gesamtmenge (abwaertskompatibel).
     """
     repo = RecipeRepository(db)
-    household_ids = [h.id for h in await get_user_households(db, user_id)]
+    households = await get_user_households(db, user_id)
+    household_ids = [h.id for h in households]
+    # F4: Favoriten des Haushalts in einem Rutsch laden (kein N+1).
+    favoriten: set = set()
+    if household_ids:
+        favoriten = {
+            rid
+            for (rid,) in (
+                await db.execute(
+                    select(RecipeFavorite.recipe_id).where(
+                        RecipeFavorite.household_id.in_(household_ids)
+                    )
+                )
+            ).all()
+        }
     recipes = await repo.list_filtered(
         household_ids=household_ids,
         planned_only=planned_only,
@@ -83,7 +101,9 @@ async def list_recipes(
         tags=tags,
         without_allergens=without_allergens,
     )
-    return [_recipe_out(r) for r in recipes]
+    if favorites_only:
+        recipes = [r for r in recipes if r.id in favoriten]
+    return [_recipe_out(r, is_favorite=r.id in favoriten) for r in recipes]
 
 
 @router.get("/recipes/{rid}", response_model=RecipeDetailOut)
@@ -98,6 +118,17 @@ async def get_recipe(
     recipe = await repo.get_with_ingredients(rid)
     if not recipe:
         raise HTTPException(status_code=404)
+    households = await get_user_households(db, user_id)
+    ist_favorit = False
+    if households:
+        ist_favorit = (
+            await db.execute(
+                select(RecipeFavorite.id).where(
+                    RecipeFavorite.recipe_id == rid,
+                    RecipeFavorite.household_id.in_([h.id for h in households]),
+                )
+            )
+        ).scalar_one_or_none() is not None
     scaled_servings = round(recipe.servings * multiplier, 1)
     allergens = list(recipe.allergens or [])
     return RecipeDetailOut(
@@ -131,4 +162,5 @@ async def get_recipe(
             for ri in (recipe.ingredients or [])
         ],
         created_at=recipe.created_at,
+        is_favorite=ist_favorit,
     )

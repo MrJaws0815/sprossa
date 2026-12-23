@@ -578,6 +578,40 @@ export default function PlanPage() {
     }
   }
 
+  /** F4: Favorit direkt aus dem Plan setzen - ohne die Seite zu verlassen. */
+  async function toggleFavorit(recipeId: string) {
+    const istFavorit = weeks.some((w: any) =>
+      (w.meal_slots || []).some((s: any) => s.recipe_id === recipeId && s.is_favorite)
+    );
+    const setzen = !istFavorit;
+    setWeeks((prev) =>
+      prev.map((w: any) => ({
+        ...w,
+        meal_slots: (w.meal_slots || []).map((s: any) =>
+          s.recipe_id === recipeId ? { ...s, is_favorite: setzen } : s
+        ),
+      }))
+    );
+    try {
+      const r = await fetch(`${getApiBase()}/recipes/${recipeId}/favorite`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...authHeaders() },
+        body: JSON.stringify({ favorite: setzen }),
+      });
+      if (!r.ok) throw new Error("favorite");
+    } catch {
+      // zuruecknehmen, damit der Stern nicht luegt
+      setWeeks((prev) =>
+        prev.map((w: any) => ({
+          ...w,
+          meal_slots: (w.meal_slots || []).map((s: any) =>
+            s.recipe_id === recipeId ? { ...s, is_favorite: istFavorit } : s
+          ),
+        }))
+      );
+    }
+  }
+
   // SPR-039: Der Toast bleibt mindestens 12 s (vorher 6 s – im Test war er
   // weg, bevor man reagieren konnte) und pausiert, solange Maus/Fokus darauf
   // liegen. Jede neue Aktion (Tausch-Dialog, neuer Tausch) räumt ihn ab.
@@ -822,6 +856,21 @@ export default function PlanPage() {
                   })()}
                 </span>
                 <div className="flex flex-wrap items-center justify-end gap-2">
+                  {/* F4: Favorit toggeln, ohne die Seite zu verlassen */}
+                  <button
+                    type="button"
+                    onClick={() => toggleFavorit(s.recipe_id)}
+                    aria-pressed={!!s.is_favorite}
+                    aria-label={s.is_favorite ? "Aus Favoriten entfernen" : "Zu Favoriten hinzufügen"}
+                    title={s.is_favorite ? "Favorit entfernen" : "Zu Favoriten"}
+                    className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-lg transition-colors ${
+                      s.is_favorite
+                        ? "text-sprossa-green"
+                        : "text-sprossa-muted/50 hover:text-sprossa-green"
+                    }`}
+                  >
+                    {s.is_favorite ? "★" : "☆"}
+                  </button>
                   <a href={"/dashboard/recipes/"+s.recipe_id+"?multiplier="+(s.servings_multiplier ?? 1)} className={"inline-flex flex-wrap items-center gap-2 text-sm font-medium hover:underline transition-colors " + (s.status === "skipped" ? "text-sprossa-muted line-through decoration-sprossa-muted/50" : "text-sprossa-green hover:text-sprossa-dark")}>
                     {/* SPR-008: Reste-Slots nennen den Quelltag im Klartext. */}
                     {s.is_repeat && (

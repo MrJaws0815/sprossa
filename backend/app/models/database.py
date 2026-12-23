@@ -395,6 +395,23 @@ class PantryItem(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
 
 
+class RecipeFavorite(Base):
+    """F4: Favorit eines Rezepts (haushaltsweit).
+
+    Bewusst getrennt von `RecipeRating`: "mag ich" ist eine Bewertung, die den
+    Generator beeinflusst; ein Favorit ist ein Lesezeichen. Beides laesst sich
+    unabhaengig kombinieren ("mag ich" + Favorit ist normal, "mag ich nicht" +
+    Favorit erlaubt, gibt aber keinen Generatorbonus).
+    """
+    __tablename__ = "recipe_favorite"
+    __table_args__ = (UniqueConstraint("household_id", "recipe_id", name="uq_favorite_household_recipe"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    household_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("households.id"), nullable=False, index=True)
+    recipe_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("recipes.id"), nullable=False, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
+
+
 class RecipeRating(Base):
     """L-05: Bewertung eines Rezepts durch einen Haushalt.
 

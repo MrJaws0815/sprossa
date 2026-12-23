@@ -54,6 +54,9 @@ export default function RecipesPage() {
   const [tags, setTags] = useState<string[]>([]);
   const [ohne, setOhne] = useState<string[]>([]);
   const [filterPlanned, setFilterPlanned] = useState(false);
+  // F4: Favoriten - haushaltsweit, unabhaengig von der Bewertung.
+  const [favoriten, setFavoriten] = useState<Set<string>>(new Set());
+  const [nurFavoriten, setNurFavoriten] = useState(false);
   // SPR-018: Ergebnisse der serverseitigen Suche. `null` = keine Serverabfrage
   // aktiv, dann wird wie bisher der einmal geladene Katalog lokal gefiltert.
   const [serverRecipes, setServerRecipes] = useState<any[] | null>(null);
@@ -212,17 +215,42 @@ export default function RecipesPage() {
         nurGeplante: filterPlanned,
         geplanteIds: plannedIds,
         tagLabel,
-      }),
-    [recipes, serverRecipes, difficulty, maxTime, filterPlanned, tags, ohne, tokens, plannedIds],
+      }).filter((r: any) => (nurFavoriten ? favoriten.has(r.id) : true)),
+    [recipes, serverRecipes, difficulty, maxTime, filterPlanned, tags, ohne, tokens, plannedIds, nurFavoriten, favoriten],
   );
 
   useEffect(() => {
     setVisibleCount(12);
   }, [difficulty, maxTime, filterPlanned, tags, ohne, tokens]);
 
-  const hasFilters = Boolean(search || difficulty || maxTime || tags.length || ohne.length || filterPlanned);
+  /** F4: Favorit umschalten - optimistisch, bei Fehler zurueck. */
+  async function toggleFavorit(id: string) {
+    const war = favoriten.has(id);
+    setFavoriten((prev) => {
+      const next = new Set(prev);
+      if (war) next.delete(id); else next.add(id);
+      return next;
+    });
+    try {
+      const r = await fetch(`${getApiBase()}/recipes/${id}/favorite`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...authHeaders() },
+        body: JSON.stringify({ favorite: !war }),
+      });
+      if (!r.ok) throw new Error("favorite");
+    } catch {
+      setFavoriten((prev) => {
+        const next = new Set(prev);
+        if (war) next.add(id); else next.delete(id);
+        return next;
+      });
+    }
+  }
+
+  const hasFilters = Boolean(search || difficulty || maxTime || tags.length || ohne.length || filterPlanned || nurFavoriten);
 
   function resetFilters() {
+    setNurFavoriten(false);
     setSearch("");
     setDifficulty("");
     setMaxTime("");
@@ -290,6 +318,22 @@ export default function RecipesPage() {
               className="h-5 w-5 rounded border-sprossa-muted/30 text-sprossa-green" />
             Nur geplante Rezepte
           </label>
+
+          {/* F4: Favoriten-Filter mit Zaehler - zeigt auch, wie viele es gibt */}
+          <button
+            type="button"
+            onClick={() => setNurFavoriten((v) => !v)}
+            aria-pressed={nurFavoriten}
+            className={`inline-flex min-h-11 items-center gap-2 rounded-full border-2 px-3 text-sm font-semibold transition-colors ${
+              nurFavoriten
+                ? "border-sprossa-green bg-sprossa-green text-white"
+                : "border-sprossa-muted/25 bg-white text-sprossa-ink hover:border-sprossa-green/50"
+            }`}
+          >
+            <span aria-hidden="true">{nurFavoriten ? "★" : "☆"}</span>
+            Favoriten
+            <span className={nurFavoriten ? "text-white/80" : "text-sprossa-muted"}>({favoriten.size})</span>
+          </button>
 
           {hasFilters && (
             <button onClick={resetFilters} className="min-h-11 rounded-lg border-2 border-sprossa-muted/30 px-3 text-sm font-bold text-sprossa-ink hover:bg-sprossa-sage">
@@ -389,18 +433,40 @@ export default function RecipesPage() {
         {gefiltert.length > 0 ? gefiltert.slice(0, visibleCount).map((r) => (
           <Link key={r.id} href={`/dashboard/recipes/${r.id}`}
             className="group block overflow-hidden rounded-xl border border-sprossa-ink/10 bg-white transition-all hover:shadow-md hover:border-sprossa-green/40 hover:-translate-y-0.5">
-            {r.image_url ? (
-              <img
-                src={r.image_url}
-                alt={r.title}
-                loading="lazy"
-                className="h-40 w-full object-cover"
-              />
-            ) : (
-              <div className="flex h-40 w-full items-center justify-center bg-sprossa-sage text-4xl" aria-hidden="true">
-                🍲
-              </div>
-            )}
+            <div className="relative">
+              {r.image_url ? (
+                <img
+                  src={r.image_url}
+                  alt={r.title}
+                  loading="lazy"
+                  className="h-40 w-full object-cover"
+                />
+              ) : (
+                <div className="flex h-40 w-full items-center justify-center bg-sprossa-sage text-4xl" aria-hidden="true">
+                  🍲
+                </div>
+              )}
+              {/* F4: Favorit direkt auf der Karte. Der Klick darf nicht zur
+                  Detailseite fuehren - deshalb preventDefault + stopPropagation. */}
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  void toggleFavorit(r.id);
+                }}
+                aria-pressed={favoriten.has(r.id)}
+                aria-label={favoriten.has(r.id) ? `${r.title} aus Favoriten entfernen` : `${r.title} zu Favoriten hinzufügen`}
+                title={favoriten.has(r.id) ? "Favorit entfernen" : "Zu Favoriten"}
+                className={`absolute right-2 top-2 flex h-11 w-11 items-center justify-center rounded-full text-xl shadow-sm transition-colors ${
+                  favoriten.has(r.id)
+                    ? "bg-sprossa-green text-white"
+                    : "bg-white/90 text-sprossa-muted hover:text-sprossa-green"
+                }`}
+              >
+                {favoriten.has(r.id) ? "★" : "☆"}
+              </button>
+            </div>
             <div className="p-4">
             <div className="mb-2 flex items-center justify-between">
               <h3 className="font-semibold text-lg text-sprossa-ink group-hover:text-sprossa-green">{r.title}</h3>

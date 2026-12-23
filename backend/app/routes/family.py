@@ -18,6 +18,7 @@ from app.models.database import (
     MonthlyPlan,
     PantryItem,
     PlanSnapshot,
+    RecipeFavorite,
     RecipeRating,
     WeeklyPlan,
 )
@@ -215,6 +216,59 @@ async def get_rating(
         )
     ).scalar_one_or_none()
     return {"rating": row or 0}
+
+
+@router.post("/recipes/{recipe_id}/favorite", status_code=204)
+async def set_favorite(
+    recipe_id: UUID,
+    body: dict,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """F4: Favorit setzen oder entfernen (haushaltsweit, unabhaengig von der Bewertung)."""
+    from app.models.database import RecipeFavorite
+
+    wunsch = bool(body.get("favorite", True))
+    households = await get_user_households(db, user_id)
+    if not households:
+        raise HTTPException(status_code=404, detail="Kein Haushalt gefunden.")
+    hid = households[0].id
+    if wunsch:
+        await db.execute(
+            pg_insert(RecipeFavorite)
+            .values(household_id=hid, recipe_id=recipe_id)
+            .on_conflict_do_nothing(constraint="uq_favorite_household_recipe")
+        )
+    else:
+        await db.execute(
+            sa_delete(RecipeFavorite).where(
+                RecipeFavorite.household_id == hid, RecipeFavorite.recipe_id == recipe_id
+            )
+        )
+    await db.commit()
+    return None
+
+
+@router.get("/recipes/{recipe_id}/favorite")
+async def get_favorite(
+    recipe_id: UUID,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    from app.models.database import RecipeFavorite
+
+    households = await get_user_households(db, user_id)
+    if not households:
+        return {"favorite": False}
+    row = (
+        await db.execute(
+            select(RecipeFavorite.id).where(
+                RecipeFavorite.household_id == households[0].id,
+                RecipeFavorite.recipe_id == recipe_id,
+            )
+        )
+    ).scalar_one_or_none()
+    return {"favorite": row is not None}
 
 
 @router.get("/pantry")
@@ -828,6 +882,17 @@ async def generate_plan(
     ).all()
     avoid = [rid for rid, wert in rating_rows if wert < 0]
     prefer = [rid for rid, wert in rating_rows if wert > 0]
+    # F4: Favoriten zusaetzlich bevorzugen (der Generator deckelt sie pro Woche)
+    favoriten = [
+        rid
+        for (rid,) in (
+            await db.execute(
+                select(RecipeFavorite.recipe_id).where(
+                    RecipeFavorite.household_id == household_id
+                )
+            )
+        ).all()
+    ]
 
     config = GeneratorConfig(
         household_id=household_id,
@@ -844,6 +909,7 @@ async def generate_plan(
         total_portions=total_portions,
         avoid_recipe_ids=avoid,
         preferred_recipe_ids=prefer,
+        favorite_recipe_ids=favoriten,
         # Manuelles "Neu generieren" soll einen anderen Plan liefern; ohne
         # Flag bleibt die Generierung reproduzierbar.
         variant_seed=secrets.randbelow(1_000_000) + 1 if body.reshuffle else 0,
@@ -1069,6 +1135,19 @@ async def restore_plan(
 
 # ─── Weekly Plan Detail ───────────────────────────────────────────────────
 
+async def _favoriten_ids(db: AsyncSession, user_id: str) -> set:
+    """F4: Rezept-IDs, die der Haushalt als Favorit markiert hat."""
+    households = await get_user_households(db, user_id)
+    if not households:
+        return set()
+    rows = await db.execute(
+        select(RecipeFavorite.recipe_id).where(
+            RecipeFavorite.household_id.in_([h.id for h in households])
+        )
+    )
+    return {rid for (rid,) in rows.all()}
+
+
 @router.get("/weekly-plans/{wp_id}", response_model=WeeklyPlanOut)
 async def get_weekly_plan(
     wp_id: UUID,
@@ -1079,6 +1158,7 @@ async def get_weekly_plan(
     repo = WeeklyPlanRepository(db)
     weekly = await repo.get_with_slots(wp_id)
     weekly = await require_weekly_plan_owner(db, user_id, weekly)  # IDOR-Schutz
+    favoriten = await _favoriten_ids(db, user_id)
     return WeeklyPlanOut(
         id=weekly.id,
         week_number=weekly.week_number,
@@ -1100,6 +1180,8 @@ async def get_weekly_plan(
                 # dem Neuladen wieder geplant aus (Frontend-Default "planned").
                 status=getattr(slot, "status", "planned"),
                 skipped_at=getattr(slot, "skipped_at", None),
+                # F4: Stern direkt im Plan, ohne die Seite zu verlassen
+                is_favorite=slot.recipe_id in favoriten,
             )
             for slot in (weekly.meal_slots or [])
         ],
@@ -1124,6 +1206,7 @@ async def list_weekly_plans(
         order_by=repo.model_class.week_number,
     )
     result = []
+    favoriten = await _favoriten_ids(db, user_id)
     for wp in weekly_plans:
         # Lade Slots
         wp_full = await repo.get_with_slots(wp.id)
@@ -1145,6 +1228,7 @@ async def list_weekly_plans(
                     # F1: siehe get_weekly_plan()
                     status=getattr(s, "status", "planned"),
                     skipped_at=getattr(s, "skipped_at", None),
+                    is_favorite=s.recipe_id in favoriten,
                 )
                 for s in (wp_full.meal_slots if wp_full else [])
             ],

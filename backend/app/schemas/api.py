@@ -208,6 +208,8 @@ class RecipeOut(BaseModel):
     allergen_labels: list[str] = []
     ingredients: list[RecipeIngredientOut] = []
     created_at: datetime
+    # F4: Favorit dieses Haushalts (Lesezeichen, unabhaengig von der Bewertung)
+    is_favorite: bool = False
 
     class Config:
         from_attributes = True
@@ -307,6 +309,8 @@ class MealSlotOut(BaseModel):
     # F1: 'planned' oder 'skipped' (heute wird selbst gekocht)
     status: str = "planned"
     skipped_at: Optional[datetime] = None
+    # F4: Rezept ist Favorit dieses Haushalts (Stern direkt im Plan)
+    is_favorite: bool = False
 
     class Config:
         from_attributes = True
