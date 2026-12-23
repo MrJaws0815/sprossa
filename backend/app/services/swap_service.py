@@ -378,6 +378,143 @@ async def suggest_slot_alternatives(
     ]
 
 
+async def _wochen_slots(db: AsyncSession, weekly_plan_id: UUID) -> list[MealSlot]:
+    """Alle Slots einer Woche, nach Wochentag sortiert."""
+    rows = (
+        await db.execute(
+            select(MealSlot)
+            .where(MealSlot.weekly_plan_id == weekly_plan_id)
+            .order_by(MealSlot.day_of_week)
+        )
+    ).scalars().all()
+    return list(rows)
+
+
+def _slot_snapshot(slots: list[MealSlot]) -> list[dict]:
+    """Zustand der Slots fuer ein exaktes Undo (BUG-11)."""
+    return [
+        {
+            "slot_id": str(s.id),
+            "recipe_id": str(s.recipe_id),
+            "is_repeat": bool(s.is_repeat),
+            "servings_multiplier": float(s.servings_multiplier or 1.0),
+        }
+        for s in slots
+    ]
+
+
+def _normalisiere_paar(
+    slots: list[MealSlot],
+    day: int,
+    *,
+    war_restetag: bool,
+) -> None:
+    """Bringt Kochtag/Reste-Paar nach einem Tausch wieder in Ordnung.
+
+    Nutzerbefund 23.12. (BUG-7/BUG-9):
+    - Ein Tausch am Kochtag liess den Restetag bestehen, setzte die Menge aber
+      auf einfach - es wurde zu wenig gekocht und eingekauft.
+    - Ein Tausch am Restetag liess den Kochtag auf der doppelten Menge stehen,
+      obwohl niemand die Reste isst.
+
+    Gerechnet wird bewusst mit dem vorhandenen Faktor des Slots, nicht mit
+    `_household_multiplier`: so bleiben Plaene unangetastet, deren Portionen
+    sich seit der Generierung geaendert haben, und Nachbartage werden nur
+    angefasst, wenn ihr Paar sich wirklich aendert.
+    """
+    by_day = {s.day_of_week: s for s in slots}
+    slot = by_day.get(day)
+    if slot is None:
+        return
+
+    if war_restetag:
+        # Der getauschte Tag isst keine Reste mehr: der Kochtag am Vortag
+        # kocht wieder die einfache Menge (er war fuer das Paar verdoppelt).
+        vor = by_day.get(day - 1)
+        if vor is not None and not vor.is_repeat and (vor.servings_multiplier or 0) > 0:
+            vor.servings_multiplier = round(vor.servings_multiplier / 2, 3)
+        return
+
+    nach = by_day.get(day + 1)
+    if nach is None:
+        return
+    if nach.is_repeat and nach.recipe_id == slot.recipe_id:
+        # Paar steht: Kochtag und Restetag tragen die doppelte Menge.
+        slot.servings_multiplier = round((slot.servings_multiplier or 1.0) * 2, 3)
+        nach.servings_multiplier = slot.servings_multiplier
+    elif nach.is_repeat:
+        # Folgetag zeigt noch das alte Gericht als "Reste" - das gibt es nicht
+        # mehr, also steht der Tag fuer sich.
+        nach.is_repeat = False
+
+
+async def undo_swap(
+    db: AsyncSession,
+    user_id: str,
+    plan_id: UUID,
+    swap_id: UUID,
+) -> dict:
+    """Macht einen Tausch exakt rueckgaengig (BUG-11, BUG-7, BUG-9).
+
+    Stellt die in `before_state` gesicherten Slots wieder her - Rezept,
+    is_repeat und Portionsfaktor. Damit kommt auch ein Kochtag/Reste-Paar
+    zurueck, das der Tausch auseinandergerissen hat, und das Original steht
+    nach einem Reload wieder im Plan.
+    """
+    plan_repo = MonthlyPlanRepository(db)
+    plan = await plan_repo.get(plan_id)
+    await require_plan_owner(db, user_id, plan)
+    assert plan is not None
+
+    eintrag = await db.get(SwapHistory, swap_id)
+    if eintrag is None or eintrag.plan_id != plan_id:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Tausch nicht gefunden.",
+        )
+    if not eintrag.before_state:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "Für diesen Tausch ist kein Originalzustand gesichert "
+                "(Eintrag aus der Zeit vor dem 23.12.)."
+            ),
+        )
+
+    slot_repo = MealSlotRepository(db)
+    weekly_id: Optional[UUID] = None
+    for eintrag_slot in eintrag.before_state:
+        slot = await slot_repo.get(UUID(str(eintrag_slot["slot_id"])))
+        if slot is None:
+            continue
+        slot.recipe_id = UUID(str(eintrag_slot["recipe_id"]))
+        slot.is_repeat = bool(eintrag_slot.get("is_repeat"))
+        slot.servings_multiplier = float(eintrag_slot.get("servings_multiplier") or 1.0)
+        weekly_id = slot.weekly_plan_id
+    await db.flush()
+
+    # Der Tausch ist zurueckgenommen - der Verlaufseintrag hat sich erledigt.
+    # Sonst stuende „Zuletzt getauscht" weiter am Slot (OPT-14).
+    await db.delete(eintrag)
+    await db.flush()
+
+    if weekly_id is not None:
+        weekly_repo = WeeklyPlanRepository(db)
+        weekly = await weekly_repo.get(weekly_id)
+        weekly_full = await weekly_repo.get_with_slots(weekly_id) if weekly else None
+        if weekly_full:
+            _iso_year, iso_week = iso_year_week(weekly.start_date)
+            await sync_grocery_list_for_week(
+                weekly_full, db,
+                household_id=plan.household_id,
+                monthly_plan_id=plan_id,
+                week_number=iso_week if iso_week is not None else weekly.week_number,
+            )
+
+    await db.flush()
+    return {"plan_id": str(plan_id), "undone": str(swap_id)}
+
+
 async def swap_slot_recipe(
     db: AsyncSession,
     user_id: str,
@@ -530,7 +667,23 @@ async def swap_slot_recipe(
     # Cook-once-Multiplikator (sonst "6,7 Portionen" fuer ein frisch gekochtes
     # Gericht). Portionen = Haushaltsfaktor des neuen Rezepts.
     old_recipe_id = slot.recipe_id
+    war_restetag = bool(getattr(slot, "is_repeat", False))
     was_cook_once = _is_cook_once_slot(slot, selected, old_recipe_id, all_recipes)
+
+    # BUG-11: Zustand der betroffenen Slots sichern, BEVOR etwas geaendert wird.
+    # Betroffen sind der Slot selbst und seine Paar-Nachbarn (Kochtag/Reste),
+    # weil ein Tausch die Mengen beider Tage aendert. Nur damit laesst sich der
+    # Tausch spaeter exakt zuruecknehmen - auch nach einem Reload.
+    try:
+        wochen_vorher = await _wochen_slots(db, slot.weekly_plan_id)
+        betroffen = [
+            s for s in wochen_vorher
+            if abs(s.day_of_week - slot.day_of_week) <= 1
+        ]
+        snapshot = _slot_snapshot(betroffen)
+    except Exception as exc:
+        logger.warning("Swap-Snapshot nicht erstellt: %s", exc)
+        snapshot = None
 
     # SPR-050: Tausch persistieren (wer, wann, von -> nach). Scheitert nie am Swap.
     try:
@@ -541,6 +694,7 @@ async def swap_slot_recipe(
                 from_recipe_id=old_recipe_id,
                 to_recipe_id=selected.id,
                 actor_id=UUID(str(user_id)) if user_id else None,
+                before_state=snapshot,
             )
         )
     except Exception as exc:  # Protokoll ist Beiwerk, nicht Voraussetzung
@@ -565,6 +719,17 @@ async def swap_slot_recipe(
             replacement_pool=filtered,
             used_recipe_ids=recipes_in_plan,
         )
+
+    # BUG-7/BUG-9: Mengen des Paars neu bestimmen. Ein Kochtag mit Restetag
+    # kocht doppelt (sonst fehlt das Essen fuer den zweiten Tag), ein Restetag
+    # ohne Kochtag wird ein eigenes Gericht mit einfacher Menge (sonst wird
+    # doppelt gekocht, ohne dass jemand die Reste isst).
+    _normalisiere_paar(
+        await _wochen_slots(db, slot.weekly_plan_id),
+        slot.day_of_week,
+        war_restetag=war_restetag,
+    )
+    await db.flush()
 
     # Task 74: Einkaufslisten tragen die ISO-Kalenderwoche, nicht den internen
     # Monatszähler (weekly.week_number, 1..5). Maßgeblich ist – genau wie im

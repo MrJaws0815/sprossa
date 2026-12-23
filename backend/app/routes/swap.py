@@ -8,7 +8,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.dependencies import get_current_user_id
-from app.services.swap_service import suggest_slot_alternatives, swap_slot_recipe
+from app.services.swap_service import (
+    suggest_slot_alternatives,
+    swap_slot_recipe,
+    undo_swap,
+)
 from app.models.database import Recipe, SwapHistory
 from app.core.ownership import require_plan_owner
 from app.repositories.plan import MonthlyPlanRepository
@@ -135,10 +139,33 @@ async def swap_history(
             {
                 "id": str(e.id),
                 "slot_id": str(e.slot_id),
+                # BUG-11: IDs mitschicken. Vorher kamen nur Titel, deshalb
+                # konnte „Original wiederherstellen" nach einem Reload nicht
+                # wissen, welches Rezept zurueck soll - der Server wuerfelte.
+                "from_recipe_id": str(e.from_recipe_id) if e.from_recipe_id else None,
+                "to_recipe_id": str(e.to_recipe_id) if e.to_recipe_id else None,
                 "from_recipe": titel.get(e.from_recipe_id),
                 "to_recipe": titel.get(e.to_recipe_id),
+                # Ohne gesicherten Zustand (Altbestand) gibt es kein Undo.
+                "undoable": bool(e.before_state),
                 "created_at": e.created_at.isoformat() if e.created_at else None,
             }
             for e in eintraege
         ],
     }
+
+
+@router.post("/plans/{plan_id}/swaps/{swap_id}/undo")
+async def undo_swap_route(
+    plan_id: UUID,
+    swap_id: UUID,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """F4/BUG-11: Einen Tausch exakt zuruecknehmen.
+
+    Stellt Rezept, Reste-Kennzeichen und Portionsfaktor der betroffenen Slots
+    aus dem gesicherten Zustand wieder her - auch Tage spaeter und nach einem
+    Reload. Loescht den Verlaufseintrag, damit „Zuletzt getauscht" verschwindet.
+    """
+    return await undo_swap(db, user_id, plan_id, swap_id)

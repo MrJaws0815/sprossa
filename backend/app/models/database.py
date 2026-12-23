@@ -668,4 +668,8 @@ class SwapHistory(Base):
     from_recipe_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), nullable=True)
     to_recipe_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
     actor_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), nullable=True)
+    # F4/BUG-11: Zustand der betroffenen Slots VOR dem Tausch (Rezept,
+    # is_repeat, Multiplikator). Nur damit laesst sich ein Tausch exakt
+    # rueckgaengig machen - auch nach einem Reload. NULL = Altbestand ohne Undo.
+    before_state: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, index=True)

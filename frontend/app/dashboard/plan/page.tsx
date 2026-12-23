@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import SprossMark from "../../SprossMark";
 import { authHeaders, getApiBase } from "../../lib/auth";
@@ -79,8 +79,8 @@ function resteVonLabel(s: any): string {
 function ResteLegende() {
   return (
     <p className="mb-2 text-xs text-sprossa-muted">
-      Zeilen mit <span className="rounded bg-sprossa-sage px-1.5 py-0.5 text-sprossa-dark">Reste von …</span>{" "}
-      sind der Vortag – am Folgetag erneut serviert.
+      <span className="rounded bg-sprossa-sage px-1.5 py-0.5 text-sprossa-dark">Reste von …</span>{" "}
+      = Gericht vom Vortag, wird erneut serviert.
     </p>
   );
 }
@@ -403,44 +403,64 @@ export default function PlanPage() {
     return () => window.removeEventListener("keydown", beiTaste);
   }, [swapOffen]);
   const [undoInfo, setUndoInfo] = useState<
-    { slotId: string; recipeId: string; title: string } | null
+    { slotId: string; swapId: string | null; recipeId: string; title: string } | null
   >(null);
   // SPR-039/SPR-050: Verlauf je Slot („Zuletzt getauscht"). Bis 21.12. lebte er
   // nur in der Sitzung – ein Reload verlor ihn. Jetzt kommt er zusätzlich aus
   // `GET /plans/<id>/swaps` und wird beim Laden des Plans gemischt.
   const [verlauf, setVerlauf] = useState<
-    { slotId: string; vonId: string | null; vonTitel: string; nachTitel: string }[]
+    {
+      slotId: string;
+      swapId: string | null;
+      vonId: string | null;
+      vonTitel: string;
+      nachTitel: string;
+      undoable: boolean;
+    }[]
   >([]);
 
+  /**
+   * Verlauf frisch vom Server holen. Liefert die Liste zurueck, damit der
+   * Aufrufer direkt den passenden Eintrag (mit swapId) weiterverwenden kann.
+   * BUG-11: Vorher fehlte die Original-Rezept-ID im Server-Verlauf; nach einem
+   * Reload konnte „Original wiederherstellen" deshalb nur raten.
+   */
+  const ladeVerlauf = useCallback(async (pid: string) => {
+    try {
+      const r = await fetch(`${getApiBase()}/plans/${pid}/swaps?limit=30`, {
+        headers: authHeaders(),
+      });
+      if (!r.ok) return [];
+      const d = await r.json();
+      const vomServer = (d.eintraege || [])
+        .filter((e: any) => e.to_recipe)
+        .map((e: any) => ({
+          slotId: String(e.slot_id),
+          swapId: e.id ? String(e.id) : null,
+          vonId: e.from_recipe_id ? String(e.from_recipe_id) : null,
+          vonTitel: e.from_recipe || "?",
+          nachTitel: e.to_recipe || "?",
+          undoable: Boolean(e.undoable),
+        }));
+      setVerlauf(vomServer);
+      return vomServer as {
+        slotId: string;
+        swapId: string | null;
+        vonId: string | null;
+        vonTitel: string;
+        nachTitel: string;
+        undoable: boolean;
+      }[];
+    } catch {
+      /* Verlauf ist Beiwerk – Fehler bleiben still. */
+      return [];
+    }
+  }, []);
+
   useEffect(() => {
-    const pid = activePlanId;
-    if (!pid) return;
-    (async () => {
-      try {
-        const r = await fetch(`${getApiBase()}/plans/${pid}/swaps?limit=30`, {
-          headers: authHeaders(),
-        });
-        if (!r.ok) return;
-        const d = await r.json();
-        const vomServer = (d.eintraege || [])
-          .filter((e: any) => e.to_recipe)
-          .map((e: any) => ({
-            slotId: String(e.slot_id),
-            vonId: null, // Originalgericht nicht erneut erzwingen
-            vonTitel: e.from_recipe || "?",
-            nachTitel: e.to_recipe || "?",
-          }));
-        if (vomServer.length === 0) return;
-        setVerlauf((bisher) => {
-          const bekannt = new Set(bisher.map((v: { slotId: string; nachTitel: string }) => `${v.slotId}|${v.nachTitel}`));
-          const neu = vomServer.filter((v: { slotId: string; nachTitel: string }) => !bekannt.has(`${v.slotId}|${v.nachTitel}`));
-          return [...neu, ...bisher];
-        });
-      } catch {
-        /* Verlauf ist Beiwerk – Fehler bleiben still. */
-      }
-    })();
-  }, [activePlanId]);
+    if (!activePlanId) return;
+    void ladeVerlauf(activePlanId);
+  }, [activePlanId, ladeVerlauf]);
 
   async function openSwapSheet(slotId: string) {
     if (!activePlanId) return;
@@ -487,41 +507,29 @@ export default function PlanPage() {
         return;
       }
       const updated = await r.json();
-      setWeeks(prev => prev.map(w => ({
-        ...w,
-        meal_slots: (w.meal_slots || []).map((s: any) =>
-          s.id === updated.id
-            ? {
-                ...s,
-                recipe_id: updated.recipe?.id ?? updated.recipe_id ?? s.recipe_id,
-                recipe_title: updated.recipe?.title ?? updated.recipe_title ?? s.recipe_title,
-                // Die API liefert recipe.servings und portions - vorher wurden
-                // hier zwei nicht existierende Felder gelesen, wodurch nach
-                // dem Tausch die Portionsangabe des alten Gerichts stehenblieb.
-                servings_multiplier: updated.portions ?? s.servings_multiplier,
-                recipe_servings: updated.recipe?.servings ?? s.recipe_servings,
-              }
-            : s
-        ),
-      })));
+      // BUG-8: Nach einem Tausch aendern sich Nachbarzeile und Reste-Kennzeichen
+      // mit (Kochtag <-> Restetag, Mengen beider Tage). Deshalb die Woche
+      // frisch vom Server holen statt nur den geklickten Slot zu patchen -
+      // sonst zeigte der Plan bis zum Neuladen einen Zwischenstand.
+      const wRes = await fetch(`${getApiBase()}/plans/${activePlanId}/weeks`, {
+        headers: { ...authHeaders() },
+      });
+      if (wRes.ok) setWeeks(await wRes.json());
+
+      // Verlauf neu laden: der frische Eintrag traegt die swapId, mit der sich
+      // der Tausch exakt rueckgaengig machen laesst (BUG-11).
+      const frisch = await ladeVerlauf(activePlanId);
       if (alteSlot && !still) {
+        const eintrag = frisch.find((v) => v.slotId === slotId);
         // Beim Rueckgaengigmachen keinen neuen Toast aufziehen - sonst
         // liesse sich endlos hin- und herschalten.
-        setUndoInfo({ slotId, recipeId: alteSlot.recipe_id, title: alteSlot.recipe_title });
-        // SPR-039: Verlauf am Slot mitschreiben (max. 3 Einträge).
-        setVerlauf((prev) => [
-          {
-            slotId,
-            vonId: alteSlot.recipe_id ?? null,
-            vonTitel: alteSlot.recipe_title || "Vorheriges Gericht",
-            nachTitel: updated.recipe?.title ?? updated.recipe_title ?? "Neues Gericht",
-          },
-          ...prev.filter((v) => v.slotId !== slotId),
-        ]);
+        setUndoInfo({
+          slotId,
+          swapId: eintrag?.swapId ?? null,
+          recipeId: alteSlot.recipe_id,
+          title: alteSlot.recipe_title,
+        });
         trackEvent("meal_swapped", { von: alteSlot.recipe_title });
-      } else if (alteSlot) {
-        // Zurückgesetzt: der Verlaufseintrag hat sich erledigt.
-        setVerlauf((prev) => prev.filter((v) => v.slotId !== slotId));
       }
       setSwapSheet(null);
     } catch (e) {
@@ -666,10 +674,40 @@ export default function PlanPage() {
     };
   }, [undoInfo, toastPausiert]);
 
+  /** BUG-11: Tausch exakt zuruecknehmen ueber den gesicherten Zustand. */
+  async function postUndo(swapId: string) {
+    if (!activePlanId) return;
+    setSwapError("");
+    try {
+      const r = await fetch(
+        `${getApiBase()}/plans/${activePlanId}/swaps/${swapId}/undo`,
+        { method: "POST", headers: { ...authHeaders() } },
+      );
+      if (!r.ok) {
+        const err = await r.json().catch(() => ({}));
+        setSwapError(err.detail || "Rückgängig fehlgeschlagen. Bitte erneut versuchen.");
+        return;
+      }
+      const wRes = await fetch(`${getApiBase()}/plans/${activePlanId}/weeks`, {
+        headers: { ...authHeaders() },
+      });
+      if (wRes.ok) setWeeks(await wRes.json());
+      await ladeVerlauf(activePlanId);
+      // OPT-15: der alte Toast hat sich erledigt.
+      setUndoInfo(null);
+    } catch {
+      setSwapError("Netzwerkfehler beim Rückgängigmachen.");
+    }
+  }
+
   async function undoSwap() {
     if (!undoInfo) return;
     const info = undoInfo;
     setUndoInfo(null);
+    if (info.swapId) {
+      await postUndo(info.swapId);
+      return;
+    }
     await handleSwap(info.slotId, info.recipeId, true);
   }
 
@@ -981,7 +1019,11 @@ export default function PlanPage() {
                       >
                         <CircleSlash className="size-4 shrink-0" aria-hidden="true" />
                         <span className="sr-only md:not-sr-only">
-                          {skippingSlotId === s.id ? "…" : "Selbst kochen"}
+                          {skippingSlotId === s.id
+                            ? "…"
+                            : s.is_repeat
+                              ? "Reste auslassen"
+                              : "Selbst kochen"}
                         </span>
                       </button>
                     </>
@@ -993,19 +1035,31 @@ export default function PlanPage() {
                 {(() => {
                   const letzte = verlauf.find((v) => v.slotId === s.id);
                   if (!letzte) return null;
+                  // BUG-11: Ohne gesicherten Zustand (Altbestand) und ohne
+                  // bekannte Original-ID gibt es nichts wiederherzustellen -
+                  // dann lieber kein Knopf als ein falsches Gericht.
+                  const moeglich = Boolean(letzte.swapId) || Boolean(letzte.vonId);
                   return (
                     <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-sprossa-muted">
                       <span>
                         Zuletzt getauscht: <span className="text-sprossa-ink">{letzte.nachTitel}</span>{" "}
                         statt {letzte.vonTitel}
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => { void handleSwap(letzte.slotId, letzte.vonId ?? undefined, true); }}
-                        className="inline-flex min-h-11 items-center rounded-lg border border-sprossa-muted/30 px-3 font-semibold text-sprossa-green hover:bg-sprossa-sage"
-                      >
-                        Original wiederherstellen
-                      </button>
+                      {moeglich && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (letzte.swapId) {
+                              void postUndo(letzte.swapId);
+                            } else {
+                              void handleSwap(letzte.slotId, letzte.vonId ?? undefined, true);
+                            }
+                          }}
+                          className="inline-flex min-h-11 items-center rounded-lg border border-sprossa-muted/30 px-3 font-semibold text-sprossa-green hover:bg-sprossa-sage"
+                        >
+                          Original wiederherstellen
+                        </button>
+                      )}
                     </p>
                   );
                 })()}

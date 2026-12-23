@@ -164,6 +164,21 @@ async def set_slot_skipped(
 
     # BUG-1: Restetag mitnehmen bzw. beim Rueckgaengigmachen mit zurueckholen.
     restetage = await _restetage(db, slot)
+    # BUG-10: Ein Restetag ohne Kochtag ergibt keinen Sinn („Reste von Montag",
+    # obwohl Montag selbst uebersprungen ist). Wird der Restetag wieder
+    # eingeplant, kommt sein Kochtag mit - sonst fehlen die Zutaten.
+    kochtag: Optional[MealSlot] = None
+    if not skipped and getattr(slot, "is_repeat", False):
+        kochtag = (
+            await db.execute(
+                select(MealSlot).where(
+                    MealSlot.weekly_plan_id == slot.weekly_plan_id,
+                    MealSlot.day_of_week == slot.day_of_week - 1,
+                    MealSlot.is_repeat.is_(False),
+                    MealSlot.recipe_id == slot.recipe_id,
+                )
+            )
+        ).scalar_one_or_none()
     mitgenommen: list[MealSlot] = []
     zurueckgeholt: list[MealSlot] = []
     if skipped:
@@ -191,6 +206,14 @@ async def set_slot_skipped(
         dep.status = STATUS_PLANNED
         dep.skipped_at = None
         dep.skip_source_slot_id = None
+    if (
+        kochtag is not None
+        and getattr(kochtag, "status", STATUS_PLANNED) == STATUS_SKIPPED
+    ):
+        kochtag.status = STATUS_PLANNED
+        kochtag.skipped_at = None
+        kochtag.skip_source_slot_id = None
+        zurueckgeholt.append(kochtag)
 
     weekly_full = await WeeklyPlanRepository(db).get_with_slots(weekly.id)
     if weekly_full is not None:
