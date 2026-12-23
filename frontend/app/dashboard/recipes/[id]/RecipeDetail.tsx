@@ -82,6 +82,39 @@ export default function RecipeDetailPage() {
   // SPR-027: Sichtbares Feedback nach der Bewertung – vorher passierte im UI
   // nichts, der Daumen färbte sich nur. `null` = noch keine Rückmeldung.
   const [ratingHinweis, setRatingHinweis] = useState<string | null>(null);
+  // F4/OPT-1: Favorit direkt auf der Rezeptseite - hier entscheidet man, ob
+  // ein Gericht öfter auf den Plan soll. Getrennt von der Bewertung.
+  const [favorit, setFavorit] = useState(false);
+  const [favoritHinweis, setFavoritHinweis] = useState<string | null>(null);
+  const [favoritLaeuft, setFavoritLaeuft] = useState(false);
+
+  async function setFavoritApi() {
+    if (favoritLaeuft) return;
+    const vorher = favorit;
+    const neu = !vorher;
+    setFavoritLaeuft(true);
+    setFavorit(neu);
+    setFavoritHinweis(
+      neu
+        ? "Als Favorit gespeichert – der Plan nimmt es jetzt bevorzugt auf (max. zweimal im Monat)."
+        : "Favorit entfernt.",
+    );
+    try {
+      const r = await fetch(`${getApiBase()}/recipes/${params.id}/favorite`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...authHeaders() },
+        body: JSON.stringify({ favorite: neu }),
+      });
+      if (!r.ok) throw new Error("favorite");
+    } catch {
+      setFavorit(vorher);
+      setFavoritHinweis(
+        "Favorit konnte nicht gespeichert werden. Bitte noch einmal versuchen.",
+      );
+    } finally {
+      setFavoritLaeuft(false);
+    }
+  }
 
   async function setRatingApi(wert: number) {
     const vorher = rating;
@@ -155,6 +188,15 @@ export default function RecipeDetailPage() {
       .then((d) => {
         if (abgebrochen || !d || typeof d.rating !== "number") return;
         setRating((aktuell) => (aktuell === 0 ? d.rating : aktuell));
+      })
+      .catch(() => {});
+
+    // F4: bestehenden Favoriten-Status laden.
+    fetch(`${getApiBase()}/recipes/${params.id}/favorite`, { headers: authHeaders() })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (abgebrochen || !d || typeof d.favorite !== "boolean") return;
+        setFavorit(d.favorite);
       })
       .catch(() => {});
     return () => { abgebrochen = true; };
@@ -397,7 +439,34 @@ export default function RecipeDetailPage() {
         >
           <ThumbsDown className="size-5" />
         </button>
+        {/* F4/OPT-1 + OPT-2: Favorit ist ein Lesezeichen, keine Bewertung */}
+        <span className="ml-2 text-sm font-semibold text-sprossa-ink">Öfter auf den Plan?</span>
+        <button
+          onClick={() => setFavoritApi()}
+          aria-pressed={favorit}
+          aria-label={favorit ? "Aus Favoriten entfernen" : "Zu Favoriten hinzufügen"}
+          disabled={favoritLaeuft}
+          className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border-2 text-xl disabled:opacity-60 ${
+            favorit ? "border-sprossa-green bg-sprossa-green/10 text-sprossa-green" : "border-sprossa-muted/30 text-sprossa-muted"
+          }`}
+        >
+          <span aria-hidden="true">{favorit ? "★" : "☆"}</span>
+        </button>
+        <p className="basis-full text-xs text-sprossa-muted">
+          Favorit = Lesezeichen: das Gericht kommt bevorzugt in den Monatsplan
+          (höchstens zweimal im Monat). Die Daumen oben sind die Bewertung und
+          wirken zusätzlich.
+        </p>
         {/* SPR-027: sichtbare Rückmeldung, per Live-Region auch für Screenreader */}
+        {favoritHinweis && (
+          <p
+            role="status"
+            aria-live="polite"
+            className="basis-full text-sm font-semibold text-sprossa-green"
+          >
+            {favoritHinweis}
+          </p>
+        )}
         {ratingHinweis && (
           <p
             role="status"

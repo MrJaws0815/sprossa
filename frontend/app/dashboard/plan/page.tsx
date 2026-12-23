@@ -136,6 +136,10 @@ export default function PlanPage() {
   }>(null);
   // SPR-011: Toast nach der Neuplanung ("Dezember 2026 neu geplant").
   const [regenToast, setRegenToast] = useState<string | null>(null);
+  // F4/BUG-4: Meldung, wenn der Favorit nicht gespeichert werden konnte.
+  const [favoritFehler, setFavoritFehler] = useState("");
+  // F4/OPT-8: Rezepte, deren Favorit gerade gespeichert wird.
+  const [favoritLaeuft, setFavoritLaeuft] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     loadData();
@@ -579,11 +583,15 @@ export default function PlanPage() {
   }
 
   /** F4: Favorit direkt aus dem Plan setzen - ohne die Seite zu verlassen. */
-  async function toggleFavorit(recipeId: string) {
+  async function toggleFavorit(recipeId: string, recipeTitel?: string) {
+    // OPT-8: waehrend des Speicherns keine zweiten Klicks annehmen.
+    if (favoritLaeuft.has(recipeId)) return;
     const istFavorit = weeks.some((w: any) =>
       (w.meal_slots || []).some((s: any) => s.recipe_id === recipeId && s.is_favorite)
     );
     const setzen = !istFavorit;
+    setFavoritLaeuft((prev) => new Set(prev).add(recipeId));
+    setFavoritFehler("");
     setWeeks((prev) =>
       prev.map((w: any) => ({
         ...w,
@@ -609,6 +617,17 @@ export default function PlanPage() {
           ),
         }))
       );
+      // BUG-4: vorher sprang der Stern still zurueck - ohne Hinweis merkt
+      // niemand, dass nichts gespeichert wurde.
+      setFavoritFehler(
+        `Favorit${recipeTitel ? ` „${recipeTitel}“` : ""} konnte nicht gespeichert werden. Bitte noch einmal versuchen.`
+      );
+    } finally {
+      setFavoritLaeuft((prev) => {
+        const next = new Set(prev);
+        next.delete(recipeId);
+        return next;
+      });
     }
   }
 
@@ -859,11 +878,16 @@ export default function PlanPage() {
                   {/* F4: Favorit toggeln, ohne die Seite zu verlassen */}
                   <button
                     type="button"
-                    onClick={() => toggleFavorit(s.recipe_id)}
+                    onClick={() => toggleFavorit(s.recipe_id, s.recipe_title)}
                     aria-pressed={!!s.is_favorite}
-                    aria-label={s.is_favorite ? "Aus Favoriten entfernen" : "Zu Favoriten hinzufügen"}
+                    aria-label={
+                      s.is_favorite
+                        ? `${s.recipe_title || "Dieses Gericht"} aus Favoriten entfernen`
+                        : `${s.recipe_title || "Dieses Gericht"} zu Favoriten hinzufügen`
+                    }
                     title={s.is_favorite ? "Favorit entfernen" : "Zu Favoriten"}
-                    className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-lg transition-colors ${
+                    disabled={favoritLaeuft.has(s.recipe_id)}
+                    className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-lg transition-colors disabled:opacity-60 ${
                       s.is_favorite
                         ? "text-sprossa-green"
                         : "text-sprossa-muted/50 hover:text-sprossa-green"
@@ -1041,6 +1065,23 @@ export default function PlanPage() {
           <span className="text-sm">✓ {regenToast}</span>
           <button
             onClick={() => setRegenToast(null)}
+            className="shrink-0 rounded-lg bg-white/15 px-3 py-1.5 text-sm font-bold hover:bg-white/25"
+          >
+            Schließen
+          </button>
+        </div>
+      )}
+
+      {/* F4/BUG-4: Rueckmeldung, wenn der Favorit nicht gespeichert wurde */}
+      {favoritFehler && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed inset-x-4 bottom-24 z-40 mx-auto flex max-w-md items-center justify-between gap-3 rounded-xl bg-sprossa-error px-4 py-3 text-white shadow-lg sm:bottom-6"
+        >
+          <span className="text-sm">{favoritFehler}</span>
+          <button
+            onClick={() => setFavoritFehler("")}
             className="shrink-0 rounded-lg bg-white/15 px-3 py-1.5 text-sm font-bold hover:bg-white/25"
           >
             Schließen

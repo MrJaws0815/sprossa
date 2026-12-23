@@ -183,6 +183,11 @@ FAMILY_COOLDOWN_DAYS = 14
 # Hoechstzahl aufeinanderfolgender Tage mit derselben Hauptzutat.
 MAX_INGREDIENT_STREAK = 2
 
+# F4/BUG-2: Wie oft ein einzelner Favorit hoechstens pro Monat eingeplant
+# wird. Ohne Deckel lief ein Favorit in 37 von 45 untersuchten Wochen durch,
+# weil der Bonus die Vielfalt-Regeln ueberstimmt hat.
+FAVORIT_MAX_PRO_MONAT = 2
+
 # Varianten-Suffixe in Rezepttiteln. Sie markieren dieselbe Basis ("Focaccia
 # ..." und "Focaccia ... (Hauptgericht-Version)") und duerfen die
 # Familien-Erkennung nicht aushebeln. Datenpflege-Hinweis: die Suffixe
@@ -446,6 +451,21 @@ class GeneratorConfig:
         self.preferred_recipe_ids = set(preferred_recipe_ids or [])
         self.favorite_recipe_ids = set(favorite_recipe_ids or [])
         self.variant_seed = int(variant_seed or 0)
+
+
+def _favoriten_deckel(week_start, erster, letzter) -> int:
+    """F4/BUG-3: 40 % der Tage dieser Woche, die im Monat liegen (abgerundet).
+
+    Vorher stand im Aufrufer `round(meals_per_week * 0.4)` - also fest 2. In
+    einer Teilwoche mit drei Tagen waren das 67 % statt 40 % (Testbefund:
+    2 von 3 Gerichten in 13 von 14 Läufen). Bei ein bis zwei Tagen ergibt
+    `int(0.4 * tage)` 0: dann gibt es keinen Favoriten-Bonus, statt den
+    Deckel zu überschreiten.
+    """
+    tage = sum(
+        1 for d in range(7) if erster <= week_start + timedelta(days=d) <= letzter
+    )
+    return int(tage * 0.4)
 
 
 def weeks_in_month(month: int, year: int) -> int:
@@ -1459,6 +1479,16 @@ def generate_balanced_weekly_slots(
     # F4: Favoriten mit Wochen-Deckel (max. 40 % der Kochtage)
     favorite_ids: Optional[set[UUID]] = None,
     favorite_cap: int = 0,
+    # F4/BUG-2: Monats-Gedaechtnis fuer Favoriten. Der Aufrufer reicht dieselben
+    # Dicts ueber alle Wochen durch (Einsaetze je Rezept, Woche des letzten
+    # Einsatzes) - ohne das lief ein einzelner Favorit fast jede Woche durch.
+    favorite_usage: Optional[dict] = None,
+    favorite_last_week: Optional[dict] = None,
+    # F4/BUG-3: Tage dieser Woche, die im Zielmonat liegen. Tage ausserhalb
+    # werden nach der Generierung verworfen - ein Favorit dort waere
+    # verschwendet (Befund: Teilwoche KW 1 im Januar ohne Favorit, weil der
+    # Bonus auf einen Dezembertag fiel).
+    days_in_month: Optional[set[int]] = None,
     cuisine_counter_start: Optional[dict[str, int]] = None,
     cook_once_verwendet: Optional[set[UUID]] = None,
     cook_once_einsaetze: Optional[dict] = None,
@@ -1596,8 +1626,29 @@ def generate_balanced_weekly_slots(
     rest_tage = {d + 1 for d in forced_days if d + 1 <= 7}
     # F4: wie viele Favoriten diese Woche schon eingeplant sind
     favoriten_verwendet = 0
+    # F4/BUG-2: Monatsgedaechtnis. Ohne geteilten Zustand (Einzelaufruf) gilt
+    # es nur fuer diese Woche.
+    favorit_einsaetze: dict = favorite_usage if favorite_usage is not None else {}
+    favorit_letzte_woche: dict = (
+        favorite_last_week if favorite_last_week is not None else {}
+    )
+    tage_im_monat: set[int] = (
+        days_in_month if days_in_month is not None else set(range(1, 8))
+    )
+
+    def _favorit_erlaubt(rezept) -> bool:
+        """F4/BUG-2: hoechstens 2x im Monat und nicht in Folge-Wochen."""
+        if rezept.id not in favorite_ids:
+            return False
+        if favorit_einsaetze.get(rezept.id, 0) >= FAVORIT_MAX_PRO_MONAT:
+            return False
+        if favorit_letzte_woche.get(rezept.id) == week_number - 1:
+            return False
+        return True
 
     for day in range(1, 8):  # 1=Monday .. 7=Sunday
+        # F4: wird gesetzt, wenn der Favoriten-Deckel dieser Woche erreicht ist.
+        favoriten_gesperrt = False
         # B-02: Werktags (Mo-Fr) nur Gerichte innerhalb des Zeitbudgets.
         # Am Wochenende ist die Obergrenze + 15 Minuten erlaubt.
         pool = shuffled
@@ -1758,10 +1809,11 @@ def generate_balanced_weekly_slots(
                 # ein Favorit dort waere verschwendet (Befund: 2 Favoriten je
                 # Woche eingeplant, 1 im Plan sichtbar).
                 and day not in rest_tage
+                and day in tage_im_monat
             ):
                 vorne_fav = [
                     r for r in kandidaten
-                    if r.id in favorite_ids and r.id not in used_ids
+                    if _favorit_erlaubt(r) and r.id not in used_ids
                 ]
                 if not vorne_fav:
                     # F4-Fix: Favoriten, die im Monat schon dran waren, fallen
@@ -1772,18 +1824,17 @@ def generate_balanced_weekly_slots(
                     # zwei Stufen: erst Favoriten, die diesen Monat noch nicht
                     # dran waren (sonst standen dieselben zwei Gerichte in
                     # jeder Woche), danach die uebrigen.
-                    monat_verwendet = month_used_ids or set()
                     basis_fav = [
                         r for r in zeit_pool
-                        if r.id in favorite_ids
+                        if _favorit_erlaubt(r)
                         and r.id not in used_ids
                         and r.id not in cook_once_ids
                     ] or [
                         r for r in zeit_pool
-                        if r.id in favorite_ids and r.id not in used_ids
+                        if _favorit_erlaubt(r) and r.id not in used_ids
                     ]
                     frisch = [
-                        r for r in basis_fav if r.id not in monat_verwendet
+                        r for r in basis_fav if favorit_einsaetze.get(r.id, 0) == 0
                     ]
                     wahl = frisch or basis_fav
                     if wahl:
@@ -1799,17 +1850,22 @@ def generate_balanced_weekly_slots(
                     kandidaten = vorne_fav + [
                         r for r in kandidaten if r.id not in {v.id for v in vorne_fav}
                     ]
-            elif favorite_ids and kandidaten and day not in rest_tage:
-                # F4-Fix: Deckel erreicht. Favoriten rutschen ans Ende der
-                # Kandidaten - sonst belegten sie zufaellig weitere Slots
-                # (Befund: KW 3 mit 3/5 Favoriten trotz Deckel 2, weil die
-                # Zufallsauswahl sie ohne Bonus erwischt hat). Bleibt ohne sie
-                # nichts uebrig, gilt die urspruengliche Reihenfolge.
+            elif (
+                favorite_ids
+                and kandidaten
+                and day not in rest_tage
+                and day in tage_im_monat
+            ):
+                # F4-Fix: Deckel erreicht. Favoriten fliegen ganz aus dem
+                # Rennen - "ans Ende sortieren" reichte nicht, weil
+                # _pick_balanced_recipe die Liste durchlaeuft und am Ende doch
+                # einen Favoriten griff (Testbefund 23.12.: KW 4 mit 3 von 5
+                # trotz Deckel 2). Bleibt ohne sie nichts uebrig, bleibt die
+                # Liste unveraendert - ein Slot ist wichtiger als der Deckel.
                 ohne_fav = [r for r in kandidaten if r.id not in favorite_ids]
                 if ohne_fav:
-                    kandidaten = ohne_fav + [
-                        r for r in kandidaten if r.id in favorite_ids
-                    ]
+                    kandidaten = ohne_fav
+                    favoriten_gesperrt = True
             pick = _pick_balanced_recipe(
                 kandidaten, used_ids | forced_recipe_ids, category_counter,
                 ignore_category_limit=limit_lockern,
@@ -1818,6 +1874,10 @@ def generate_balanced_weekly_slots(
                 fallback = _filter_diversity(
                     pool, start_date + timedelta(days=day - 1), vielfalt
                 )[0]
+                if favoriten_gesperrt:
+                    ohne_fav = [r for r in fallback if r.id not in favorite_ids]
+                    if ohne_fav:
+                        fallback = ohne_fav
                 pick = _pick_balanced_recipe(
                     fallback, used_ids | forced_recipe_ids, category_counter,
                     ignore_category_limit=limit_lockern,
@@ -1827,8 +1887,15 @@ def generate_balanced_weekly_slots(
             # gewaehlten Kueche schon in dieser Woche benutzt). Erst unbenutzte
             # Rezepte aus dem Gesamtpool versuchen - vorher kam hier blind
             # shuffled[0] und damit dasselbe Gericht zweimal in die Woche.
+            # F4: Bei erreichtem Favoriten-Deckel bleiben Favoriten auch hier
+            # draussen (sonst kam der Deckel ueber den Notausgang wieder weg).
             pick = next(
-                (r for r in shuffled if r.id not in used_ids and r.id not in forced_recipe_ids),
+                (
+                    r for r in shuffled
+                    if r.id not in used_ids
+                    and r.id not in forced_recipe_ids
+                    and not (favoriten_gesperrt and r.id in favorite_ids)
+                ),
                 None,
             )
         if pick is None:
@@ -1873,9 +1940,17 @@ def generate_balanced_weekly_slots(
         _gewicht = 2 if day in forced_days else 1
         diaet_zaehler[_klasse] = diaet_zaehler.get(_klasse, 0) + _gewicht
 
-        # F4: eingeplante Favoriten zaehlen gegen den Wochen-Deckel
-        if favorite_ids and pick.id in favorite_ids and day not in rest_tage:
+        # F4: eingeplante Favoriten zaehlen gegen den Wochen-Deckel und das
+        # Monatsgedaechtnis (BUG-2: sonst stand derselbe Favorit in jeder Woche).
+        if (
+            favorite_ids
+            and pick.id in favorite_ids
+            and day not in rest_tage
+            and day in tage_im_monat
+        ):
             favoriten_verwendet += 1
+            favorit_einsaetze[pick.id] = favorit_einsaetze.get(pick.id, 0) + 1
+            favorit_letzte_woche[pick.id] = week_number
 
         multiplier = _portion_multiplier(pick, total_portions)
 
@@ -2356,6 +2431,10 @@ async def generate_and_persist_monthly_plan(
     # S-08: Zaehler der tatsaechlich angelegten Wochen (Randwochen des
     # Vor-/Folgemonats werden uebersprungen).
     _woche_angelegt: int = 0
+    # F4/BUG-2: Favoriten-Gedaechtnis ueber den Monat (Einsaetze je Rezept,
+    # Woche des letzten Einsatzes).
+    _favorit_einsaetze: dict = {}
+    _favorit_letzte_woche: dict = {}
 
     for week_idx in range(num_weeks):
         # Pro Woche neu. Eine Liste ausserhalb der Schleife fuehrt dazu, dass
@@ -2405,7 +2484,17 @@ async def generate_and_persist_monthly_plan(
                 config, _pref_zaehler, MAX_PREFERRED_PRO_MONAT
             ),
             favorite_ids=set(config.favorite_recipe_ids),
-            favorite_cap=max(1, int(round(config.meals_per_week * 0.4))),
+            # F4/BUG-3: Deckel nach der echten Wochenlänge, nicht fest 2.
+            favorite_cap=_favoriten_deckel(week_start, _erster, _letzter),
+            # F4/BUG-2: Monatsgedaechtnis ueber alle Wochen weiterreichen.
+            favorite_usage=_favorit_einsaetze,
+            favorite_last_week=_favorit_letzte_woche,
+            # F4/BUG-3: nur Tage des Zielmonats bekommen Favoriten.
+            days_in_month={
+                d
+                for d in range(1, 8)
+                if _erster <= week_start + timedelta(days=d - 1) <= _letzter
+            },
             # "Neu generieren" wuerfelt hier eine Variante - sonst kaeme wegen
             # des deterministischen Seeds exakt derselbe Monatsplan heraus.
             variant=getattr(config, "variant_seed", 0),

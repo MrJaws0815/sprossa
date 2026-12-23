@@ -57,6 +57,10 @@ export default function RecipesPage() {
   // F4: Favoriten - haushaltsweit, unabhaengig von der Bewertung.
   const [favoriten, setFavoriten] = useState<Set<string>>(new Set());
   const [nurFavoriten, setNurFavoriten] = useState(false);
+  // F4/BUG-4: sichtbare Meldung, wenn das Speichern scheitert.
+  const [favoritFehler, setFavoritFehler] = useState("");
+  // F4/OPT-8: Rezepte, deren Favorit gerade gespeichert wird.
+  const [favoritLaeuft, setFavoritLaeuft] = useState<Set<string>>(new Set());
   // SPR-018: Ergebnisse der serverseitigen Suche. `null` = keine Serverabfrage
   // aktiv, dann wird wie bisher der einmal geladene Katalog lokal gefiltert.
   const [serverRecipes, setServerRecipes] = useState<any[] | null>(null);
@@ -79,6 +83,9 @@ export default function RecipesPage() {
     if (p.get("tag")) setTags((p.get("tag") ?? "").split(",").filter(Boolean));
     if (p.get("ohne")) setOhne((p.get("ohne") ?? "").split(",").filter(Boolean));
     if (p.get("geplant") === "1") setFilterPlanned(true);
+    // F4/BUG-5: Favoriten-Filter stand nicht in der URL - nach "zurueck"
+    // war er weg, waehrend die Suche erhalten blieb.
+    if (p.get("fav") === "1") setNurFavoriten(true);
   }, []);
 
   useEffect(() => {
@@ -90,11 +97,12 @@ export default function RecipesPage() {
     if (tags.length > 0) p.set("tag", tags.join(","));
     if (ohne.length > 0) p.set("ohne", ohne.join(","));
     if (filterPlanned) p.set("geplant", "1");
+    if (nurFavoriten) p.set("fav", "1");
     const ziel = `/dashboard/recipes${p.toString() ? `?${p.toString()}` : ""}`;
     if (`${window.location.pathname}${window.location.search}` !== ziel) {
       window.history.replaceState(null, "", ziel);
     }
-  }, [search, difficulty, maxTime, tags, ohne, filterPlanned]);
+  }, [search, difficulty, maxTime, tags, ohne, filterPlanned, nurFavoriten]);
 
   // Einmalig: Katalog, Vokabular, geplante Rezept-IDs
   useEffect(() => {
@@ -106,6 +114,15 @@ export default function RecipesPage() {
         ]);
         const all = r.ok ? normalizeList(await r.json()) : [];
         setRecipes(all);
+        // F4/BUG-1: gespeicherte Favoriten aus dem Serverstand uebernehmen.
+        // Vorher startete der lokale Zustand leer und wurde nie befuellt -
+        // nach jedem Laden waren alle Sterne leer, der Zaehler stand auf 0
+        // und der Filter lief ins Nichts.
+        setFavoriten(
+          new Set(
+            all.filter((rec: any) => rec.is_favorite).map((rec: any) => rec.id)
+          )
+        );
         if (v.ok) {
           const vocabData = await v.json();
           setVocab(Array.isArray(vocabData?.tags) ? vocabData.tags : []);
@@ -223,9 +240,14 @@ export default function RecipesPage() {
     setVisibleCount(12);
   }, [difficulty, maxTime, filterPlanned, tags, ohne, tokens]);
 
-  /** F4: Favorit umschalten - optimistisch, bei Fehler zurueck. */
+  /** F4: Favorit umschalten - optimistisch, bei Fehler zurueck + Meldung. */
   async function toggleFavorit(id: string) {
+    // BUG-8/OPT-8: waehrend des Speicherns keine zweiten Klicks annehmen -
+    // sonst gingen zwei widersprechende Anfragen raus.
+    if (favoritLaeuft.has(id)) return;
     const war = favoriten.has(id);
+    setFavoritLaeuft((prev) => new Set(prev).add(id));
+    setFavoritFehler("");
     setFavoriten((prev) => {
       const next = new Set(prev);
       if (war) next.delete(id); else next.add(id);
@@ -242,6 +264,19 @@ export default function RecipesPage() {
       setFavoriten((prev) => {
         const next = new Set(prev);
         if (war) next.add(id); else next.delete(id);
+        return next;
+      });
+      // BUG-4: vorher sprang der Stern still zurueck - der Nutzer sah nicht,
+      // dass nichts gespeichert wurde.
+      setFavoritFehler(
+        war
+          ? "Favorit konnte nicht entfernt werden. Bitte noch einmal versuchen."
+          : "Favorit konnte nicht gespeichert werden. Bitte noch einmal versuchen."
+      );
+    } finally {
+      setFavoritLaeuft((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
         return next;
       });
     }
@@ -334,6 +369,12 @@ export default function RecipesPage() {
             Favoriten
             <span className={nurFavoriten ? "text-white/80" : "text-sprossa-muted"}>({favoriten.size})</span>
           </button>
+          {/* F4/OPT-2: der Unterschied zur Bewertung war nirgends erklaert */}
+          <p className="w-full text-xs text-sprossa-muted">
+            <span aria-hidden="true">★</span> Favorit = Lesezeichen für Gerichte, die es
+            öfter geben soll. „Mag ich / mag ich nicht“ auf der Rezeptseite ist die
+            Bewertung — sie fließt zusätzlich in die Planung ein.
+          </p>
 
           {hasFilters && (
             <button onClick={resetFilters} className="min-h-11 rounded-lg border-2 border-sprossa-muted/30 px-3 text-sm font-bold text-sprossa-ink hover:bg-sprossa-sage">
@@ -428,10 +469,24 @@ export default function RecipesPage() {
         </div>
       )}
 
+      {/* F4/BUG-4: Rueckmeldung, wenn der Favorit nicht gespeichert wurde */}
+      {favoritFehler && (
+        <div
+          role="status"
+          className="mb-4 rounded-lg bg-sprossa-error/10 border border-sprossa-error p-3 text-sm text-sprossa-error font-medium"
+        >
+          {favoritFehler}
+        </div>
+      )}
+
       {/* Recipe Grid */}
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
         {gefiltert.length > 0 ? gefiltert.slice(0, visibleCount).map((r) => (
-          <Link key={r.id} href={`/dashboard/recipes/${r.id}`}
+          // F4/OPT-7: Karte in ein <div> gefasst, damit der Stern-Button ein
+          // Geschwister des Links ist - ein <button> in einem <a> ist
+          // ungueltiges HTML und stoert Tastatur und Screenreader.
+          <div key={r.id} className="relative">
+          <Link href={`/dashboard/recipes/${r.id}`}
             className="group block overflow-hidden rounded-xl border border-sprossa-ink/10 bg-white transition-all hover:shadow-md hover:border-sprossa-green/40 hover:-translate-y-0.5">
             <div className="relative">
               {r.image_url ? (
@@ -446,26 +501,6 @@ export default function RecipesPage() {
                   🍲
                 </div>
               )}
-              {/* F4: Favorit direkt auf der Karte. Der Klick darf nicht zur
-                  Detailseite fuehren - deshalb preventDefault + stopPropagation. */}
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  void toggleFavorit(r.id);
-                }}
-                aria-pressed={favoriten.has(r.id)}
-                aria-label={favoriten.has(r.id) ? `${r.title} aus Favoriten entfernen` : `${r.title} zu Favoriten hinzufügen`}
-                title={favoriten.has(r.id) ? "Favorit entfernen" : "Zu Favoriten"}
-                className={`absolute right-2 top-2 flex h-11 w-11 items-center justify-center rounded-full text-xl shadow-sm transition-colors ${
-                  favoriten.has(r.id)
-                    ? "bg-sprossa-green text-white"
-                    : "bg-white/90 text-sprossa-muted hover:text-sprossa-green"
-                }`}
-              >
-                {favoriten.has(r.id) ? "★" : "☆"}
-              </button>
             </div>
             <div className="p-4">
             <div className="mb-2 flex items-center justify-between">
@@ -484,10 +519,31 @@ export default function RecipesPage() {
             ))}</div>
             </div>
           </Link>
+          {/* F4: Favorit als Geschwister des Links - Klick oeffnet das Rezept nicht */}
+          <button
+            type="button"
+            onClick={() => void toggleFavorit(r.id)}
+            aria-pressed={favoriten.has(r.id)}
+            aria-label={favoriten.has(r.id) ? `${r.title} aus Favoriten entfernen` : `${r.title} zu Favoriten hinzufügen`}
+            title={favoriten.has(r.id) ? "Favorit entfernen" : "Zu Favoriten"}
+            disabled={favoritLaeuft.has(r.id)}
+            className={`absolute right-2 top-2 flex h-11 w-11 items-center justify-center rounded-full text-xl shadow-sm transition-colors disabled:opacity-60 ${
+              favoriten.has(r.id)
+                ? "bg-sprossa-green text-white"
+                : "bg-white/90 text-sprossa-muted hover:text-sprossa-green"
+            }`}
+          >
+            {favoriten.has(r.id) ? "★" : "☆"}
+          </button>
+          </div>
         )) : (
           <div className="col-span-full rounded-xl border border-sprossa-ink/10 bg-white p-8 text-center">
             <p className="text-sprossa-muted">
-              {hasFilters ? "Keine Rezepte für die gewählten Filter gefunden." : "Keine Rezepte gefunden."}
+              {nurFavoriten && favoriten.size === 0
+                ? "Noch keine Favoriten. Tippe auf den Stern bei einem Rezept, das öfter auf den Plan soll."
+                : hasFilters
+                  ? "Keine Rezepte für die gewählten Filter gefunden."
+                  : "Keine Rezepte gefunden."}
             </p>
             {hasFilters && (
               <button onClick={resetFilters} className="mt-3 min-h-11 rounded-xl border-2 border-sprossa-green px-4 text-sm font-bold text-sprossa-green hover:bg-sprossa-sage">

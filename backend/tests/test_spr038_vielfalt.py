@@ -17,7 +17,7 @@ derselben Monatsschleife wie `generate_and_persist_monthly_plan` aufgerufen
 """
 from datetime import date, timedelta
 from types import SimpleNamespace
-from uuid import uuid4
+import uuid
 
 from app.services.plan_generator import (
     MAX_INGREDIENT_STREAK,
@@ -42,7 +42,11 @@ def _rezept(
     role: str = "main",
 ):
     return SimpleNamespace(
-        id=uuid4(),
+        # Deterministische ID: `_shuffle_for_week` sortiert nach `str(id)`,
+        # mit zufaelligen uuid4() ergab jeder Lauf eine andere Katalogfolge und
+        # dieser Test schlug sporadisch fehl (2 von 10 Laeufen auf unveraendertem
+        # Stand nachgemessen).
+        id=uuid.uuid5(uuid.NAMESPACE_URL, f"spr038:{title}"),
         title=title,
         tags=tags or [],
         recipe_role=role,

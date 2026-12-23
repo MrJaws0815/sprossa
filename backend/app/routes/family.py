@@ -232,6 +232,15 @@ async def set_favorite(
     households = await get_user_households(db, user_id)
     if not households:
         raise HTTPException(status_code=404, detail="Kein Haushalt gefunden.")
+    # BUG-6: unbekannte Rezept-ID sauber mit 404 beantworten - vorher lief der
+    # Fremdschluessel ins Leere und der Client bekam einen 500er.
+    from app.models.database import Recipe
+
+    existiert = (
+        await db.execute(select(Recipe.id).where(Recipe.id == recipe_id))
+    ).scalar_one_or_none()
+    if existiert is None:
+        raise HTTPException(status_code=404, detail="Rezept nicht gefunden.")
     hid = households[0].id
     if wunsch:
         await db.execute(
