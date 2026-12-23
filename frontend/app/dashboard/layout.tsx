@@ -26,7 +26,11 @@ export default function DashboardLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div className="mx-auto w-full max-w-[960px] px-4">
+    // UX 23.12.: Die Plan-Zeile enthielt sieben Elemente und brach bei 960 px
+    // um (Restetage 96 px statt 44 px hoch), obwohl auf einem 2061-px-Monitor
+    // ~1100 px ungenutzt blieben. Ab lg waechst die Inhaltsbreite gestuft mit;
+    // gemessen bricht bei 1334 px Zeilenbreite keine Zeile mehr um.
+    <div className="mx-auto w-full max-w-[960px] px-4 lg:max-w-[1120px] xl:max-w-[1240px]">
       {/* Ohne gueltige Sitzung zur Anmeldung statt leere Seite (Handy-Befund) */}
       <AuthGuard>
         {/* SPR-015: persistente Navigation – Desktop oben, Handy unten */}

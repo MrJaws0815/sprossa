@@ -7,7 +7,7 @@ import { trackEvent } from "../../lib/analytics";
 import { germanMonthYear, kwRange } from "../../lib/dates";
 import { istAktuellerMonat, monatAuswahl, monatsSchluessel, sortierePlaene } from "../../../lib/plans";
 import { formatNumber, formatPortions } from "../../lib/numbers";
-import { CalendarDays } from "lucide-react";
+import { ArrowLeftRight, CalendarDays, CircleSlash, RotateCcw } from "lucide-react";
 const dayNames = ["Montag","Dienstag","Mittwoch","Donnerstag","Freitag","Samstag","Sonntag"];
 
 /**
@@ -79,8 +79,8 @@ function resteVonLabel(s: any): string {
 function ResteLegende() {
   return (
     <p className="mb-2 text-xs text-sprossa-muted">
-      <span aria-hidden="true">🔄</span> = Reste vom Vortag
-      <span className="ml-1 text-sprossa-muted/80">(am Folgetag erneut serviert)</span>
+      Zeilen mit <span className="rounded bg-sprossa-sage px-1.5 py-0.5 text-sprossa-dark">Reste von …</span>{" "}
+      sind der Vortag – am Folgetag erneut serviert.
     </p>
   );
 }
@@ -836,9 +836,18 @@ export default function PlanPage() {
             .map((s:any) => {
             const scaled = scaledServingsLabel(s);
             return (
-              <div key={s.id} className="border-b border-sprossa-ink/10 py-2">
-                <div className="flex justify-between items-center gap-2">
-                <span className="font-medium text-sprossa-ink">
+              <div
+                key={s.id}
+                // Restetage leicht abgesetzt: sie sind eine Folge des Kochtags,
+                // keine eigenstaendige Mahlzeit (ruhigeres Bild, klarere Ordnung).
+                className={`border-b border-sprossa-ink/10 ${s.is_repeat ? "-mx-2 rounded-lg bg-sprossa-sage/25 px-2" : ""}`}
+              >
+                {/* UX 23.12.: festes Zeilenraster statt einer Flex-Reihe mit bis
+                    zu sieben Elementen. Spalten: Tag | Stern | Inhalt | Aktionen.
+                    Auf kleinen Screens rutschen Inhalt und Aktionen bewusst in
+                    eigene Zeilen (order), statt zufaellig umzubrechen. */}
+                <div className="grid grid-cols-[1fr_auto_auto] items-center gap-x-2 gap-y-1 py-2.5 lg:grid-cols-[6.5rem_2.75rem_minmax(0,1fr)_auto] lg:gap-x-3">
+                <span className="order-1 text-sm font-medium text-sprossa-ink">
                   {(() => {
                     // S-01: Wochentag aus dem echten Datum ableiten
                     // (Fallback: day_of_week).
@@ -874,63 +883,89 @@ export default function PlanPage() {
                     );
                   })()}
                 </span>
-                <div className="flex flex-wrap items-center justify-end gap-2">
-                  {/* F4: Favorit toggeln, ohne die Seite zu verlassen */}
-                  <button
-                    type="button"
-                    onClick={() => toggleFavorit(s.recipe_id, s.recipe_title)}
-                    aria-pressed={!!s.is_favorite}
-                    aria-label={
-                      s.is_favorite
-                        ? `${s.recipe_title || "Dieses Gericht"} aus Favoriten entfernen`
-                        : `${s.recipe_title || "Dieses Gericht"} zu Favoriten hinzufügen`
-                    }
-                    title={s.is_favorite ? "Favorit entfernen" : "Zu Favoriten"}
-                    disabled={favoritLaeuft.has(s.recipe_id)}
-                    className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-lg transition-colors disabled:opacity-60 ${
-                      s.is_favorite
-                        ? "text-sprossa-green"
-                        : "text-sprossa-muted/50 hover:text-sprossa-green"
-                    }`}
-                  >
-                    {s.is_favorite ? "★" : "☆"}
-                  </button>
-                  <a href={"/dashboard/recipes/"+s.recipe_id+"?multiplier="+(s.servings_multiplier ?? 1)} className={"inline-flex flex-wrap items-center gap-2 text-sm font-medium hover:underline transition-colors " + (s.status === "skipped" ? "text-sprossa-muted line-through decoration-sprossa-muted/50" : "text-sprossa-green hover:text-sprossa-dark")}>
+                {/* F4: Favorit toggeln, ohne die Seite zu verlassen */}
+                <button
+                  type="button"
+                  onClick={() => toggleFavorit(s.recipe_id, s.recipe_title)}
+                  aria-pressed={!!s.is_favorite}
+                  aria-label={
+                    s.is_favorite
+                      ? `${s.recipe_title || "Dieses Gericht"} aus Favoriten entfernen`
+                      : `${s.recipe_title || "Dieses Gericht"} zu Favoriten hinzufügen`
+                  }
+                  title={s.is_favorite ? "Favorit entfernen" : "Zu Favoriten"}
+                  disabled={favoritLaeuft.has(s.recipe_id)}
+                  className={`order-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-lg transition-colors disabled:opacity-60 ${
+                    s.is_favorite
+                      ? "text-sprossa-green"
+                      : "text-sprossa-muted/50 hover:text-sprossa-green"
+                  }`}
+                >
+                  {s.is_favorite ? "★" : "☆"}
+                </button>
+                {/* Inhalt: Herkunft (Reste), Gerichtname, Portionen */}
+                <div className="order-4 col-span-3 min-w-0 lg:order-3 lg:col-span-1">
+                  <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                     {/* SPR-008: Reste-Slots nennen den Quelltag im Klartext. */}
                     {s.is_repeat && (
                       <span className="rounded-md bg-sprossa-sage px-2 py-0.5 text-xs font-semibold text-sprossa-dark">
-                        <span aria-hidden="true">🔄</span> {resteVonLabel(s)}
+                        {resteVonLabel(s)}
                       </span>
                     )}
-                    <span>{s.is_repeat ? "" : "🍽 "}{s.recipe_title || "Rezept wird geladen…"}</span>
-                  </a>
-                  {scaled && (
-                    <span className="rounded-md bg-sprossa-sage px-2 py-0.5 text-xs font-medium text-sprossa-dark">
-                      {scaled}
-                    </span>
-                  )}
-                  {s.status === "skipped" ? (
-                    <>
+                    <a
+                      href={"/dashboard/recipes/" + s.recipe_id + "?multiplier=" + (s.servings_multiplier ?? 1)}
+                      className={
+                        "min-w-0 text-sm font-medium hover:underline transition-colors " +
+                        (s.status === "skipped"
+                          ? "text-sprossa-muted"
+                          : "text-sprossa-green hover:text-sprossa-dark")
+                      }
+                    >
+                      {/* BUG-6: nur der Gerichtname wird durchgestrichen */}
+                      <span className={s.status === "skipped" ? "line-through decoration-sprossa-muted/50" : ""}>
+                        {s.recipe_title || "Rezept wird geladen…"}
+                      </span>
+                    </a>
+                    {s.status === "skipped" && (
                       <span className="rounded-md bg-sprossa-muted/15 px-2 py-0.5 text-xs font-semibold text-sprossa-muted">
                         {s.is_repeat ? "Reste ausgelassen" : "übersprungen"}
                       </span>
-                      <button
-                        onClick={() => handleSkip(s.id, false)}
-                        disabled={skippingSlotId === s.id}
-                        className="min-h-[44px] rounded-lg border border-sprossa-green px-3 text-xs font-bold text-sprossa-green hover:bg-sprossa-green hover:text-white disabled:opacity-50 transition-colors"
-                      >
+                    )}
+                    {/* Portionen als ruhiger Zusatz hinter dem Titel statt als
+                        gruenes Badge in der Aktionszone - und ohne eigene Zeile,
+                        damit alle sieben Tage gleich hoch bleiben. */}
+                    {scaled && (
+                      <span className="text-xs text-sprossa-muted">
+                        · {scaled.replace("angepasst: ", "")}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <div className="order-3 flex items-center justify-end gap-1.5 lg:order-4">
+                  {s.status === "skipped" ? (
+                    <button
+                      onClick={() => handleSkip(s.id, false)}
+                      disabled={skippingSlotId === s.id}
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-sprossa-green px-2.5 text-xs font-bold text-sprossa-green hover:bg-sprossa-green hover:text-white disabled:opacity-50 transition-colors"
+                    >
+                      <RotateCcw className="size-4 shrink-0" aria-hidden="true" />
+                      <span className="sr-only md:not-sr-only">
                         {skippingSlotId === s.id ? "…" : "Doch kochen"}
-                      </button>
-                    </>
+                      </span>
+                    </button>
                   ) : (
                     <>
                       <button
                         onClick={() => openSwapSheet(s.id)}
                         disabled={swappingSlotId === s.id}
                         // min-h 44px: mit dem Wagen in der Hand trifft niemand 26 px
-                        className="min-h-[44px] rounded-lg border border-sprossa-green px-3 text-xs font-bold text-sprossa-green hover:bg-sprossa-green hover:text-white disabled:opacity-50 transition-colors"
+                        title="Anderes Gericht für diesen Tag wählen"
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-sprossa-green px-2.5 text-xs font-bold text-sprossa-green hover:bg-sprossa-green hover:text-white disabled:opacity-50 transition-colors"
                       >
-                        {swappingSlotId === s.id ? "…" : "Tauschen"}
+                        <ArrowLeftRight className="size-4 shrink-0" aria-hidden="true" />
+                        <span className="sr-only md:not-sr-only">
+                          {swappingSlotId === s.id ? "…" : "Tauschen"}
+                        </span>
                       </button>
                       <button
                         onClick={() => handleSkip(s.id, true)}
@@ -942,9 +977,12 @@ export default function PlanPage() {
                             ? "Reste auslassen – die Einkaufsliste bleibt unverändert"
                             : "Selbst kochen – die Zutaten dieses Gerichts verschwinden aus der Einkaufsliste"
                         }
-                        className="min-h-[44px] rounded-lg border border-sprossa-muted/40 px-3 text-xs font-semibold text-sprossa-muted hover:border-sprossa-muted hover:text-sprossa-ink disabled:opacity-50 transition-colors"
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-sprossa-muted/40 px-2.5 text-xs font-semibold text-sprossa-muted hover:border-sprossa-muted hover:text-sprossa-ink disabled:opacity-50 transition-colors"
                       >
-                        {skippingSlotId === s.id ? "…" : "Selbst kochen"}
+                        <CircleSlash className="size-4 shrink-0" aria-hidden="true" />
+                        <span className="sr-only md:not-sr-only">
+                          {skippingSlotId === s.id ? "…" : "Selbst kochen"}
+                        </span>
                       </button>
                     </>
                   )}
