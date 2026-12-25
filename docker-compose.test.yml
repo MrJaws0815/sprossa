@@ -61,6 +61,10 @@ services:
       DASHBOARD_PASSWORD: "DW98AAXqQG6QszX"
       # MM_SMTP_USERNAME + MM_SMTP_PASSWORD kommen via env_file (.env.test):
       # NICHT hier interpolieren, sonst überschreibt die leere Interpolation den Wert.
+      # F2: eigene Rezeptfotos liegen in einem eigenen Volume, nicht im Image.
+      MM_MEDIA_DIR: "/srv/sprossa/media"
+    volumes:
+      - media_recipes:/srv/sprossa/media
     ports:
       - "127.0.0.1:8100:8000"
     depends_on:
@@ -98,3 +102,4 @@ services:
 
 volumes:
   sprossa_test_pgdata:
+  media_recipes:

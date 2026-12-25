@@ -35,6 +35,10 @@ services:
       MM_SMTP_USERNAME: "${MM_SMTP_USERNAME:-}"
       MM_SMTP_PASSWORD: "${MM_SMTP_PASSWORD:-}"
       MM_SMTP_FROM: "${MM_SMTP_FROM:-hallo@sprossa.de}"
+      # F2: eigene Rezeptfotos im eigenen Volume (nicht im Image, ueberlebt Deploys)
+      MM_MEDIA_DIR: "/srv/sprossa/media"
+    volumes:
+      - media_recipes:/srv/sprossa/media
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
@@ -68,3 +72,4 @@ services:
 
 volumes:
   pgdata:
+  media_recipes:

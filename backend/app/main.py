@@ -129,3 +129,24 @@ app.include_router(track_router, prefix="/api/v1")
 # im Code (Modell FeedbackMessage samt Tabelle existiert weiter), wird aber
 # nicht mehr oeffentlich angeboten - weniger Angriffsflaeche.
 app.include_router(feedback_board_router, prefix="/api/v1")
+
+
+# ─── F2: hochgeladene Rezeptfotos ─────────────────────────────────────────
+# Bewusst OHNE /api/v1-Prefix: Caddy leitet /media/recipes/* unveraendert an
+# das Backend (siehe deploy/Caddyfile.b1, Block 2b). Ein Pfad unter /api/v1
+# waere ueber die Aussen-URL nicht erreichbar.
+@app.get("/media/recipes/{dateiname}")
+async def rezept_bild(dateiname: str):
+    import os
+    from pathlib import Path
+
+    from fastapi.responses import FileResponse
+
+    if not dateiname.endswith(".webp") or "/" in dateiname or ".." in dateiname:
+        raise HTTPException(status_code=404, detail="Nicht gefunden.")
+    pfad = Path(os.getenv("MM_MEDIA_DIR", "/srv/sprossa/media")) / "recipes" / dateiname
+    if not pfad.is_file():
+        raise HTTPException(status_code=404, detail="Nicht gefunden.")
+    return FileResponse(
+        pfad, media_type="image/webp", headers={"Cache-Control": "public, max-age=300"}
+    )

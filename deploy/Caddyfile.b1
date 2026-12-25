@@ -78,6 +78,14 @@ sprossa.de {
 		reverse_proxy 127.0.0.1:3000
 	}
 
+	# ── 2b) Eigene Rezeptfotos (F2) -> Backend-Volume ──
+	# Liegt VOR @shared, sonst greift die Landing-/App-Aufloesung und die
+	# Uploads aus /srv/sprossa/media/recipes sind nicht erreichbar.
+	handle /media/recipes/* {
+		header Cache-Control "public, max-age=300"
+		reverse_proxy 127.0.0.1:8000
+	}
+
 	# ── 3) Gemeinsame Asset-Pfade: zuerst Landing-Export, sonst App ──
 	# Verhindert, dass die Landingpage ihre eigenen _next/*-Chunks an die App verliert.
 	@shared path /_next/* /fonts/* /media/*
