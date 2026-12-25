@@ -1,24 +1,31 @@
 """Recipe + Ingredient + Plan + Grocery API-Routen (Postgres-persistent)."""
+import io
+import os
 import secrets
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 from uuid import UUID
 from typing import Optional
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Body, Depends, File, HTTPException, Query, Response, UploadFile
 from fastapi.responses import StreamingResponse
+from PIL import Image, ImageOps
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import delete as sa_delete, func, select
+from sqlalchemy import delete as sa_delete, func, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.database import (
     GroceryItem,
     GroceryList,
+    Ingredient,
     MealSlot,
     MonthlyPlan,
     PantryItem,
     PlanSnapshot,
+    Recipe,
     RecipeFavorite,
+    RecipeIngredient,
     RecipeRating,
     WeeklyPlan,
 )
@@ -28,8 +35,14 @@ from app.core.dependencies import get_current_user_id
 from app.jobs.plan_lifecycle import plan_lifecycle_status
 from app.services.pack_sizes import kaufmenge
 from app.services.enrich import allergene_anzeigen, tags_anzeigen
+from app.core.allergens import erkenne_allergene
+from app.services.recipe_input import (
+    fasse_zutaten_zusammen,
+    normalisiere_schritte,
+    normalisiere_tags,
+)
 from app.schemas.api import (
-    RecipeCreate, RecipeOut, IngredientCreate, IngredientOut,
+    RecipeCreate, RecipeUpdate, RecipeOut, IngredientCreate, IngredientOut,
     MonthlyPlanCreate, MonthlyPlanOut,
     GroceryListOut, GroceryItemOut,
     WeeklyPlanOut, MealSlotOut,
@@ -92,16 +105,48 @@ def _plan_stats(plan) -> tuple[str, int, int]:
 @router.post("/ingredients", response_model=IngredientOut, status_code=201)
 async def create_ingredient(
     body: IngredientCreate,
+    response: Response,
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
-    repo = IngredientRepository(db)
-    ingredient = await repo.create(
-        name=body.name,
-        category=body.category,
-        unit_default=body.unit_default,
-        storage=body.storage,
+    """REZ-001: Zutat anlegen — haushaltsbezogen, mit Kategorie-Fallback.
+
+    Vorher war `category` Pflicht (422, wenn das Frontend nur den Namen schickt)
+    und die Zutat landete im globalen Katalog — also bei allen Haushalten.
+    """
+    name = (body.name or "").strip()
+    if len(name) < 2:
+        raise HTTPException(status_code=422, detail="Zutatenname muss mindestens 2 Zeichen haben.")
+
+    households = await get_user_households(db, user_id)
+    if not households:
+        raise HTTPException(status_code=404, detail="Kein Haushalt gefunden.")
+    hid = households[0].id
+
+    # Schon vorhanden? Katalog zuerst, dann eigene Zutat.
+    vorhanden = await db.scalar(
+        select(Ingredient).where(
+            func.lower(Ingredient.name) == name.lower(),
+            or_(Ingredient.household_id.is_(None), Ingredient.household_id == hid),
+        )
     )
+    if vorhanden is not None:
+        response.status_code = 200
+        return IngredientOut(
+            id=vorhanden.id, name=vorhanden.name, category=vorhanden.category,
+            unit_default=vorhanden.unit_default, storage=vorhanden.storage,
+        )
+
+    ingredient = Ingredient(
+        name=name[:200],
+        category=(body.category or "Sonstiges").strip() or "Sonstiges",
+        unit_default=body.unit_default or "Stück",
+        storage=body.storage,
+        household_id=hid,
+    )
+    db.add(ingredient)
+    await db.commit()
+    await db.refresh(ingredient)
     return IngredientOut(
         id=ingredient.id,
         name=ingredient.name,
@@ -116,41 +161,37 @@ async def list_ingredients(
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
-    repo = IngredientRepository(db)
-    ingredients = await repo.get_all(order_by=repo.model_class.name)
+    """Katalog (household_id NULL) + eigene Zutaten des Haushalts."""
+    households = await get_user_households(db, user_id)
+    hid = households[0].id if households else None
+
+    stmt = select(Ingredient).where(Ingredient.household_id.is_(None))
+    if hid is not None:
+        stmt = select(Ingredient).where(
+            or_(Ingredient.household_id.is_(None), Ingredient.household_id == hid)
+        )
+    rows = (await db.execute(stmt.order_by(Ingredient.name))).scalars().all()
     return [
         IngredientOut(
             id=i.id, name=i.name, category=i.category,
             unit_default=i.unit_default, storage=i.storage,
         )
-        for i in ingredients
+        for i in rows
     ]
 
 
 # ─── Recipes ──────────────────────────────────────────────────────────────
 
-@router.post("/recipes", response_model=RecipeOut, status_code=201)
-async def create_recipe(
-    body: RecipeCreate,
-    user_id: str = Depends(get_current_user_id),
-    db: AsyncSession = Depends(get_db),
-):
-    repo = RecipeRepository(db)
-    recipe = await repo.create(
-        household_id=UUID(user_id),
-        title=body.title,
-        description=body.description,
-        servings=body.servings,
-        prep_time_minutes=body.prep_time_minutes,
-        cook_time_minutes=body.cook_time_minutes,
-        difficulty=body.difficulty,
-        instructions=body.instructions,
-        kid_friendly_tip=body.kid_friendly_tip,
-        cook_once_eat_twice=body.cook_once_eat_twice,
-        tags=body.tags or [],
-    )
+MAX_EIGENE_REZEPTE = 50
+
+
+def _rezept_out(recipe) -> RecipeOut:
+    """Listen-Darstellung eines Rezepts (ohne Zutaten) — lokal, weil
+    `routes/recipes.py` sein eigenes `_recipe_out` hat und ein Import dort
+    einen Zyklus erzeugen würde."""
     return RecipeOut(
-        id=recipe.id, title=recipe.title,
+        id=recipe.id,
+        title=recipe.title,
         description=recipe.description,
         image_url=recipe.image_url,
         servings=recipe.servings,
@@ -160,9 +201,319 @@ async def create_recipe(
         instructions=recipe.instructions,
         kid_friendly_tip=recipe.kid_friendly_tip,
         cook_once_eat_twice=recipe.cook_once_eat_twice,
-        tags=recipe.tags or [],
+        tags=list(recipe.tags or []),
+        tag_labels=tags_anzeigen(list(recipe.tags or [])),
+        allergens=list(recipe.allergens or []),
+        allergen_labels=allergene_anzeigen(list(recipe.allergens or [])),
         created_at=recipe.created_at,
+        is_own=bool(recipe.is_user_created),
+        source="household" if recipe.is_user_created else "catalog",
+        role=recipe.recipe_role or "main",
+        image_source=recipe.image_source,
     )
+
+
+@router.post("/recipes", response_model=RecipeOut, status_code=201)
+async def create_recipe(
+    body: RecipeCreate,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """F2: eigenes Rezept anlegen — mit Zutaten, in einem Haushalt, in einer Transaktion.
+
+    Vorher wurde `household_id=UUID(user_id)` gesetzt (Nutzer-ID als Haushalt),
+    und `body.ingredients` wurde ignoriert: das Rezept landete im falschen
+    Haushalt und hatte keine Zutaten — damit war es weder einkaufbar noch
+    naehrwertfaehig.
+    """
+    households = await get_user_households(db, user_id)
+    if not households:
+        raise HTTPException(status_code=404, detail="Kein Haushalt gefunden.")
+    hid = households[0].id
+
+    vorhanden = await db.scalar(
+        select(func.count())
+        .select_from(Recipe)
+        .where(Recipe.household_id == hid, Recipe.is_user_created.is_(True))
+    )
+    if (vorhanden or 0) >= MAX_EIGENE_REZEPTE:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Limit erreicht: maximal {MAX_EIGENE_REZEPTE} eigene Rezepte pro Haushalt.",
+        )
+
+    titel = (body.title or "").strip()
+    if len(titel) < 3:
+        raise HTTPException(status_code=422, detail="Titel muss mindestens 3 Zeichen haben.")
+    if body.servings < 1 or body.servings > 20:
+        raise HTTPException(status_code=422, detail="Portionen müssen zwischen 1 und 20 liegen.")
+
+    # REZ-010: gleiche Zutat + gleiche Einheit zusammenfassen
+    zeilen = fasse_zutaten_zusammen(list(body.ingredients))
+
+    # Zutaten pruefen und Namen/Kategorien fuer Allergene und Diaet-Tags holen
+    zutaten_ids = [z.ingredient_id for z in zeilen]
+    namen: dict[UUID, str] = {}
+    kategorien: list[str] = []
+    if zutaten_ids:
+        rows = await db.execute(
+            select(Ingredient.id, Ingredient.name, Ingredient.category).where(
+                Ingredient.id.in_(zutaten_ids),
+                or_(Ingredient.household_id.is_(None), Ingredient.household_id == hid),
+            )
+        )
+        daten = {r[0]: (r[1], r[2]) for r in rows.all()}
+        namen = {k: v[0] for k, v in daten.items()}
+        kategorien = [v[1] for v in daten.values() if v[1]]
+        fehlend = [str(i) for i in zutaten_ids if i not in daten]
+        if fehlend:
+            raise HTTPException(
+                status_code=422, detail=f"Unbekannte Zutat: {', '.join(fehlend[:3])}"
+            )
+
+    gesamtzeit = (body.prep_time_minutes or 0) + (body.cook_time_minutes or 0)
+    recipe = Recipe(
+        household_id=hid,
+        created_by=UUID(user_id),
+        is_user_created=True,
+        title=titel[:200],
+        description=(body.description or None),
+        servings=body.servings,
+        prep_time_minutes=body.prep_time_minutes,
+        cook_time_minutes=body.cook_time_minutes,
+        difficulty=body.difficulty or "easy",
+        instructions=normalisiere_schritte(body.instructions),
+        kid_friendly_tip=(body.kid_friendly_tip or None),
+        cook_once_eat_twice=bool(body.cook_once_eat_twice),
+        recipe_role=(body.role if body.role in ("main", "side") else "main"),
+        tags=normalisiere_tags(body.tags, kategorien, gesamtzeit),
+        allergens=erkenne_allergene([namen[i] for i in zutaten_ids if i in namen], body.tags),
+    )
+    db.add(recipe)
+    await db.flush()
+
+    for z in zeilen:
+        db.add(
+            RecipeIngredient(
+                recipe_id=recipe.id,
+                ingredient_id=z.ingredient_id,
+                quantity=z.quantity,
+                unit=z.unit,
+                is_optional=bool(z.is_optional),
+                substitution_ingredient_id=z.substitution_ingredient_id,
+                substitution_note=z.substitution_note,
+            )
+        )
+
+    await db.commit()
+    await db.refresh(recipe)
+    return _rezept_out(recipe)
+
+
+@router.patch("/recipes/{recipe_id}", response_model=RecipeOut)
+async def update_recipe(
+    recipe_id: UUID,
+    body: RecipeUpdate,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """REZ-003: eigenes Rezept bearbeiten (nur der eigene Haushalt)."""
+    households = await get_user_households(db, user_id)
+    if not households:
+        raise HTTPException(status_code=404, detail="Kein Haushalt gefunden.")
+    hid = households[0].id
+
+    recipe = await db.get(Recipe, recipe_id)
+    if recipe is None or recipe.household_id != hid:
+        raise HTTPException(status_code=404, detail="Rezept nicht gefunden.")
+    if not recipe.is_user_created:
+        raise HTTPException(status_code=403, detail="Katalogrezepte lassen sich nicht ändern.")
+
+    if body.title is not None:
+        titel = body.title.strip()
+        if len(titel) < 3:
+            raise HTTPException(status_code=422, detail="Titel muss mindestens 3 Zeichen haben.")
+        recipe.title = titel[:200]
+    if body.description is not None:
+        recipe.description = body.description or None
+    if body.servings is not None:
+        recipe.servings = body.servings
+    if body.prep_time_minutes is not None:
+        recipe.prep_time_minutes = body.prep_time_minutes
+    if body.cook_time_minutes is not None:
+        recipe.cook_time_minutes = body.cook_time_minutes
+    if body.difficulty is not None:
+        recipe.difficulty = body.difficulty
+    if body.instructions is not None:
+        recipe.instructions = normalisiere_schritte(body.instructions)
+    if body.kid_friendly_tip is not None:
+        recipe.kid_friendly_tip = body.kid_friendly_tip or None
+    if body.cook_once_eat_twice is not None:
+        recipe.cook_once_eat_twice = bool(body.cook_once_eat_twice)
+    if body.role is not None and body.role in ("main", "side"):
+        recipe.recipe_role = body.role
+
+    # Zutaten ersetzen, wenn mitgeschickt (gleiche Regeln wie beim Anlegen)
+    kategorien: list[str] = []
+    namen: dict[UUID, str] = {}
+    if body.ingredients is not None:
+        zeilen = fasse_zutaten_zusammen(list(body.ingredients))
+        ids = [z.ingredient_id for z in zeilen]
+        if ids:
+            rows = await db.execute(
+                select(Ingredient.id, Ingredient.name, Ingredient.category).where(
+                    Ingredient.id.in_(ids),
+                    or_(Ingredient.household_id.is_(None), Ingredient.household_id == hid),
+                )
+            )
+            daten = {r[0]: (r[1], r[2]) for r in rows.all()}
+            namen = {k: v[0] for k, v in daten.items()}
+            kategorien = [v[1] for v in daten.values() if v[1]]
+            fehlend = [str(i) for i in ids if i not in daten]
+            if fehlend:
+                raise HTTPException(
+                    status_code=422, detail=f"Unbekannte Zutat: {', '.join(fehlend[:3])}"
+                )
+        await db.execute(sa_delete(RecipeIngredient).where(RecipeIngredient.recipe_id == recipe.id))
+        for z in zeilen:
+            db.add(
+                RecipeIngredient(
+                    recipe_id=recipe.id,
+                    ingredient_id=z.ingredient_id,
+                    quantity=z.quantity,
+                    unit=z.unit,
+                    is_optional=bool(z.is_optional),
+                    substitution_ingredient_id=z.substitution_ingredient_id,
+                    substitution_note=z.substitution_note,
+                )
+            )
+        recipe.allergens = erkenne_allergene(
+            [namen[i] for i in ids if i in namen], body.tags if body.tags is not None else recipe.tags
+        )
+    else:
+        vorhandene = (
+            await db.execute(
+                select(Ingredient.category)
+                .join(RecipeIngredient, RecipeIngredient.ingredient_id == Ingredient.id)
+                .where(RecipeIngredient.recipe_id == recipe.id)
+            )
+        ).scalars().all()
+        kategorien = [k for k in vorhandene if k]
+
+    if body.tags is not None:
+        gesamtzeit = (recipe.prep_time_minutes or 0) + (recipe.cook_time_minutes or 0)
+        recipe.tags = normalisiere_tags(body.tags, kategorien, gesamtzeit)
+
+    await db.commit()
+    await db.refresh(recipe)
+    return _rezept_out(recipe)
+
+
+def _medien_pfad() -> Path:
+    """Ablage fuer hochgeladene Rezeptbilder (Volume, per Env ueberschreibbar)."""
+    basis = Path(os.getenv("MM_MEDIA_DIR", "/srv/sprossa/media"))
+    pfad = basis / "recipes"
+    pfad.mkdir(parents=True, exist_ok=True)
+    return pfad
+
+
+@router.post("/recipes/{recipe_id}/image", response_model=dict)
+async def upload_recipe_image(
+    recipe_id: UUID,
+    file: UploadFile = File(...),
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """F2: Foto zu einem eigenen Rezept hochladen (multipart).
+
+    Serverseitig auf 1200x800 beschnitten, als WebP q82 gespeichert, unter
+    `/media/recipes/<id>.webp` ausgeliefert. Nur eigene Rezepte, max. 8 MB.
+    """
+    households = await get_user_households(db, user_id)
+    if not households:
+        raise HTTPException(status_code=404, detail="Kein Haushalt gefunden.")
+    hid = households[0].id
+
+    recipe = await db.get(Recipe, recipe_id)
+    if recipe is None or recipe.household_id != hid:
+        raise HTTPException(status_code=404, detail="Rezept nicht gefunden.")
+    if not recipe.is_user_created:
+        raise HTTPException(
+            status_code=403, detail="Nur eigene Rezepte können ein eigenes Foto bekommen."
+        )
+
+    rohdaten = await file.read(8 * 1024 * 1024 + 1)
+    if len(rohdaten) > 8 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Bild ist größer als 8 MB.")
+    if not rohdaten:
+        raise HTTPException(status_code=422, detail="Keine Bilddatei erhalten.")
+
+    try:
+        bild = Image.open(io.BytesIO(rohdaten))
+        bild = ImageOps.exif_transpose(bild).convert("RGB")
+    except Exception:
+        raise HTTPException(
+            status_code=415, detail="Bildformat nicht lesbar (erlaubt: JPEG, PNG, WebP, HEIC)."
+        )
+
+    # Auf 1200x800 zuschneiden (mittig), dann als WebP speichern
+    ziel = (1200, 800)
+    bild = ImageOps.fit(bild, ziel, method=Image.LANCZOS, centering=(0.5, 0.5))
+    name = f"{recipe.id}.webp"
+    ziel_pfad = _medien_pfad() / name
+    bild.save(ziel_pfad, "WEBP", quality=82, method=6)
+
+    recipe.image_url = f"/media/recipes/{name}"
+    recipe.image_source = "household"
+    await db.commit()
+
+    return {
+        "image_url": recipe.image_url,
+        "image_source": recipe.image_source,
+        "bytes": ziel_pfad.stat().st_size,
+    }
+
+
+@router.delete("/recipes/{recipe_id}", status_code=204)
+async def delete_recipe(
+    recipe_id: UUID,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """F2: eigenes Rezept löschen — nur solange es nicht im Plan steht."""
+    households = await get_user_households(db, user_id)
+    if not households:
+        raise HTTPException(status_code=404, detail="Kein Haushalt gefunden.")
+    hid = households[0].id
+
+    recipe = await db.get(Recipe, recipe_id)
+    if recipe is None or recipe.household_id != hid:
+        raise HTTPException(status_code=404, detail="Rezept nicht gefunden.")
+    if not recipe.is_user_created:
+        raise HTTPException(status_code=403, detail="Katalogrezepte lassen sich nicht löschen.")
+
+    im_plan = await db.scalar(
+        select(func.count()).select_from(MealSlot).where(MealSlot.recipe_id == recipe_id)
+    )
+    if im_plan:
+        raise HTTPException(
+            status_code=409,
+            detail="Das Rezept steht noch im Plan. Erst dort tauschen oder überspringen.",
+        )
+
+    if recipe.image_source == "household":
+        bild = _medien_pfad() / f"{recipe.id}.webp"
+        try:
+            bild.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+    await db.execute(sa_delete(RecipeFavorite).where(RecipeFavorite.recipe_id == recipe_id))
+    await db.execute(sa_delete(RecipeRating).where(RecipeRating.recipe_id == recipe_id))
+    await db.delete(recipe)
+    await db.commit()
+    return None
+
 
 
 @router.post("/recipes/{recipe_id}/rating", status_code=204)

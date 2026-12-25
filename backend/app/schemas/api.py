@@ -121,7 +121,9 @@ class MemberOut(BaseModel):
 
 class IngredientCreate(BaseModel):
     name: str
-    category: str
+    # REZ-001: optional — der Wizard schickt nur den Namen. Ohne Kategorie
+    # landete die Zutat vorher in einem 422 und war nicht anlegbar.
+    category: str = "Sonstiges"
     unit_default: str = "Stück"
     storage: Optional[str] = None
 
@@ -151,15 +153,35 @@ class RecipeIngredientCreate(BaseModel):
 class RecipeCreate(BaseModel):
     title: str
     description: Optional[str] = None
-    servings: int = 4
-    prep_time_minutes: Optional[int] = None
-    cook_time_minutes: Optional[int] = None
+    servings: int = Field(4, ge=1, le=50)
+    # REZ-004: Zeiten wurden ungeprueft gespeichert (-5 und 99999 kamen durch).
+    prep_time_minutes: Optional[int] = Field(None, ge=0, le=1440)
+    cook_time_minutes: Optional[int] = Field(None, ge=0, le=1440)
     difficulty: str = "easy"
     instructions: Optional[str] = None
     kid_friendly_tip: Optional[str] = None
     cook_once_eat_twice: bool = False
+    # REZ-006: Rolle wurde im Wizard angeboten, aber nie gesendet/gespeichert.
+    role: str = "main"
     tags: Optional[list[str]] = []
     ingredients: list[RecipeIngredientCreate] = []
+
+
+class RecipeUpdate(BaseModel):
+    """REZ-003: Bearbeiten eines eigenen Rezepts (alle Felder optional)."""
+
+    title: Optional[str] = None
+    description: Optional[str] = None
+    servings: Optional[int] = Field(None, ge=1, le=50)
+    prep_time_minutes: Optional[int] = Field(None, ge=0, le=1440)
+    cook_time_minutes: Optional[int] = Field(None, ge=0, le=1440)
+    difficulty: Optional[str] = None
+    instructions: Optional[str] = None
+    kid_friendly_tip: Optional[str] = None
+    cook_once_eat_twice: Optional[bool] = None
+    role: Optional[str] = None
+    tags: Optional[list[str]] = None
+    ingredients: Optional[list[RecipeIngredientCreate]] = None
 
 
 class RecipeIngredientOut(BaseModel):
@@ -210,6 +232,12 @@ class RecipeOut(BaseModel):
     created_at: datetime
     # F4: Favorit dieses Haushalts (Lesezeichen, unabhaengig von der Bewertung)
     is_favorite: bool = False
+    # REZ-017: Besitz/Sichtbarkeit, damit das UI Bearbeiten/Löschen und das
+    # Badge „Eigenes Rezept" ohne Raten entscheiden kann.
+    is_own: bool = False
+    source: str = "catalog"
+    role: str = "main"
+    image_source: Optional[str] = None
 
     class Config:
         from_attributes = True

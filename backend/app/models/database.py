@@ -125,10 +125,16 @@ class Ingredient(Base):
     __tablename__ = "ingredients"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
-    name: Mapped[str] = mapped_column(String(200), unique=True, nullable=False)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
     category: Mapped[str] = mapped_column(String(50), nullable=False)  # stores IngredientCategory values
     unit_default: Mapped[str] = mapped_column(String(20), default="Stück")
     storage: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)  # "Kühlschrank", "Vorrat", "Tiefkühler"
+    # REZ-001: NULL = Katalogzutat (fuer alle sichtbar), gesetzt = eigene Zutat
+    # des Haushalts. Eindeutigkeit: Katalognamen global, eigene je Haushalt
+    # (partielle Indizes uq_ingredients_catalog_name / _household_name).
+    household_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("households.id", ondelete="CASCADE"), nullable=True, index=True
+    )
 
     recipe_ingredients: Mapped[list["RecipeIngredient"]] = relationship(
         "RecipeIngredient", back_populates="ingredient",
@@ -163,6 +169,16 @@ class Recipe(Base):
     tags: Mapped[Optional[list[str]]] = mapped_column(ARRAY(String), nullable=True, default=list)
     # F-06: 14 EU-Hauptallergene, auf Zutatenebene erkannt (core/allergens.py)
     allergens: Mapped[Optional[list[str]]] = mapped_column(ARRAY(String), nullable=True, default=list)
+    # F2: eigene Rezepte. Katalogrezepte haben keinen Urheber und
+    # is_user_created=False; image_source trennt gelieferte Bilder ('catalog')
+    # von selbst hochgeladenen ('household').
+    created_by: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    is_user_created: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false", nullable=False
+    )
+    image_source: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
 
     household: Mapped["Household"] = relationship("Household", back_populates="recipes")

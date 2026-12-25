@@ -50,6 +50,10 @@ def _recipe_out(recipe, is_favorite: bool = False) -> RecipeOut:
         allergen_labels=allergene_anzeigen(list(recipe.allergens or [])),
         created_at=recipe.created_at,
         is_favorite=is_favorite,
+        is_own=bool(getattr(recipe, "is_user_created", False)),
+        source="household" if getattr(recipe, "is_user_created", False) else "catalog",
+        role=getattr(recipe, "recipe_role", "main") or "main",
+        image_source=getattr(recipe, "image_source", None),
     )
 
 
@@ -163,4 +167,8 @@ async def get_recipe(
         ],
         created_at=recipe.created_at,
         is_favorite=ist_favorit,
+        is_own=bool(getattr(recipe, "is_user_created", False)),
+        source="household" if getattr(recipe, "is_user_created", False) else "catalog",
+        role=getattr(recipe, "recipe_role", "main") or "main",
+        image_source=getattr(recipe, "image_source", None),
     )
