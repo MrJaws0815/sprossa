@@ -39,6 +39,11 @@ function parseInstructions(raw: string | null | undefined): string[] {
   if (numbered.length >= 2) return numbered;
 
   if (/\n\s*\n/.test(text)) {
+    // REZ-002: Der Wizard verspricht „ein Schritt pro Zeile". Vorher wurde
+    // zuerst an Leerzeilen getrennt — dadurch wurden zwei Zeilen ohne
+    // Leerzeile dazwischen zu EINEM Schritt zusammengelegt.
+    const zeilen = text.split(/\n+/).map((s) => s.trim()).filter(Boolean);
+    if (zeilen.length > 1) return zeilen;
     return text.split(/\n\s*\n/).map((s) => s.trim()).filter(Boolean);
   }
 
@@ -68,6 +73,8 @@ export default function RecipeDetailPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [recipe, setRecipe] = useState<any>(null);
+  // REZ-003: Fehlermeldung beim Löschen (z. B. Rezept steht noch im Plan)
+  const [loeschFehler, setLoeschFehler] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   // SPR-017: Slug → Klartext aus GET /meta/vocabulary (dieselbe Quelle wie im
   // Katalog) + die Menge der Allergen-Slugs, damit sie nicht als Tag-Chips
@@ -152,6 +159,9 @@ export default function RecipeDetailPage() {
     ? rawMultiplier
     : 1;
   const isScaled = Math.abs(multiplier - 1) > 1e-6;
+  // REZ-016: Der Hinweis „Plan-Portionen" stimmt nur, wenn der Aufruf aus dem
+  // Plan kam — ein manuell gesetzter ?multiplier ist keine Plan-Portion.
+  const ausPlan = searchParams.get("von") === "plan";
 
   useEffect(() => {
     fetch(`${getApiBase()}/recipes/${params.id}?multiplier=${multiplier}`, { headers: authHeaders() })
@@ -269,10 +279,20 @@ export default function RecipeDetailPage() {
       <div className="mb-4"><Link href="/dashboard/recipes" className="text-sprossa-green text-sm hover:underline">← Alle Rezepte</Link></div>
 
       {recipe.image_url && (
+        // REZ-005: fehlt die Datei (404), bleibt ein Platzhalter statt eines
+        // kaputten Bild-Icons.
         <img
           src={recipe.image_url as string}
           alt={recipe.title}
-          className="mb-6 h-64 w-full rounded-2xl object-cover"
+          className="mb-6 h-64 w-full rounded-2xl bg-sprossa-sage object-cover"
+          onError={(e) => {
+            const el = e.currentTarget as HTMLImageElement;
+            el.style.display = "none";
+            el.insertAdjacentHTML(
+              "afterend",
+              `<div class="mb-6 flex h-40 w-full items-center justify-center rounded-2xl bg-sprossa-sage text-sm font-semibold text-sprossa-muted">Bild nicht verfügbar</div>`,
+            );
+          }}
         />
       )}
 
@@ -280,14 +300,53 @@ export default function RecipeDetailPage() {
       <div className="mb-6">
         <div className="flex flex-wrap items-center gap-3 mb-2">
           <h1 className="font-display text-3xl font-bold text-sprossa-ink">{recipe.title}</h1>
+          {recipe.is_own && (
+            // REZ-013: eigene Rezepte sind in der Detailansicht erkennbar
+            <span className="rounded-full bg-sprossa-terracotta/15 px-3 py-1 text-xs font-bold text-sprossa-terracotta">
+              Eigenes Rezept
+            </span>
+          )}
           {recipe.cook_once_eat_twice && (
             <span className="rounded-full bg-sprossa-sage px-3 py-1 text-xs font-bold text-sprossa-dark">⟲ Cook Once, Eat Twice</span>
           )}
         </div>
         <p className="text-sprossa-muted mb-4">{recipe.description}</p>
 
+        {/* REZ-003: eigene Rezepte bearbeiten und löschen */}
+        {recipe.is_own && (
+          <div className="mb-4 flex flex-wrap items-center gap-2">
+            <Link
+              href={`/dashboard/recipes/new?id=${recipe.id}`}
+              className="inline-flex min-h-11 items-center gap-2 rounded-full px-4 text-sm font-bold text-sprossa-dark ring-1 ring-sprossa-green hover:bg-sprossa-sage"
+            >
+              Bearbeiten
+            </Link>
+            <button
+              type="button"
+              onClick={async () => {
+                if (!window.confirm(`„${recipe.title}" wirklich löschen?`)) return;
+                const r = await fetch(`${getApiBase()}/recipes/${recipe.id}`, {
+                  method: "DELETE",
+                  headers: authHeaders(),
+                });
+                if (r.ok) { router.push("/dashboard/recipes"); return; }
+                const d = await r.json().catch(() => ({}));
+                setLoeschFehler(typeof d.detail === "string" ? d.detail : "Löschen fehlgeschlagen.");
+              }}
+              className="inline-flex min-h-11 items-center gap-2 rounded-full px-4 text-sm font-semibold text-sprossa-error ring-1 ring-sprossa-error/40 hover:bg-sprossa-error/10"
+            >
+              Löschen
+            </button>
+          </div>
+        )}
+        {loeschFehler && (
+          <p role="alert" className="mb-4 rounded-xl bg-sprossa-error/10 px-3 py-2 text-sm font-semibold text-sprossa-error">
+            {loeschFehler}
+          </p>
+        )}
+
         {/* Bug 76: Hinweis, wenn aus dem Plan mit angepasster Portionszahl geöffnet */}
-        {isScaled && (
+        {isScaled && ausPlan && (
           <div className="mb-4 rounded-xl border border-sprossa-green/30 bg-sprossa-sage/40 px-4 py-3 text-sm font-medium text-sprossa-dark">
             📐 Mengen angepasst für {formatNumberLocal(recipe.servings)} Portionen (Plan-Portionen)
           </div>

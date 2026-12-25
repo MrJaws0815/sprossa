@@ -951,7 +951,7 @@ export default function PlanPage() {
                       </span>
                     )}
                     <a
-                      href={"/dashboard/recipes/" + s.recipe_id + "?multiplier=" + (s.servings_multiplier ?? 1)}
+                      href={"/dashboard/recipes/" + s.recipe_id + "?multiplier=" + (s.servings_multiplier ?? 1) + "&von=plan"}
                       className={
                         "min-w-0 text-sm font-medium hover:underline transition-colors " +
                         (s.status === "skipped"

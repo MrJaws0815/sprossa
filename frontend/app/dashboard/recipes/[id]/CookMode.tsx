@@ -207,11 +207,18 @@ export default function CookMode({
           <ChevronLeft className="size-5" /> Zurück
         </button>
         <button
-          onClick={() => setIndex((i) => Math.min(schritte.length - 1, i + 1))}
-          disabled={index >= schritte.length - 1}
-          className="inline-flex min-h-14 items-center justify-center gap-1 rounded-xl bg-sprossa-green font-bold text-white disabled:opacity-40"
+          onClick={() => {
+            // REZ-016: Im letzten Schritt war „Weiter" nur ausgegraut — jetzt
+            // beendet der Knopf den Kochmodus.
+            if (index >= schritte.length - 1) {
+              if (typeof onClose === "function") onClose();
+              return;
+            }
+            setIndex((i) => Math.min(schritte.length - 1, i + 1));
+          }}
+          className="inline-flex min-h-14 items-center justify-center gap-1 rounded-xl bg-sprossa-green font-bold text-white"
         >
-          Weiter <ChevronRight className="size-5" />
+          {index >= schritte.length - 1 ? <>Fertig 🎉</> : <>Weiter <ChevronRight className="size-5" /></>}
         </button>
       </footer>
     </div>

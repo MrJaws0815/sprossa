@@ -4,7 +4,7 @@ import Link from "next/link";
 import { authHeaders, getApiBase } from "../../lib/auth";
 import { formatNumber, formatPortions } from "../../lib/numbers";
 import { filtereRezepte, sucheToken } from "../../../lib/recipe-filter";
-import { BookOpen, UtensilsCrossed } from "lucide-react";
+import { BookOpen, Plus, UtensilsCrossed } from "lucide-react";
 
 /**
  * SPR-018 (Filter) + SPR-019 (Suche) + SPR-029 (Titel).
@@ -54,6 +54,8 @@ export default function RecipesPage() {
   const [tags, setTags] = useState<string[]>([]);
   const [ohne, setOhne] = useState<string[]>([]);
   const [filterPlanned, setFilterPlanned] = useState(false);
+  // REZ-013: Filter „Meine Rezepte" (eigene, haushaltsbezogene Rezepte)
+  const [nurEigene, setNurEigene] = useState(false);
   // F4: Favoriten - haushaltsweit, unabhaengig von der Bewertung.
   const [favoriten, setFavoriten] = useState<Set<string>>(new Set());
   const [nurFavoriten, setNurFavoriten] = useState(false);
@@ -232,13 +234,15 @@ export default function RecipesPage() {
         nurGeplante: filterPlanned,
         geplanteIds: plannedIds,
         tagLabel,
-      }).filter((r: any) => (nurFavoriten ? favoriten.has(r.id) : true)),
-    [recipes, serverRecipes, difficulty, maxTime, filterPlanned, tags, ohne, tokens, plannedIds, nurFavoriten, favoriten],
+      })
+        .filter((r: any) => (nurFavoriten ? favoriten.has(r.id) : true))
+        .filter((r: any) => (nurEigene ? Boolean(r.is_own) : true)),
+    [recipes, serverRecipes, difficulty, maxTime, filterPlanned, tags, ohne, tokens, plannedIds, nurFavoriten, favoriten, nurEigene],
   );
 
   useEffect(() => {
     setVisibleCount(12);
-  }, [difficulty, maxTime, filterPlanned, tags, ohne, tokens]);
+  }, [difficulty, maxTime, filterPlanned, tags, ohne, tokens, nurEigene]);
 
   /** F4: Favorit umschalten - optimistisch, bei Fehler zurueck + Meldung. */
   async function toggleFavorit(id: string) {
@@ -282,7 +286,7 @@ export default function RecipesPage() {
     }
   }
 
-  const hasFilters = Boolean(search || difficulty || maxTime || tags.length || ohne.length || filterPlanned || nurFavoriten);
+  const hasFilters = Boolean(search || difficulty || maxTime || tags.length || ohne.length || filterPlanned || nurFavoriten || nurEigene);
 
   function resetFilters() {
     setNurFavoriten(false);
@@ -310,7 +314,16 @@ export default function RecipesPage() {
 
   return (
     <section className="py-8">
-      <h1 className="mb-4 font-display text-3xl font-bold text-sprossa-ink"><BookOpen className="inline size-4 align-[-2px]" aria-hidden="true" /> Rezepte ({gefiltert.length})</h1>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <h1 className="font-display text-3xl font-bold text-sprossa-ink"><BookOpen className="inline size-4 align-[-2px]" aria-hidden="true" /> Rezepte ({gefiltert.length})</h1>
+        {/* F2: eigener Weg ins Rezeptbuch — vorher gab es keinen Einstieg. */}
+        <Link
+          href="/dashboard/recipes/new"
+          className="inline-flex min-h-11 items-center gap-2 rounded-full bg-sprossa-green px-4 text-sm font-bold text-white hover:bg-sprossa-green-dark"
+        >
+          <Plus size={16} aria-hidden="true" /> Eigenes Rezept
+        </Link>
+      </div>
 
       {/* Suche + Basis-Filter */}
       <div className="mb-4 space-y-3">
@@ -352,6 +365,13 @@ export default function RecipesPage() {
             <input type="checkbox" checked={filterPlanned} onChange={(e) => setFilterPlanned(e.target.checked)}
               className="h-5 w-5 rounded border-sprossa-muted/30 text-sprossa-green" />
             Nur geplante Rezepte
+          </label>
+
+          {/* REZ-013: eigene Rezepte gezielt anzeigen */}
+          <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-sprossa-muted">
+            <input type="checkbox" checked={nurEigene} onChange={(e) => setNurEigene(e.target.checked)}
+              className="h-5 w-5 rounded border-sprossa-muted/30 text-sprossa-green" />
+            Meine Rezepte
           </label>
 
           {/* F4: Favoriten-Filter mit Zaehler - zeigt auch, wie viele es gibt */}
@@ -506,9 +526,15 @@ export default function RecipesPage() {
               )}
             </div>
             <div className="p-4">
-            <div className="mb-2 flex items-center justify-between">
+            <div className="mb-2 flex items-center justify-between gap-2">
               <h3 className="font-semibold text-lg text-sprossa-ink group-hover:text-sprossa-green">{r.title}</h3>
-              {r.cook_once_eat_twice && <span className="rounded bg-sprossa-sage px-2 py-0.5 text-xs text-sprossa-dark">⟲ Cook Once</span>}
+              <span className="flex shrink-0 gap-1">
+                {/* REZ-013: eigene Rezepte sind in der Liste erkennbar */}
+                {r.is_own && (
+                  <span className="rounded bg-sprossa-terracotta/15 px-2 py-0.5 text-xs font-bold text-sprossa-terracotta">Eigenes</span>
+                )}
+                {r.cook_once_eat_twice && <span className="rounded bg-sprossa-sage px-2 py-0.5 text-xs text-sprossa-dark">⟲ Cook Once</span>}
+              </span>
             </div>
             <div className="mb-2 flex gap-2 text-xs text-sprossa-muted flex-wrap">
               <span><UtensilsCrossed className="inline size-4 align-[-2px]" aria-hidden="true" /> {formatPortions(r.servings)} Port.</span>
