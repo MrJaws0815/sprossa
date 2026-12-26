@@ -180,6 +180,9 @@ class Recipe(Base):
     # steckt. Wird beim Schreiben berechnet, damit Listen-Endpunkte keinen Join
     # brauchen.
     allergens_complete: Mapped[bool] = mapped_column(Boolean, default=True)
+    # REZ-018: strukturierte Zubereitung [{index, text, timer_minutes}].
+    # `instructions` bleibt als Rohtext (eine Zeile pro Schritt) daneben stehen.
+    steps: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
     # F2: eigene Rezepte. Katalogrezepte haben keinen Urheber und
     # is_user_created=False; image_source trennt gelieferte Bilder ('catalog')
     # von selbst hochgeladenen ('household').

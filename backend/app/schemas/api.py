@@ -159,6 +159,13 @@ class RecipeIngredientCreate(BaseModel):
     substitution_note: Optional[str] = None
 
 
+class RecipeStepIn(BaseModel):
+    """REZ-018: strukturierter Schritt (optional statt Rohtext)."""
+
+    text: str
+    timer_minutes: Optional[int] = Field(None, ge=0, le=1440)
+
+
 class RecipeCreate(BaseModel):
     title: str
     description: Optional[str] = None
@@ -168,6 +175,9 @@ class RecipeCreate(BaseModel):
     cook_time_minutes: Optional[int] = Field(None, ge=0, le=1440)
     difficulty: str = "easy"
     instructions: Optional[str] = None
+    # REZ-018: Wenn `steps` kommt, wird `instructions` daraus abgeleitet
+    # (eine Zeile pro Schritt) — beide Felder bleiben konsistent.
+    steps: Optional[list[RecipeStepIn]] = None
     kid_friendly_tip: Optional[str] = None
     cook_once_eat_twice: bool = False
     # REZ-006: Rolle wurde im Wizard angeboten, aber nie gesendet/gespeichert.
@@ -186,6 +196,7 @@ class RecipeUpdate(BaseModel):
     cook_time_minutes: Optional[int] = Field(None, ge=0, le=1440)
     difficulty: Optional[str] = None
     instructions: Optional[str] = None
+    steps: Optional[list[RecipeStepIn]] = None
     kid_friendly_tip: Optional[str] = None
     cook_once_eat_twice: Optional[bool] = None
     role: Optional[str] = None
@@ -239,6 +250,8 @@ class RecipeOut(BaseModel):
     allergen_labels: list[str] = []
     # REZ-021: false, wenn eine Zutat mit unbekannten Allergenen enthalten ist
     allergens_complete: bool = True
+    # REZ-018: strukturierte Schritte [{index, text, timer_minutes}]
+    steps: list[dict] = []
     ingredients: list[RecipeIngredientOut] = []
     created_at: datetime
     # F4: Favorit dieses Haushalts (Lesezeichen, unabhaengig von der Bewertung)

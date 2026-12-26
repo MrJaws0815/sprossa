@@ -268,7 +268,20 @@ def _rezept_out(recipe) -> RecipeOut:
         role=recipe.recipe_role or "main",
         image_source=recipe.image_source,
         allergens_complete=bool(getattr(recipe, "allergens_complete", True)),
+        steps=list(recipe.steps or []),
     )
+
+
+def _schritte_bauen(body) -> tuple[str | None, list[dict]]:
+    """REZ-018: aus `steps` oder aus dem Rohtext `instructions` beides bauen."""
+    from app.services.schritte import schritte_als_text, zerlege_schritte
+
+    if getattr(body, "steps", None):
+        roh = [s.model_dump() if hasattr(s, "model_dump") else s for s in body.steps]
+        text = schritte_als_text(roh)
+        return text, zerlege_schritte(text)
+    text = normalisiere_schritte(body.instructions)
+    return text, zerlege_schritte(text)
 
 
 async def _zutaten_auswerten(
@@ -359,8 +372,8 @@ async def create_recipe(
     # REZ-010: gleiche Zutat + gleiche Einheit zusammenfassen
     zeilen = fasse_zutaten_zusammen(list(body.ingredients))
 
-    schritte = normalisiere_schritte(body.instructions)
-    _pruefe_vollstaendig(zeilen, schritte)
+    schritte_text, schritte_liste = _schritte_bauen(body)
+    _pruefe_vollstaendig(zeilen, schritte_text)
 
     namen, kategorien, allergene, allergen_status_komplett = await _zutaten_auswerten(
         db, hid, zeilen
@@ -377,7 +390,8 @@ async def create_recipe(
         prep_time_minutes=body.prep_time_minutes,
         cook_time_minutes=body.cook_time_minutes,
         difficulty=body.difficulty or "easy",
-        instructions=schritte,
+        instructions=schritte_text,
+        steps=schritte_liste,
         kid_friendly_tip=(body.kid_friendly_tip or None),
         cook_once_eat_twice=bool(body.cook_once_eat_twice),
         recipe_role=(body.role if body.role in ("main", "side") else "main"),
@@ -479,8 +493,10 @@ async def update_recipe(
         recipe.cook_time_minutes = body.cook_time_minutes
     if body.difficulty is not None:
         recipe.difficulty = body.difficulty
-    if body.instructions is not None:
-        recipe.instructions = normalisiere_schritte(body.instructions)
+    if body.instructions is not None or body.steps is not None:
+        schritte_text, schritte_liste = _schritte_bauen(body)
+        recipe.instructions = schritte_text
+        recipe.steps = schritte_liste
     if body.kid_friendly_tip is not None:
         recipe.kid_friendly_tip = body.kid_friendly_tip or None
     if body.cook_once_eat_twice is not None:
@@ -492,7 +508,9 @@ async def update_recipe(
     if body.ingredients is not None:
         zeilen = fasse_zutaten_zusammen(list(body.ingredients))
         _pruefe_vollstaendig(zeilen, body.instructions or recipe.instructions)
-    if body.instructions is not None and not (normalisiere_schritte(body.instructions) or "").strip():
+    if (body.instructions is not None or body.steps is not None) and not (
+        _schritte_bauen(body)[0] or ""
+    ).strip():
         raise HTTPException(
             status_code=422, detail="Ein Rezept braucht mindestens einen Zubereitungsschritt."
         )

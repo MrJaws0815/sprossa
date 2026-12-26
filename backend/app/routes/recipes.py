@@ -54,6 +54,8 @@ def _recipe_out(recipe, is_favorite: bool = False) -> RecipeOut:
         source="household" if getattr(recipe, "is_user_created", False) else "catalog",
         role=getattr(recipe, "recipe_role", "main") or "main",
         image_source=getattr(recipe, "image_source", None),
+        # REZ-018: strukturierte Zubereitung
+        steps=list(getattr(recipe, "steps", None) or []),
     )
 
 
@@ -171,4 +173,6 @@ async def get_recipe(
         source="household" if getattr(recipe, "is_user_created", False) else "catalog",
         role=getattr(recipe, "recipe_role", "main") or "main",
         image_source=getattr(recipe, "image_source", None),
+        # REZ-018: strukturierte Zubereitung
+        steps=list(getattr(recipe, "steps", None) or []),
     )
