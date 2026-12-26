@@ -126,6 +126,11 @@ class IngredientCreate(BaseModel):
     category: str = "Sonstiges"
     unit_default: str = "Stück"
     storage: Optional[str] = None
+    # REZ-021: Eigene Zutaten sind erst „geprueft", wenn der Haushalt die
+    # Allergene bestaetigt. Ohne Angabe bleibt der Status bewusst offen.
+    allergens: list[str] = []
+    allergens_checked: bool = False
+    note: Optional[str] = None
 
 
 class IngredientOut(BaseModel):
@@ -134,6 +139,9 @@ class IngredientOut(BaseModel):
     category: str
     unit_default: str
     storage: Optional[str] = None
+    allergens: list[str] = []
+    allergens_checked: bool = False
+    note: Optional[str] = None
 
     class Config:
         from_attributes = True
@@ -143,7 +151,8 @@ class IngredientOut(BaseModel):
 
 class RecipeIngredientCreate(BaseModel):
     ingredient_id: UUID
-    quantity: float
+    # REZ-024: negative Mengen kamen mit 200 durch („-3 g Kartoffeln").
+    quantity: float = Field(gt=0, le=100000)
     unit: str
     is_optional: bool = False
     substitution_ingredient_id: Optional[UUID] = None
@@ -228,6 +237,8 @@ class RecipeOut(BaseModel):
     # nicht aus Tags raten muessen.
     allergens: list[str] = []
     allergen_labels: list[str] = []
+    # REZ-021: false, wenn eine Zutat mit unbekannten Allergenen enthalten ist
+    allergens_complete: bool = True
     ingredients: list[RecipeIngredientOut] = []
     created_at: datetime
     # F4: Favorit dieses Haushalts (Lesezeichen, unabhaengig von der Bewertung)

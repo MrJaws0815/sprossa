@@ -249,7 +249,16 @@ async def _load_all_recipes_with_ingredients(db: AsyncSession) -> list[Recipe]:
         )
     )
     result = await db.execute(stmt)
-    return list(result.scalars().all())
+    # REZ-020: Rezepte ohne Zutaten oder ohne Zubereitung sind keine
+    # Tauschvorschlaege — sonst landet ein leerer Entwurf im Plan.
+    alle = list(result.scalars().all())
+    brauchbar = [
+        r for r in alle
+        if (r.ingredients or []) and (r.instructions or "").strip()
+    ]
+    # Wie im Generator: der Filter darf den Pool nicht leer laufen lassen
+    # (Haushalte mit ausschliesslich unvollstaendigen Rezepten).
+    return brauchbar or alle
 
 
 def _minutes(recipe: object) -> int:

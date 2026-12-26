@@ -135,14 +135,24 @@ async def create_ingredient(
         return IngredientOut(
             id=vorhanden.id, name=vorhanden.name, category=vorhanden.category,
             unit_default=vorhanden.unit_default, storage=vorhanden.storage,
+            allergens=list(vorhanden.allergens or []),
+            allergens_checked=bool(vorhanden.allergens_checked),
+            note=vorhanden.note,
         )
 
+    # REZ-021: Eigene Zutaten gelten erst als geprueft, wenn der Haushalt die
+    # Allergene bestaetigt. Ohne Bestaetigung bleibt `allergens_checked` false —
+    # dann leitet das Rezept keine Ernaehrungsform ab.
+    gewaehlt = [a for a in (body.allergens or []) if a]
     ingredient = Ingredient(
         name=name[:200],
         category=(body.category or "Sonstiges").strip() or "Sonstiges",
         unit_default=body.unit_default or "Stück",
         storage=body.storage,
         household_id=hid,
+        allergens=gewaehlt,
+        allergens_checked=bool(body.allergens_checked or gewaehlt),
+        note=body.note,
     )
     db.add(ingredient)
     await db.commit()
@@ -153,7 +163,51 @@ async def create_ingredient(
         category=ingredient.category,
         unit_default=ingredient.unit_default,
         storage=ingredient.storage,
+        allergens=list(ingredient.allergens or []),
+        allergens_checked=bool(ingredient.allergens_checked),
+        note=ingredient.note,
     )
+
+
+@router.delete("/ingredients/{ingredient_id}", status_code=204)
+async def delete_ingredient(
+    ingredient_id: UUID,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """REZ-025: eigene Zutat wieder loeschen.
+
+    Es gab keine Moeglichkeit, eine versehentlich angelegte Zutat zu entfernen —
+    sie blieb fuer den Haushalt im Autocomplete stehen. Katalogzutaten bleiben
+    unberuehrbar (403), benutzte Zutaten muessen erst aus den Rezepten (409).
+    """
+    households = await get_user_households(db, user_id)
+    if not households:
+        raise HTTPException(status_code=404, detail="Kein Haushalt gefunden.")
+    hid = households[0].id
+
+    zutat = await db.get(Ingredient, ingredient_id)
+    if zutat is None:
+        raise HTTPException(status_code=404, detail="Zutat nicht gefunden.")
+    if zutat.household_id is None:
+        raise HTTPException(status_code=403, detail="Katalogzutaten lassen sich nicht löschen.")
+    if zutat.household_id != hid:
+        raise HTTPException(status_code=404, detail="Zutat nicht gefunden.")
+
+    benutzt = await db.scalar(
+        select(func.count())
+        .select_from(RecipeIngredient)
+        .where(RecipeIngredient.ingredient_id == ingredient_id)
+    )
+    if benutzt:
+        raise HTTPException(
+            status_code=409,
+            detail="Die Zutat steckt noch in einem Rezept. Erst dort entfernen.",
+        )
+
+    await db.delete(zutat)
+    await db.commit()
+    return None
 
 
 @router.get("/ingredients", response_model=list[IngredientOut])
@@ -175,6 +229,9 @@ async def list_ingredients(
         IngredientOut(
             id=i.id, name=i.name, category=i.category,
             unit_default=i.unit_default, storage=i.storage,
+            allergens=list(i.allergens or []),
+            allergens_checked=bool(i.allergens_checked),
+            note=i.note,
         )
         for i in rows
     ]
@@ -210,7 +267,58 @@ def _rezept_out(recipe) -> RecipeOut:
         source="household" if recipe.is_user_created else "catalog",
         role=recipe.recipe_role or "main",
         image_source=recipe.image_source,
+        allergens_complete=bool(getattr(recipe, "allergens_complete", True)),
     )
+
+
+async def _zutaten_auswerten(
+    db: AsyncSession, hid: UUID, zeilen: list
+) -> tuple[dict, list[str], list[str], bool]:
+    """Namen, Kategorien, Allergene und Allergen-Vollstaendigkeit einer Zutatenliste.
+
+    REZ-021: Allergene kommen jetzt aus der Zutat selbst. Ist eine Zutat nicht
+    geprueft (`allergens_checked` false), gilt das Rezept als „nicht
+    vollstaendig geprueft" — dann werden keine Ernaehrungsformen abgeleitet.
+    """
+    ids = [z.ingredient_id for z in zeilen]
+    if not ids:
+        return {}, [], [], True
+
+    rows = await db.execute(
+        select(Ingredient.id, Ingredient.name, Ingredient.category,
+               Ingredient.allergens, Ingredient.allergens_checked).where(
+            Ingredient.id.in_(ids),
+            or_(Ingredient.household_id.is_(None), Ingredient.household_id == hid),
+        )
+    )
+    daten = {r[0]: (r[1], r[2], list(r[3] or []), bool(r[4])) for r in rows.all()}
+    fehlend = [str(i) for i in ids if i not in daten]
+    if fehlend:
+        raise HTTPException(
+            status_code=422, detail=f"Unbekannte Zutat: {', '.join(fehlend[:3])}"
+        )
+
+    namen = {k: v[0] for k, v in daten.items()}
+    kategorien = [v[1] for v in daten.values() if v[1]]
+    allergene = sorted({a for v in daten.values() for a in v[2]})
+    vollstaendig = all(v[3] for v in daten.values())
+    return namen, kategorien, allergene, vollstaendig
+
+
+def _pruefe_vollstaendig(zeilen: list, schritte: str | None) -> None:
+    """REZ-020: ein Rezept ohne Zutaten oder ohne Schritte ist kein Rezept.
+
+    Vorher liess sich „E2E Entwurf Test" mit leerer Zutatenliste und
+    „Zubereitung folgt." speichern — und war damit fuer den Monatsplan waehlbar.
+    """
+    if not zeilen:
+        raise HTTPException(
+            status_code=422, detail="Ein Rezept braucht mindestens eine Zutat."
+        )
+    if not (schritte or "").strip():
+        raise HTTPException(
+            status_code=422, detail="Ein Rezept braucht mindestens einen Zubereitungsschritt."
+        )
 
 
 @router.post("/recipes", response_model=RecipeOut, status_code=201)
@@ -251,25 +359,12 @@ async def create_recipe(
     # REZ-010: gleiche Zutat + gleiche Einheit zusammenfassen
     zeilen = fasse_zutaten_zusammen(list(body.ingredients))
 
-    # Zutaten pruefen und Namen/Kategorien fuer Allergene und Diaet-Tags holen
-    zutaten_ids = [z.ingredient_id for z in zeilen]
-    namen: dict[UUID, str] = {}
-    kategorien: list[str] = []
-    if zutaten_ids:
-        rows = await db.execute(
-            select(Ingredient.id, Ingredient.name, Ingredient.category).where(
-                Ingredient.id.in_(zutaten_ids),
-                or_(Ingredient.household_id.is_(None), Ingredient.household_id == hid),
-            )
-        )
-        daten = {r[0]: (r[1], r[2]) for r in rows.all()}
-        namen = {k: v[0] for k, v in daten.items()}
-        kategorien = [v[1] for v in daten.values() if v[1]]
-        fehlend = [str(i) for i in zutaten_ids if i not in daten]
-        if fehlend:
-            raise HTTPException(
-                status_code=422, detail=f"Unbekannte Zutat: {', '.join(fehlend[:3])}"
-            )
+    schritte = normalisiere_schritte(body.instructions)
+    _pruefe_vollstaendig(zeilen, schritte)
+
+    namen, kategorien, allergene, allergen_status_komplett = await _zutaten_auswerten(
+        db, hid, zeilen
+    )
 
     gesamtzeit = (body.prep_time_minutes or 0) + (body.cook_time_minutes or 0)
     recipe = Recipe(
@@ -282,12 +377,20 @@ async def create_recipe(
         prep_time_minutes=body.prep_time_minutes,
         cook_time_minutes=body.cook_time_minutes,
         difficulty=body.difficulty or "easy",
-        instructions=normalisiere_schritte(body.instructions),
+        instructions=schritte,
         kid_friendly_tip=(body.kid_friendly_tip or None),
         cook_once_eat_twice=bool(body.cook_once_eat_twice),
         recipe_role=(body.role if body.role in ("main", "side") else "main"),
-        tags=normalisiere_tags(body.tags, kategorien, gesamtzeit),
-        allergens=erkenne_allergene([namen[i] for i in zutaten_ids if i in namen], body.tags),
+        tags=normalisiere_tags(
+            body.tags, kategorien, gesamtzeit,
+            allergen_status_unbekannt=not allergen_status_komplett,
+        ),
+        # Allergene aus den gepflegten Zutaten, ergaenzt um die Namenserkennung
+        # (Sicherheitsnetz fuer Zutaten ohne gepflegte Liste).
+        allergens=sorted(
+            set(allergene) | set(erkenne_allergene([namen[i] for i in namen], body.tags))
+        ),
+        allergens_complete=allergen_status_komplett,
     )
     db.add(recipe)
     await db.flush()
@@ -308,6 +411,38 @@ async def create_recipe(
     await db.commit()
     await db.refresh(recipe)
     return _rezept_out(recipe)
+
+
+async def _rezept_detail_out(db: AsyncSession, recipe) -> RecipeOut:
+    """Rezept inklusive Zutaten — REZ-026: PATCH antwortete mit leerer Liste.
+
+    `_rezept_out` laesst `ingredients` absichtlich weg (Listendarstellung).
+    Nach dem Speichern soll die Antwort aber dasselbe zeigen wie ein GET.
+    """
+    from app.schemas.api import RecipeIngredientOut
+
+    rows = await db.execute(
+        select(RecipeIngredient, Ingredient.name, Ingredient.category)
+        .join(Ingredient, Ingredient.id == RecipeIngredient.ingredient_id)
+        .where(RecipeIngredient.recipe_id == recipe.id)
+        .order_by(RecipeIngredient.id)
+    )
+    zutaten = [
+        RecipeIngredientOut(
+            id=ri.id,
+            ingredient_id=ri.ingredient_id,
+            ingredient_name=name,
+            name=name,
+            category=kategorie,
+            quantity=ri.quantity,
+            unit=ri.unit,
+            is_optional=bool(ri.is_optional),
+            substitution_note=ri.substitution_note,
+        )
+        for ri, name, kategorie in rows.all()
+    ]
+    basis = _rezept_out(recipe)
+    return basis.model_copy(update={"ingredients": zutaten})
 
 
 @router.patch("/recipes/{recipe_id}", response_model=RecipeOut)
@@ -353,27 +488,21 @@ async def update_recipe(
     if body.role is not None and body.role in ("main", "side"):
         recipe.recipe_role = body.role
 
-    # Zutaten ersetzen, wenn mitgeschickt (gleiche Regeln wie beim Anlegen)
-    kategorien: list[str] = []
-    namen: dict[UUID, str] = {}
+    # REZ-020: Ein Rezept darf nicht auf „leer" zurueckbearbeitet werden.
     if body.ingredients is not None:
         zeilen = fasse_zutaten_zusammen(list(body.ingredients))
-        ids = [z.ingredient_id for z in zeilen]
-        if ids:
-            rows = await db.execute(
-                select(Ingredient.id, Ingredient.name, Ingredient.category).where(
-                    Ingredient.id.in_(ids),
-                    or_(Ingredient.household_id.is_(None), Ingredient.household_id == hid),
-                )
-            )
-            daten = {r[0]: (r[1], r[2]) for r in rows.all()}
-            namen = {k: v[0] for k, v in daten.items()}
-            kategorien = [v[1] for v in daten.values() if v[1]]
-            fehlend = [str(i) for i in ids if i not in daten]
-            if fehlend:
-                raise HTTPException(
-                    status_code=422, detail=f"Unbekannte Zutat: {', '.join(fehlend[:3])}"
-                )
+        _pruefe_vollstaendig(zeilen, body.instructions or recipe.instructions)
+    if body.instructions is not None and not (normalisiere_schritte(body.instructions) or "").strip():
+        raise HTTPException(
+            status_code=422, detail="Ein Rezept braucht mindestens einen Zubereitungsschritt."
+        )
+
+    kategorien: list[str] = []
+    if body.ingredients is not None:
+        zeilen = fasse_zutaten_zusammen(list(body.ingredients))
+        namen, kategorien, allergene, allergen_status_komplett = await _zutaten_auswerten(
+            db, hid, zeilen
+        )
         await db.execute(sa_delete(RecipeIngredient).where(RecipeIngredient.recipe_id == recipe.id))
         for z in zeilen:
             db.add(
@@ -387,26 +516,36 @@ async def update_recipe(
                     substitution_note=z.substitution_note,
                 )
             )
-        recipe.allergens = erkenne_allergene(
-            [namen[i] for i in ids if i in namen], body.tags if body.tags is not None else recipe.tags
+        recipe.allergens = sorted(
+            set(allergene)
+            | set(erkenne_allergene(list(namen.values()), body.tags if body.tags is not None else recipe.tags))
         )
+        recipe.allergens_complete = allergen_status_komplett
     else:
-        vorhandene = (
+        rows = (
             await db.execute(
-                select(Ingredient.category)
+                select(Ingredient.category, Ingredient.name, Ingredient.allergens,
+                       Ingredient.allergens_checked)
                 .join(RecipeIngredient, RecipeIngredient.ingredient_id == Ingredient.id)
                 .where(RecipeIngredient.recipe_id == recipe.id)
             )
-        ).scalars().all()
-        kategorien = [k for k in vorhandene if k]
+        ).all()
+        kategorien = [r[0] for r in rows if r[0]]
+        if rows:
+            recipe.allergens = sorted({a for r in rows for a in (r[2] or [])})
+            recipe.allergens_complete = all(bool(r[3]) for r in rows)
 
     if body.tags is not None:
         gesamtzeit = (recipe.prep_time_minutes or 0) + (recipe.cook_time_minutes or 0)
-        recipe.tags = normalisiere_tags(body.tags, kategorien, gesamtzeit)
+        recipe.tags = normalisiere_tags(
+            body.tags, kategorien, gesamtzeit,
+            allergen_status_unbekannt=not bool(recipe.allergens_complete),
+        )
 
     await db.commit()
     await db.refresh(recipe)
-    return _rezept_out(recipe)
+    # REZ-026: Antwort und anschliessendes GET sollen identisch sein
+    return await _rezept_detail_out(db, recipe)
 
 
 def _medien_pfad() -> Path:
@@ -1228,7 +1367,47 @@ async def generate_plan(
     # ── Alle Rezept-IDs laden ──
     recipe_repo = RecipeRepository(db)
     all_recipes = await recipe_repo.get_all()
-    recipe_ids = [r.id for r in all_recipes]
+    # REZ-020: Rezepte ohne Zutaten oder ohne Zubereitungsschritte sind keine
+    # Gerichte. Der API-Schreibpfad verhindert sie jetzt; hier bleibt der
+    # Schutz fuer Altdaten.
+    leer = (
+        await db.execute(
+            select(Recipe.id).where(
+                or_(
+                    Recipe.instructions.is_(None),
+                    func.trim(Recipe.instructions) == "",
+                )
+            )
+        )
+    ).scalars().all()
+    ohne_zutaten = (
+        await db.execute(
+            select(Recipe.id).where(
+                ~select(RecipeIngredient.recipe_id)
+                .where(RecipeIngredient.recipe_id == Recipe.id)
+                .exists()
+            )
+        )
+    ).scalars().all()
+    unbrauchbar = set(leer) | set(ohne_zutaten)
+
+    # REZ-021: Haushalte mit Allergien bekommen keine Rezepte mit ungeprueften
+    # Zutaten automatisch eingeplant — sonst waere „Omas Nussmischung" ein
+    # Blindflug durch den Allergiefilter.
+    if profile_allergies or member_allergies:
+        ungeprueft = (
+            await db.execute(
+                select(Recipe.id).where(Recipe.allergens_complete.is_(False))
+            )
+        ).scalars().all()
+        unbrauchbar |= set(ungeprueft)
+
+    recipe_ids = [r.id for r in all_recipes if r.id not in unbrauchbar]
+    if not recipe_ids:
+        # REZ-020: Der Filter darf den Plan nicht leer laufen lassen (Haushalte
+        # mit ausschliesslich unvollstaendigen Rezepten) — dann bleibt es beim
+        # alten Katalog, statt mit 400 abzubrechen.
+        recipe_ids = [r.id for r in all_recipes]
     if not recipe_ids:
         raise HTTPException(status_code=400, detail="No recipes found – create recipes first")
 

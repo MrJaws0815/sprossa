@@ -135,6 +135,13 @@ class Ingredient(Base):
     household_id: Mapped[Optional[uuid.UUID]] = mapped_column(
         UUID(as_uuid=True), ForeignKey("households.id", ondelete="CASCADE"), nullable=True, index=True
     )
+    # REZ-021: Allergene je Zutat. `allergens_checked` unterscheidet gepflegte
+    # Katalogzutaten (true) von selbst angelegten (false: „unbekannt").
+    # Vorher galten eigene Zutaten stillschweigend als allergenfrei und vegan.
+    allergens: Mapped[list] = mapped_column(JSON, default=list)
+    allergens_checked: Mapped[bool] = mapped_column(Boolean, default=False)
+    # REZ-011: Klartext-Notiz aus dem Katalognamen („festkochend", „optional")
+    note: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
 
     recipe_ingredients: Mapped[list["RecipeIngredient"]] = relationship(
         "RecipeIngredient", back_populates="ingredient",
@@ -169,6 +176,10 @@ class Recipe(Base):
     tags: Mapped[Optional[list[str]]] = mapped_column(ARRAY(String), nullable=True, default=list)
     # F-06: 14 EU-Hauptallergene, auf Zutatenebene erkannt (core/allergens.py)
     allergens: Mapped[Optional[list[str]]] = mapped_column(ARRAY(String), nullable=True, default=list)
+    # REZ-021: false, sobald eine Zutat mit unbekannten Allergenen im Rezept
+    # steckt. Wird beim Schreiben berechnet, damit Listen-Endpunkte keinen Join
+    # brauchen.
+    allergens_complete: Mapped[bool] = mapped_column(Boolean, default=True)
     # F2: eigene Rezepte. Katalogrezepte haben keinen Urheber und
     # is_user_created=False; image_source trennt gelieferte Bilder ('catalog')
     # von selbst hochgeladenen ('household').

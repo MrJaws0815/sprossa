@@ -122,7 +122,13 @@ class RecipeRepository(BaseRepository[Recipe]):
         # nicht aus: beide muessen erfuellt sein.
         tag_list = [t for t in [tag, *_als_liste(tags)] if t]
         for t in tag_list:
-            stmt = stmt.where(Recipe.tags.contains([t]))
+            # REZ-023: „vegetarisch" muss auch vegane Rezepte treffen — vegan
+            # ist eine Teilmenge davon. Vorher blieb der Filter leer, obwohl
+            # Rezepte als vegan markiert waren.
+            if str(t).strip().lower() in ("vegetarisch", "vegan"):
+                stmt = stmt.where(Recipe.tags.overlap(["vegetarisch", "vegan"]))
+            else:
+                stmt = stmt.where(Recipe.tags.contains([t]))
         for roh in _als_liste(without_allergens):
             a = allergen_kanonisch(roh)
             if not a:

@@ -34,22 +34,39 @@ def fasse_zutaten_zusammen(zeilen: list) -> list:
     Erwartet Objekte mit `ingredient_id`, `unit`, `quantity` (Pydantic-Modelle
     oder dicts). Die Reihenfolge des ersten Vorkommens bleibt erhalten, damit
     die Zutatenliste stabil bleibt.
+
+    Umrechenbare Einheiten werden zusammengefuehrt (1 kg + 200 g = 1,2 kg,
+    0,5 l + 250 ml = 0,75 l): die Summe steht in der Einheit der ersten Zeile.
     """
     ergebnis: list = []
     index: dict[tuple, object] = {}
 
+    def _feld(obj, name, default=None):
+        if isinstance(obj, dict):
+            return obj.get(name, default)
+        return getattr(obj, name, default)
+
+    def _setze(obj, name, wert):
+        if isinstance(obj, dict):
+            obj[name] = wert
+        else:
+            setattr(obj, name, wert)
+
     for z in zeilen:
-        zid = getattr(z, "ingredient_id", None) if not isinstance(z, dict) else z.get("ingredient_id")
-        einheit = (getattr(z, "unit", None) if not isinstance(z, dict) else z.get("unit")) or ""
-        menge = float(getattr(z, "quantity", 0) if not isinstance(z, dict) else z.get("quantity", 0) or 0)
-        schluessel = (str(zid), einheit.strip().lower())
+        zid = _feld(z, "ingredient_id")
+        einheit = (_feld(z, "unit") or "").strip().lower()
+        menge = float(_feld(z, "quantity", 0) or 0)
+
+        # Dimension der Einheit (None = nicht umrechenbar, z. B. „Stück")
+        dimension, faktor = EINHEIT_FAKTOR.get(einheit) or (None, 1.0)
+        schluessel = (str(zid), dimension or einheit)
 
         if schluessel in index:
             vorhanden = index[schluessel]
-            if isinstance(vorhanden, dict):
-                vorhanden["quantity"] = float(vorhanden.get("quantity", 0)) + menge
-            else:
-                vorhanden.quantity = float(vorhanden.quantity) + menge
+            alte_einheit = (_feld(vorhanden, "unit") or "").strip().lower()
+            _, alt_faktor = EINHEIT_FAKTOR.get(alte_einheit) or (None, 1.0)
+            basis = float(_feld(vorhanden, "quantity", 0) or 0) * alt_faktor + menge * faktor
+            _setze(vorhanden, "quantity", round(basis / alt_faktor, 3))
             continue
 
         index[schluessel] = z
@@ -58,17 +75,28 @@ def fasse_zutaten_zusammen(zeilen: list) -> list:
     return ergebnis
 
 
+# REZ-010: Einheiten, die sich ineinander umrechnen lassen.
+EINHEIT_FAKTOR = {
+    "g": ("masse", 1.0), "kg": ("masse", 1000.0), "mg": ("masse", 0.001),
+    "ml": ("volumen", 1.0), "l": ("volumen", 1000.0), "cl": ("volumen", 10.0),
+}
+
+
 def normalisiere_tags(
     tags: list[str] | None,
     kategorien: list[str] | None = None,
     gesamtzeit: int | None = None,
+    allergen_status_unbekannt: bool = False,
 ) -> list[str]:
     """REZ-009: Tags vereinheitlichen und Widersprüche auflösen.
 
     * Schreibweise: kanonischer Slug („DEUTSCH" → „deutsch", „Veggie" → „vegetarisch").
     * Ernährung wird aus den Zutatenkategorien abgeleitet, nicht geglaubt:
       Fleisch/Fisch drin → „vegetarisch"/„vegan" fliegen raus, „fleisch" kommt rein.
-    * „schnell" nur, wenn die Gesamtzeit es hergibt (≤ 30 Minuten).
+    * „schnell" nur, wenn die Gesamtzeit es hergibt (> 0 und ≤ 30 Minuten).
+      REZ-020: ohne Zeitangabe ist ein Rezept nicht „schnell", sondern undatiert.
+    * REZ-021: Steckt eine Zutat mit unbekannten Allergenen im Rezept, wird
+      keine Ernaehrungsform abgeleitet — lieber nichts behaupten als falsch.
     """
     kats = {k for k in (kategorien or []) if k}
     hat_fleisch = bool(kats & FLEISCH_KATEGORIEN)
@@ -90,6 +118,15 @@ def normalisiere_tags(
         if slug not in ergebnis:
             ergebnis.append(slug)
 
+    # REZ-021: unbekannte Allergene -> keine Ernaehrungsform behaupten, auch
+    # nicht die vom Nutzer eingetippte. „vegan" ist bei einer ungeprueften
+    # Zutat eine Behauptung ueber Allergene, die niemand geprueft hat.
+    if allergen_status_unbekannt:
+        ergebnis = [t for t in ergebnis if t not in {"vegetarisch", "vegan"}]
+        if gesamtzeit is not None and 0 < gesamtzeit <= 30 and "schnell" not in ergebnis:
+            ergebnis.append("schnell")
+        return ergebnis
+
     # Ableiten, was aus den Zutaten folgt
     if hat_fleisch:
         if "fleisch" not in ergebnis:
@@ -97,10 +134,14 @@ def normalisiere_tags(
     elif kats:
         if not hat_tierisch and "vegan" not in ergebnis and "vegetarisch" not in ergebnis:
             ergebnis.append("vegan")
+            # REZ-023: vegan ist immer auch vegetarisch — sonst fehlt es im
+            # Filter „Vegetarisch".
+        if "vegan" in ergebnis and "vegetarisch" not in ergebnis:
+            ergebnis.append("vegetarisch")
         elif "vegan" not in ergebnis and "vegetarisch" not in ergebnis:
             ergebnis.append("vegetarisch")
 
-    if gesamtzeit is not None and gesamtzeit <= 30 and "schnell" not in ergebnis:
+    if gesamtzeit is not None and 0 < gesamtzeit <= 30 and "schnell" not in ergebnis:
         ergebnis.append("schnell")
 
     return ergebnis
