@@ -76,6 +76,38 @@ const LEER: Formular = {
   cookOnce: false,
 };
 
+// REZ-015: Zeile wie „800 g Kartoffeln", „2 EL Olivenöl", „Salz" zerlegen.
+// Erlaubt Dezimal-Komma, Brueche („1/2"), Bereiche („2-3") und optionale
+// Klammerzusaetze, die in die Notiz wandern.
+const ZUTAT_ZEILE =
+  /^\s*(?:(\d+(?:[.,]\d+)?|\d+\/\d+|½|¼|¾)(?:\s*[-–]\s*\d+(?:[.,]\d+)?)?)\s*(kg|g|mg|l|ml|cl|el|tl|prise|prisen|stück|stk|bund|zehe|zehen|dose|dosen|scheibe|scheiben|kopf|köpfe|packung|pck|tasse|tassen)?\s*(?:(?:\s*[-–:]\s*)|\s+)(.+)$/i;
+
+function parseZutatZeile(zeile: string): { menge: string; einheit: string; name: string; notiz: string } | null {
+  // Nur Aufzaehlungsmarker entfernen („- ", „• ", „1. ", „2) ") — nicht die
+  // Mengenangabe am Zeilenanfang.
+  const roh = zeile.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, "").trim();
+  if (!roh) return null;
+  const treffer = ZUTAT_ZEILE.exec(roh);
+  if (!treffer) return { menge: "", einheit: "g", name: roh, notiz: "" };
+  const [, mengeRoh, einheitRoh, rest] = treffer;
+  let menge = mengeRoh.replace(",", ".");
+  if (menge.includes("/")) {
+    const [a, b] = menge.split("/").map(Number);
+    menge = b ? String(Math.round((a / b) * 100) / 100) : menge;
+  } else if (menge === "½") menge = "0.5";
+  else if (menge === "¼") menge = "0.25";
+  else if (menge === "¾") menge = "0.75";
+  // Bereich „2-3" -> Untergrenze
+  menge = menge.split(/[-–]/)[0].trim();
+
+  const einheit = EINHEITEN.find((e) => e.toLowerCase() === (einheitRoh || "").toLowerCase()) || "g";
+  // Klammerzusatz -> Notiz
+  const m = /^(.*?)\s*\(([^()]*)\)\s*$/.exec(rest.trim());
+  const name = (m ? m[1] : rest).trim();
+  const notiz = m ? m[2].trim() : "";
+  return { menge, einheit, name, notiz };
+}
+
 function neueZeile(): Zeile {
   return { key: Math.random().toString(36).slice(2), suche: "", ingredient_id: "", name: "", menge: "", einheit: "g", notiz: "" };
 }
@@ -127,6 +159,9 @@ export default function EigenesRezeptPage() {
   const [tagVokabular, setTagVokabular] = useState<{ slug: string; label: string; gruppe: string }[]>([]);
   const [tagGruppe, setTagGruppe] = useState("saison");
   const [eigenerTag, setEigenerTag] = useState("");
+  // REZ-015: Zutatenliste als Text einfügen („Zeitsparend").
+  const [schnellText, setSchnellText] = useState("");
+  const [schnellOffen, setSchnellOffen] = useState(false);
   const [neuAllergene, setNeuAllergene] = useState<string[]>([]);
   const dateiRef = useRef<HTMLInputElement>(null);
   const titelRef = useRef<HTMLInputElement>(null);
@@ -251,6 +286,39 @@ export default function EigenesRezeptPage() {
     setFehler(null);
     setAktiv(null);
   };
+
+  // REZ-015: Textzeilen in Zutatenzeilen umwandeln. Ein exakter Katalogtreffer
+  // wird direkt ausgewaehlt, sonst bleibt der Name stehen (Vorschlaege oder
+  // „neu anlegen" erscheinen wie beim Tippen).
+  function ausTextUebernehmen() {
+    const zeilenRoh = schnellText.split("\n").map((z) => z.trim()).filter(Boolean);
+    if (zeilenRoh.length === 0) return;
+    const neu: Zeile[] = [];
+    for (const roh of zeilenRoh) {
+      const teile = parseZutatZeile(roh);
+      if (!teile) continue;
+      const vorschlaege = ranke(zutaten, teile.name, 1);
+      const exakt = vorschlaege.find(
+        (z) => z.name.toLowerCase() === teile.name.toLowerCase(),
+      );
+      neu.push({
+        ...neueZeile(),
+        suche: exakt ? exakt.name : teile.name,
+        ingredient_id: exakt ? exakt.id : "",
+        name: exakt ? exakt.name : "",
+        menge: teile.menge,
+        einheit: teile.einheit,
+        notiz: teile.notiz,
+      });
+    }
+    setZeilen((alt) => {
+      const gefuellt = alt.filter((z) => z.ingredient_id || z.suche.trim());
+      return [...gefuellt, ...neu];
+    });
+    schmutzig.current = true;
+    setSchnellText("");
+    setSchnellOffen(false);
+  }
 
   const treffer = useMemo(() => {
     const map = new Map<string, Zutat[]>();
@@ -688,6 +756,35 @@ export default function EigenesRezeptPage() {
             <p className="mt-1 text-sm text-[#68736C]">
               Tippen, mit ↑ ↓ und Enter auswählen. Unbekannte Zutat: Namen eintippen und „Neu anlegen".
             </p>
+            {/* REZ-015: Schnellerfassung — Zutatenliste einfügen statt tippen. */}
+            <div className="mt-4 rounded-xl border border-dashed border-[#C9C2B4] bg-[#FAF6EF] p-3">
+              <button type="button" onClick={() => setSchnellOffen((v) => !v)}
+                className="inline-flex items-center gap-1 text-sm font-semibold text-[#3A7D44] hover:underline">
+                <Plus size={14} aria-hidden /> Zutatenliste einfügen
+              </button>
+              {schnellOffen && (
+                <div className="mt-2">
+                  <textarea
+                    value={schnellText}
+                    onChange={(e) => setSchnellText(e.target.value)}
+                    rows={5}
+                    aria-label="Zutatenliste als Text"
+                    placeholder={"800 g Kartoffeln\n2 EL Olivenöl\n1 Bund Petersilie (gehackt)\nSalz"}
+                    className="w-full rounded-lg border border-[#E3DCCE] p-2 text-sm"
+                  />
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <button type="button" onClick={ausTextUebernehmen}
+                      className="min-h-11 rounded-full bg-[#3A7D44] px-4 text-sm font-bold text-white hover:bg-[#2C5F34]">
+                      Übernehmen
+                    </button>
+                    <span className="text-xs text-[#68736C]">
+                      Eine Zutat pro Zeile: Menge, Einheit, Name. Klammerzusätze werden zur Notiz.
+                    </span>
+                  </div>
+                </div>
+              )}
+            </div>
+
             <div className="mt-4 space-y-3">
               {zeilen.map((z, zi) => {
                 const liste = treffer.get(z.key) || [];

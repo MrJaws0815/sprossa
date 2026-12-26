@@ -128,6 +128,17 @@ try {
   pruefe("REZ-001: neue Zutat angelegt und übernommen",
     zweiterWert === NEUE_ZUTAT && zeilenFehler === 0, `Feld: ${zweiterWert}, Fehler: ${zeilenFehler}`);
   await page.getByLabel("Menge").nth(1).fill("1");
+
+  // REZ-015: Zutatenliste als Text einfügen
+  await page.getByRole("button", { name: /Zutatenliste einfügen/i }).click();
+  await page.getByLabel("Zutatenliste als Text").fill("2 EL Olivenöl\n1 Prise Salz");
+  await page.getByRole("button", { name: /^Übernehmen$/ }).click();
+  await page.waitForTimeout(500);
+  const zeilenAnzahl = await page.locator('input[role="combobox"]').count();
+  pruefe("REZ-015: zwei Zeilen aus Text übernommen", zeilenAnzahl === 4, `${zeilenAnzahl} Zeilen`);
+  pruefe("REZ-015: Menge und Einheit erkannt",
+    (await page.getByLabel("Menge").nth(2).inputValue()) === "2" &&
+    (await page.getByLabel("Menge").nth(3).inputValue()) === "1");
   await page.getByRole("button", { name: /^Weiter/ }).click();
 
   // Schritt 4: Zubereitung (REZ-002: eine Zeile = ein Schritt)
