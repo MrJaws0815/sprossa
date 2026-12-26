@@ -95,6 +95,10 @@ try {
     await page.getByRole("alert").filter({ hasText: /0 bis 1440/ }).isVisible().catch(() => false));
   await page.getByLabel(/Vorbereitung/i).fill("10");
   await page.getByLabel(/Kochen/i).fill("20");
+  // REZ-014: Tags kommen als Chips aus dem Vokabular
+  await page.locator('button[aria-pressed="false"]', { hasText: "Winter" }).first().click();
+  pruefe("REZ-014: Tag-Chip gewählt",
+    (await page.locator('button[aria-pressed="true"]', { hasText: "Winter" }).count()) > 0);
   await page.getByRole("button", { name: /^Weiter/ }).click();
 
   // Schritt 3: Zutaten (Katalogtreffer + neue Zutat)
@@ -141,6 +145,19 @@ try {
   const schrittZahl = await page.locator("ol li, [data-step]").count();
   pruefe("REZ-002: Schritte auf der Detailseite", schrittZahl >= 3, `gefunden: ${schrittZahl}`);
   pruefe("REZ-003: Bearbeiten-Knopf vorhanden", await page.getByRole("link", { name: /Bearbeiten/i }).isVisible());
+
+  // REZ-018: Schritte liegen strukturiert vor, Timer serverseitig erkannt
+  const detail = await page.evaluate(async (id) => {
+    const r = await fetch(`/api/v1/recipes/${id}`, { credentials: "include" });
+    return r.ok ? r.json() : null;
+  }, rid);
+  pruefe("REZ-018: steps[] vorhanden", (detail?.steps || []).length === 3,
+    `${(detail?.steps || []).length} Schritte`);
+  pruefe("REZ-014: Tag winter gespeichert", (detail?.tags || []).includes("winter"),
+    JSON.stringify(detail?.tags));
+  pruefe("REZ-018: Timer aus dem Text erkannt",
+    (detail?.steps || []).some((s) => s.timer_minutes === 20),
+    JSON.stringify((detail?.steps || []).map((s) => s.timer_minutes)));
   // REZ-022: Notiz steht auf der Detailseite
   pruefe("REZ-022: Zutaten-Notiz sichtbar",
     await page.getByText(/für die Einlage/).first().isVisible().catch(() => false));
