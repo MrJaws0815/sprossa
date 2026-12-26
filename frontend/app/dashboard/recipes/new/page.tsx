@@ -28,6 +28,14 @@ const KATEGORIEN = [
   "Backwaren", "Vorrat & Konserven", "Gewürze", "Tiefkühl", "Getränke",
 ];
 const SCHRITTE = ["Foto", "Eckdaten", "Zutaten", "Zubereitung"];
+// REZ-014: Gruppen aus dem Tag-Vokabular. „diaet" und „zeit" fehlen bewusst —
+// die leitet Sprossa aus Zutaten und Zeit ab.
+const TAG_GRUPPEN: [string, string][] = [
+  ["saison", "Saison"],
+  ["kueche", "Küche"],
+  ["gericht", "Gericht"],
+  ["eigenschaft", "Eigenschaft"],
+];
 // REZ-010: Einheiten, die sich umrechnen lassen (Summe in der Einheit der
 // ersten Zeile).
 const EINHEIT_DIMENSION: Record<string, [string, number]> = {
@@ -115,6 +123,10 @@ export default function EigenesRezeptPage() {
   // REZ-021: eigene Zutaten sind allergologisch ungeprueft, solange der
   // Haushalt nichts angibt. Angaben sind optional, aber dann geprueft.
   const [allergenVokabular, setAllergenVokabular] = useState<{ slug: string; label: string }[]>([]);
+  // REZ-014: Tags kommen aus dem kontrollierten Vokabular, gruppiert.
+  const [tagVokabular, setTagVokabular] = useState<{ slug: string; label: string; gruppe: string }[]>([]);
+  const [tagGruppe, setTagGruppe] = useState("saison");
+  const [eigenerTag, setEigenerTag] = useState("");
   const [neuAllergene, setNeuAllergene] = useState<string[]>([]);
   const dateiRef = useRef<HTMLInputElement>(null);
   const titelRef = useRef<HTMLInputElement>(null);
@@ -124,7 +136,10 @@ export default function EigenesRezeptPage() {
   useEffect(() => {
     fetch(`${getApiBase()}/meta/vocabulary`, { headers: authHeaders() })
       .then((r) => (r.ok ? r.json() : null))
-      .then((v) => setAllergenVokabular(Array.isArray(v?.allergens) ? v.allergens : []))
+      .then((v) => {
+        setAllergenVokabular(Array.isArray(v?.allergens) ? v.allergens : []);
+        setTagVokabular(Array.isArray(v?.tags) ? v.tags : []);
+      })
       .catch(() => setAllergenVokabular([]));
   }, []);
 
@@ -210,6 +225,13 @@ export default function EigenesRezeptPage() {
     setVorschau(url);
     return () => URL.revokeObjectURL(url);
   }, [foto]);
+
+  // REZ-014: Tags als Liste (das Feld bleibt ein kommagetrennter String, damit
+  // Entwurf und API gleich bleiben).
+  const gewaehlteTags = form.tags.split(",").map((t) => t.trim()).filter(Boolean);
+
+  const tagLabel = (slug: string) =>
+    tagVokabular.find((t) => t.slug === slug)?.label ?? slug;
 
   const setze = (feld: keyof Formular, wert: string | boolean) => {
     schmutzig.current = true;
@@ -578,15 +600,72 @@ export default function EigenesRezeptPage() {
               </select>
               <span className="mt-1 block text-xs text-[#68736C]">Nur Hauptgerichte landen im Monatsplan.</span>
             </label>
-            <label className="block">
-              <span className="text-sm font-semibold text-[#26302B]">Tags (mit Komma getrennt)</span>
-              <input value={form.tags} onChange={(e) => setze("tags", e.target.value)}
-                className="mt-1 min-h-11 w-full rounded-xl border border-[#E3DCCE] px-3"
-                placeholder="deutsch, winter" />
+            {/* REZ-014: Chip-Auswahl aus dem Vokabular (Küche, Saison, Gericht,
+                Eigenschaft) statt Komma-Freitext. Ernährungsform und „schnell"
+                werden abgeleitet und deshalb nicht angeboten. */}
+            <div>
+              <span className="text-sm font-semibold text-[#26302B]">Tags</span>
+              {gewaehlteTags.length > 0 && (
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {gewaehlteTags.map((slug) => (
+                    <button key={slug} type="button"
+                      onClick={() => setze("tags", gewaehlteTags.filter((t) => t !== slug).join(", "))}
+                      className="inline-flex items-center gap-1 rounded-full bg-[#3A7D44] px-3 py-1 text-xs font-bold text-white">
+                      {tagLabel(slug)} <X size={12} aria-hidden />
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div className="mt-2 flex flex-wrap gap-1">
+                {TAG_GRUPPEN.map(([schluessel, name]) => (
+                  <button key={schluessel} type="button"
+                    aria-pressed={tagGruppe === schluessel}
+                    onClick={() => setTagGruppe(schluessel)}
+                    className={`rounded-full px-3 py-1 text-xs font-semibold ring-1 ${
+                      tagGruppe === schluessel
+                        ? "bg-[#26302B] text-white ring-[#26302B]"
+                        : "bg-white text-[#68736C] ring-[#E3DCCE]"
+                    }`}>
+                    {name}
+                  </button>
+                ))}
+              </div>
+              <div className="mt-2 max-h-40 overflow-auto rounded-lg border border-[#E3DCCE] bg-white p-2">
+                <div className="flex flex-wrap gap-1">
+                  {tagVokabular
+                    .filter((t) => t.gruppe === tagGruppe)
+                    .map((t) => {
+                      const aktiv = gewaehlteTags.includes(t.slug);
+                      return (
+                        <button key={t.slug} type="button" aria-pressed={aktiv}
+                          onClick={() => setze("tags", aktiv
+                            ? gewaehlteTags.filter((x) => x !== t.slug).join(", ")
+                            : [...gewaehlteTags, t.slug].join(", "))}
+                          className={`rounded-full px-2 py-1 text-xs font-semibold ring-1 ${
+                            aktiv ? "bg-[#EDF3E8] text-[#2C5F34] ring-[#3A7D44]" : "bg-white text-[#26302B] ring-[#E3DCCE]"
+                          }`}>
+                          {t.label}
+                        </button>
+                      );
+                    })}
+                </div>
+              </div>
+              <input
+                value={eigenerTag}
+                onChange={(e) => setEigenerTag(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key !== "Enter") return;
+                  const slug = eigenerTag.trim().toLowerCase();
+                  if (!slug) return;
+                  if (!gewaehlteTags.includes(slug)) setze("tags", [...gewaehlteTags, slug].join(", "));
+                  setEigenerTag("");
+                }}
+                className="mt-2 min-h-11 w-full rounded-xl border border-[#E3DCCE] px-3 text-sm"
+                placeholder="Eigener Tag (Enter zum Hinzufügen)" aria-label="Eigener Tag" />
               <span className="mt-1 block text-xs text-[#68736C]">
-                Vegetarisch, vegan und „schnell" leitet Sprossa aus Zutaten und Zeit ab — die musst du nicht tippen.
+                Vegetarisch, vegan, Fisch und „schnell" leitet Sprossa aus Zutaten und Zeit ab — die stehen nicht zur Auswahl.
               </span>
-            </label>
+            </div>
             <button type="button" onClick={() => setMehrOptionen((v) => !v)}
               className="text-sm font-semibold text-[#3A7D44] hover:underline">
               {mehrOptionen ? "Weniger Optionen" : "Mehr Optionen"}

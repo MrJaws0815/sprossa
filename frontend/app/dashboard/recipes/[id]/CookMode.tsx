@@ -15,11 +15,14 @@ import { ChevronLeft, ChevronRight, Timer, X } from "lucide-react";
 export default function CookMode({
   titel,
   schritte,
+  schrittDaten = [],
   zutaten = [],
   onClose,
 }: {
   titel: string;
   schritte: string[];
+  /** REZ-018: strukturierte Schritte mit serverseitig erkanntem Timer. */
+  schrittDaten?: { index: number; text: string; timer_minutes: number | null }[];
   /** SPR-027: Zutaten (bereits skaliert) – der aktuelle Schritt blendet seine ein. */
   zutaten?: { name: string; menge: string }[];
   onClose: () => void;
@@ -93,8 +96,11 @@ export default function CookMode({
   }, [timerLaeuft, timerRest]);
 
   const schritt = schritte[index] || "";
+  // REZ-018: Die Zeit steht serverseitig schon am Schritt (steps[].timer_minutes).
+  // Der Regex bleibt als Rueckfallebene fuer alte Rezepte ohne `steps`.
+  const ausDaten = schrittDaten[index]?.timer_minutes ?? null;
   const treffer = schritt.match(/(\d{1,3})\s*(?:-|bis\s*)?(\d{0,3})?\s*(?:min|minuten)/i);
-  const minuten = treffer ? Number(treffer[1]) : null;
+  const minuten = ausDaten ?? (treffer ? Number(treffer[1]) : null);
 
   // SPR-027: Zutaten des aktuellen Schritts einblenden. Ein Schritt nennt die
   // Zutat selten exakt („Zwiebeln" vs. „Zwiebel") – deshalb reicht ein

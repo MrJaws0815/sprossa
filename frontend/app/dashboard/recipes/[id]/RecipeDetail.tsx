@@ -591,6 +591,7 @@ export default function RecipeDetailPage() {
         <CookMode
           titel={recipe.title}
           schritte={parseInstructions(recipe.instructions)}
+          schrittDaten={Array.isArray(recipe.steps) ? recipe.steps : []}
           zutaten={(recipe.ingredients || []).map((ing: any) => ({
             name: ing.name || ing.ingredient_name || "Zutat",
             menge: formatQuantity(ing.quantity, ing.unit, "rezept"),
