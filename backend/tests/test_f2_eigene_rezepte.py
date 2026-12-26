@@ -125,6 +125,7 @@ def test_foto_hochladen_und_ausliefern() -> None:
             json={
                 "title": "Testgericht mit Foto",
                 "servings": 2,
+                "instructions": "Anrichten.",
                 "ingredients": [{"ingredient_id": zutaten[0]["id"], "quantity": 1, "unit": "Stück"}],
             },
         )
@@ -199,6 +200,8 @@ def test_limit_eigene_rezepte() -> None:
                 json={
                     "title": f"Limit-Test {i}",
                     "servings": 2,
+                    # REZ-020: ohne Schritte wird kein Rezept mehr angelegt
+                    "instructions": "Kochen.",
                     "ingredients": [{"ingredient_id": zutaten[0]["id"], "quantity": 1, "unit": "g"}],
                 },
             )
@@ -211,6 +214,7 @@ def test_limit_eigene_rezepte() -> None:
             json={
                 "title": "Limit-Test 51",
                 "servings": 2,
+                "instructions": "Kochen.",
                 "ingredients": [{"ingredient_id": zutaten[0]["id"], "quantity": 1, "unit": "g"}],
             },
         )
@@ -218,3 +222,186 @@ def test_limit_eigene_rezepte() -> None:
 
         for rid in erstellt:
             c.delete(f"{API_BASE}/recipes/{rid}", headers=_kopf(token))
+
+
+# ─── Retest 26.12. (REZ-020, 021, 024, 026) ───────────────────────────────
+
+
+def test_rezept_ohne_zutaten_oder_schritte_wird_abgelehnt() -> None:
+    """REZ-020: Ein leeres Rezept war speicherbar und damit planbar."""
+    with httpx.Client(timeout=20) as c:
+        token = _setup_haushalt(c)
+        zutaten = _zutaten(c, token)
+        kopf = _kopf(token)
+
+        ohne_zutaten = c.post(
+            f"{API_BASE}/recipes", headers=kopf,
+            json={"title": "Leerer Entwurf", "servings": 4, "instructions": "Kochen."},
+        )
+        assert ohne_zutaten.status_code == 422, ohne_zutaten.text
+
+        ohne_schritte = c.post(
+            f"{API_BASE}/recipes", headers=kopf,
+            json={
+                "title": "Ohne Schritte", "servings": 4,
+                "ingredients": [{"ingredient_id": zutaten[0]["id"], "quantity": 200, "unit": "g"}],
+            },
+        )
+        assert ohne_schritte.status_code == 422, ohne_schritte.text
+
+        # „Schnell" darf ohne Zeitangabe nicht abgeleitet werden.
+        r = c.post(
+            f"{API_BASE}/recipes", headers=kopf,
+            json={
+                "title": "Ohne Zeit", "servings": 4, "instructions": "Mischen.",
+                "ingredients": [{"ingredient_id": zutaten[0]["id"], "quantity": 200, "unit": "g"}],
+            },
+        )
+        assert r.status_code == 201, r.text
+        assert "schnell" not in (r.json().get("tags") or []), r.json().get("tags")
+        c.delete(f"{API_BASE}/recipes/{r.json()['id']}", headers=kopf)
+
+
+def test_eigene_zutat_ist_ungeprueft_und_verhindert_vegan() -> None:
+    """REZ-021: eigene Zutaten galten als allergenfrei und vegan."""
+    with httpx.Client(timeout=20) as c:
+        token = _setup_haushalt(c)
+        kopf = _kopf(token)
+        zutaten = _zutaten(c, token)
+
+        eigen = c.post(
+            f"{API_BASE}/ingredients", headers=kopf,
+            json={"name": f"Testgewürz {uuid4().hex[:6]}", "category": "Gewürze"},
+        )
+        assert eigen.status_code == 201, eigen.text
+        assert eigen.json()["allergens_checked"] is False
+
+        r = c.post(
+            f"{API_BASE}/recipes", headers=kopf,
+            json={
+                "title": "Allergen-Test", "servings": 4, "instructions": "Mischen.",
+                "tags": ["vegan"],
+                "ingredients": [
+                    {"ingredient_id": zutaten[0]["id"], "quantity": 200, "unit": "g"},
+                    {"ingredient_id": eigen.json()["id"], "quantity": 1, "unit": "TL"},
+                ],
+            },
+        )
+        assert r.status_code == 201, r.text
+        rezept = r.json()
+        assert rezept["allergens_complete"] is False
+        assert not ({"vegan", "vegetarisch"} & set(rezept["tags"] or [])), rezept["tags"]
+
+        c.delete(f"{API_BASE}/recipes/{rezept['id']}", headers=kopf)
+        assert c.delete(f"{API_BASE}/ingredients/{eigen.json()['id']}", headers=kopf).status_code == 204
+
+
+def test_negative_menge_und_patch_antwort() -> None:
+    """REZ-024: negative Mengen; REZ-026: PATCH antwortete ohne Zutaten."""
+    with httpx.Client(timeout=20) as c:
+        token = _setup_haushalt(c)
+        kopf = _kopf(token)
+        zutaten = _zutaten(c, token)
+
+        negativ = c.post(
+            f"{API_BASE}/recipes", headers=kopf,
+            json={
+                "title": "Negativ-Test", "servings": 4, "instructions": "Kochen.",
+                "ingredients": [{"ingredient_id": zutaten[0]["id"], "quantity": -3, "unit": "g"}],
+            },
+        )
+        assert negativ.status_code == 422, negativ.text
+
+        r = c.post(
+            f"{API_BASE}/recipes", headers=kopf,
+            json={
+                "title": "Patch-Test", "servings": 4, "instructions": "Kochen.",
+                "ingredients": [{"ingredient_id": zutaten[0]["id"], "quantity": 200, "unit": "g"}],
+            },
+        )
+        rid = r.json()["id"]
+        patch_antwort = c.patch(
+            f"{API_BASE}/recipes/{rid}", headers=kopf,
+            json={
+                "ingredients": [
+                    {"ingredient_id": zutaten[0]["id"], "quantity": 300, "unit": "g",
+                     "substitution_note": "als Einlage"},
+                ]
+            },
+        )
+        assert patch_antwort.status_code == 200, patch_antwort.text
+        zutaten_patch = patch_antwort.json().get("ingredients") or []
+        assert len(zutaten_patch) == 1, f"PATCH lieferte {zutaten_patch}"
+        assert zutaten_patch[0]["quantity"] == 300
+        # REZ-022: Notiz kommt mit
+        assert zutaten_patch[0]["substitution_note"] == "als Einlage"
+        c.delete(f"{API_BASE}/recipes/{rid}", headers=kopf)
+
+        # REZ-010: kg + g wird zusammengefuehrt
+        r = c.post(
+            f"{API_BASE}/recipes", headers=kopf,
+            json={
+                "title": "Einheiten-Test", "servings": 4, "instructions": "Kochen.",
+                "ingredients": [
+                    {"ingredient_id": zutaten[0]["id"], "quantity": 1, "unit": "kg"},
+                    {"ingredient_id": zutaten[0]["id"], "quantity": 200, "unit": "g"},
+                ],
+            },
+        )
+        assert r.status_code == 201, r.text
+        detail = c.get(f"{API_BASE}/recipes/{r.json()['id']}", headers=kopf).json()
+        mengen = [(z["quantity"], z["unit"]) for z in detail.get("ingredients") or []]
+        assert mengen == [(1.2, "kg")], mengen
+        c.delete(f"{API_BASE}/recipes/{r.json()['id']}", headers=kopf)
+
+
+def test_beilage_landet_weder_im_plan_noch_in_tauschvorschlaegen() -> None:
+    """REZ-006: Nachweis, dass „side"-Rezepte nicht eingeplant werden."""
+    import datetime as _dt
+
+    with httpx.Client(timeout=60) as c:
+        token = _setup_haushalt(c)
+        kopf = _kopf(token)
+        zutaten = _zutaten(c, token)
+
+        beilage = c.post(
+            f"{API_BASE}/recipes", headers=kopf,
+            json={
+                "title": f"Testbeilage {uuid4().hex[:6]}", "servings": 4,
+                "instructions": "Anrichten.", "role": "side",
+                "ingredients": [{"ingredient_id": zutaten[0]["id"], "quantity": 1, "unit": "Bund"}],
+            },
+        )
+        assert beilage.status_code == 201, beilage.text
+        side_id = beilage.json()["id"]
+        assert beilage.json()["role"] == "side"
+
+        heute = _dt.date.today()
+        monat = (heute + _dt.timedelta(days=32)).month
+        jahr = (heute + _dt.timedelta(days=32)).year
+        plan = c.post(
+            f"{API_BASE}/plans/generate", headers=kopf,
+            json={"month": monat, "year": jahr},
+        )
+        assert plan.status_code in (200, 201), plan.text
+        plan_id = plan.json()["plan_id"]
+
+        wochen = c.get(f"{API_BASE}/plans/{plan_id}/weeks", headers=kopf).json()
+        slot_ids = [
+            (weiter, slot)
+            for weiter in wochen
+            for slot in weiter.get("meal_slots", [])
+        ]
+        assert slot_ids, "Plan ohne Slots — Test nicht aussagekraeftig"
+        assert all(slot["recipe_id"] != side_id for _, slot in slot_ids), "Beilage wurde eingeplant"
+
+        # Tauschvorschlaege duerfen die Beilage auch nicht anbieten.
+        _, erster = slot_ids[0]
+        alt = c.get(
+            f"{API_BASE}/plans/{plan_id}/slots/{erster['id']}/alternatives", headers=kopf
+        )
+        if alt.status_code == 200:
+            ids = {v.get("recipe_id") for v in (alt.json() or [])}
+            assert side_id not in ids, "Beilage steht in den Tauschvorschlaegen"
+
+        assert c.delete(f"{API_BASE}/recipes/{side_id}", headers=kopf).status_code == 204

@@ -64,6 +64,18 @@ try {
   await page.waitForURL(/\/dashboard/, { timeout: 20000 });
   pruefe("Login", true);
 
+  // ── REZ-020: leeres Rezept kommt nicht durch
+  await page.goto(`${BASE}/dashboard/recipes/new`, { waitUntil: "domcontentloaded" });
+  await page.waitForTimeout(2000);
+  await page.getByRole("button", { name: /^Weiter/ }).click();
+  await page.getByLabel(/Name des Gerichts/i).fill("E2E Leer 000000");
+  await page.getByRole("button", { name: /^Weiter/ }).click();
+  await page.getByRole("button", { name: /^Weiter/ }).click();
+  pruefe("REZ-020: Schritt 3 meldet fehlende Zutat",
+    (await page.locator('button[title*="Mindestens eine Zutat"]').count()) > 0);
+  pruefe("REZ-020: kein Speichern ohne Zutaten",
+    !page.url().includes("/dashboard/recipes/") || page.url().endsWith("/new"));
+
   // ── Wizard öffnen
   await page.goto(`${BASE}/dashboard/recipes`, { waitUntil: "domcontentloaded" });
   await page.getByRole("link", { name: /Eigenes Rezept/i }).first().click();
@@ -93,7 +105,12 @@ try {
   const vorschlagText = (await ersterVorschlag.innerText()).trim();
   pruefe("REZ-011: „kartoffeln\" → Kartoffeln ist erster Vorschlag", /^kartoffeln$/i.test(vorschlagText), vorschlagText);
   await ersterVorschlag.click();
+  await page.getByLabel("Menge").first().fill("-3");
+  await page.getByRole("button", { name: /^Weiter/ }).click();
+  pruefe("REZ-024: negative Menge wird benannt",
+    await page.getByRole("alert").filter({ hasText: /größer als 0/i }).isVisible().catch(() => false));
   await page.getByLabel("Menge").first().fill("800");
+  await page.getByLabel(/Notiz zu/).first().fill("für die Einlage");
   // zweite Zeile: neue Zutat
   await page.getByRole("button", { name: /Zutat hinzufügen/i }).click();
   const zweiterInput = page.locator('input[role="combobox"]').nth(1);
@@ -124,6 +141,9 @@ try {
   const schrittZahl = await page.locator("ol li, [data-step]").count();
   pruefe("REZ-002: Schritte auf der Detailseite", schrittZahl >= 3, `gefunden: ${schrittZahl}`);
   pruefe("REZ-003: Bearbeiten-Knopf vorhanden", await page.getByRole("link", { name: /Bearbeiten/i }).isVisible());
+  // REZ-022: Notiz steht auf der Detailseite
+  pruefe("REZ-022: Zutaten-Notiz sichtbar",
+    await page.getByText(/für die Einlage/).first().isVisible().catch(() => false));
 
   // ── Bearbeiten
   await page.getByRole("link", { name: /Bearbeiten/i }).click();
@@ -143,6 +163,10 @@ try {
 
   // ── Löschen
   await page.getByRole("button", { name: /^Löschen$/ }).click();
+  // REZ-027: Rueckfrage im App-Design statt window.confirm
+  pruefe("REZ-027: Löschdialog im App-Design",
+    await page.getByRole("dialog").isVisible().catch(() => false));
+  await page.getByRole("button", { name: /Endgültig löschen/i }).click();
   await page.waitForURL(/\/dashboard\/recipes$/, { timeout: 20000 });
   pruefe("REZ-003: Löschen führt zur Liste", true);
   await page.goto(`${BASE}/dashboard/recipes/${rid}`, { waitUntil: "domcontentloaded" });
@@ -162,6 +186,17 @@ try {
       !/webpack-hmr/.test(t) &&
       !/Download the React DevTools/.test(t),
   );
+  // REZ-025: Der Testlauf raeumt hinter sich auf — Rezept ist geloescht, die
+  // angelegte Zutat wird ebenfalls entfernt.
+  const zutatWeg = await page.evaluate(async (name) => {
+    const liste = await (await fetch("/api/v1/ingredients", { credentials: "include" })).json();
+    const treffer = (liste || []).find((z) => z.name === name);
+    if (!treffer) return "nicht gefunden";
+    const r = await fetch(`/api/v1/ingredients/${treffer.id}`, { method: "DELETE", credentials: "include" });
+    return r.status === 204 ? "geloescht" : `HTTP ${r.status}`;
+  }, NEUE_ZUTAT);
+  pruefe("REZ-025: angelegte Zutat wieder entfernt", zutatWeg === "geloescht", zutatWeg);
+
   pruefe("keine Console-Fehler", relevante.length === 0, relevante.slice(0, 2).join(" | "));
 } catch (e) {
   fail.push(`Abbruch: ${e.message}`);
