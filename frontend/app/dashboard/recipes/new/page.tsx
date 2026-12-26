@@ -28,6 +28,12 @@ const KATEGORIEN = [
   "Backwaren", "Vorrat & Konserven", "Gewürze", "Tiefkühl", "Getränke",
 ];
 const SCHRITTE = ["Foto", "Eckdaten", "Zutaten", "Zubereitung"];
+// REZ-010: Einheiten, die sich umrechnen lassen (Summe in der Einheit der
+// ersten Zeile).
+const EINHEIT_DIMENSION: Record<string, [string, number]> = {
+  g: ["masse", 1], kg: ["masse", 1000], mg: ["masse", 0.001],
+  ml: ["volumen", 1], l: ["volumen", 1000], cl: ["volumen", 10],
+};
 const ENTWURF_KEY = "sprossa.rezept-entwurf.v1";
 
 type Zutat = { id: string; name: string; category?: string | null };
@@ -106,10 +112,21 @@ export default function EigenesRezeptPage() {
   const [mehrOptionen, setMehrOptionen] = useState(false);
   const [neuZutatFuer, setNeuZutatFuer] = useState<string | null>(null);
   const [neuKategorie, setNeuKategorie] = useState("Sonstiges");
+  // REZ-021: eigene Zutaten sind allergologisch ungeprueft, solange der
+  // Haushalt nichts angibt. Angaben sind optional, aber dann geprueft.
+  const [allergenVokabular, setAllergenVokabular] = useState<{ slug: string; label: string }[]>([]);
+  const [neuAllergene, setNeuAllergene] = useState<string[]>([]);
   const dateiRef = useRef<HTMLInputElement>(null);
   const titelRef = useRef<HTMLInputElement>(null);
   const portionenRef = useRef<HTMLInputElement>(null);
   const schmutzig = useRef(false);
+
+  useEffect(() => {
+    fetch(`${getApiBase()}/meta/vocabulary`, { headers: authHeaders() })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((v) => setAllergenVokabular(Array.isArray(v?.allergens) ? v.allergens : []))
+      .catch(() => setAllergenVokabular([]));
+  }, []);
 
   useEffect(() => {
     fetch(`${getApiBase()}/ingredients`, { headers: authHeaders() })
@@ -224,22 +241,34 @@ export default function EigenesRezeptPage() {
   // REZ-008: Zustand je Schritt
   const eckdatenOk = form.titel.trim().length >= 3 && Number(form.portionen) >= 1 && Number(form.portionen) <= 50;
   const gefuellteZeilen = zeilen.filter((z) => z.ingredient_id || z.suche.trim());
-  const zutatenOk = gefuellteZeilen.every((z) => z.ingredient_id && Number(z.menge) > 0);
-  const schrittOk = [true, eckdatenOk, zutatenOk, eckdatenOk];
+  // REZ-020: Ohne Zutat ist es kein Rezept — vorher liess sich ein leerer
+  // Entwurf speichern und war danach fuer den Monatsplan waehlbar.
+  const zutatenOk =
+    gefuellteZeilen.length > 0 && gefuellteZeilen.every((z) => z.ingredient_id && Number(z.menge) > 0);
+  const schritteAnzahl = form.zubereitung.split("\n").map((s) => s.trim()).filter(Boolean).length;
+  const schritteOk = schritteAnzahl > 0;
+  const schrittOk = [true, eckdatenOk, zutatenOk, schritteOk];
   const schrittHinweis = [
     "Foto ist optional",
     form.titel.trim().length < 3 ? "Name fehlt (mindestens 3 Zeichen)" : Number(form.portionen) < 1 ? "Portionen fehlen" : "",
-    zutatenOk ? "" : "Eine Zutat hat keinen Katalogtreffer oder keine Menge",
-    "",
+    zutatenOk ? "" : "Mindestens eine Zutat mit Menge wird gebraucht",
+    schritteOk ? "" : "Mindestens ein Zubereitungsschritt wird gebraucht",
   ];
-  const schritteAnzahl = form.zubereitung.split("\n").map((s) => s.trim()).filter(Boolean).length;
 
   async function neueZutatAnlegen(key: string, name: string) {
     setNeuZutatFuer(null);
+    setNeuAllergene([]);
     const r = await fetch(`${getApiBase()}/ingredients`, {
       method: "POST",
       headers: { ...authHeaders(), "Content-Type": "application/json" },
-      body: JSON.stringify({ name, category: neuKategorie }),
+      body: JSON.stringify({
+        name,
+        category: neuKategorie,
+        allergens: neuAllergene,
+        // Ohne Angabe bleibt die Zutat „ungeprueft" — das Rezept behauptet
+        // dann keine Ernaehrungsform und warnt auf der Detailseite.
+        allergens_checked: neuAllergene.length > 0,
+      }),
     });
     if (!r.ok) {
       const d = await r.json().catch(() => ({}));
@@ -272,7 +301,11 @@ export default function EigenesRezeptPage() {
     const neu = zeilen.map((z) => {
       if (!z.suche.trim() && !z.ingredient_id) return { ...z, fehler: "" };
       if (!z.ingredient_id) return { ...z, fehler: "Bitte aus der Liste wählen oder neu anlegen." };
-      if (!(Number(z.menge) > 0)) return { ...z, fehler: "Menge fehlt." };
+      // REZ-024: „Menge fehlt" war irrefuehrend, wenn −3 eingetippt war.
+      const menge = Number(z.menge);
+      if (!Number.isFinite(menge) || menge <= 0) {
+        return { ...z, fehler: z.menge.trim() === "" ? "Menge fehlt." : "Menge muss größer als 0 sein." };
+      }
       return { ...z, fehler: "" };
     });
     setZeilen(neu);
@@ -289,17 +322,39 @@ export default function EigenesRezeptPage() {
   async function speichern() {
     if (!pruefeEckdaten()) { setSchritt(1); return; }
     if (!pruefeZutaten()) return;
+    // REZ-020: Der Server lehnt das jetzt ab — hier gleich hinspringen.
+    if (form.zubereitung.split("\n").map((s) => s.trim()).filter(Boolean).length === 0) {
+      setFehler("Ein Rezept braucht mindestens einen Zubereitungsschritt.");
+      setSchritt(3);
+      return;
+    }
     setFehler(null);
     setLaeuft(true);
     try {
-      // REZ-010: gleiche Zutat + gleiche Einheit zusammenfassen
-      const zusammen = new Map<string, { ingredient_id: string; quantity: number; unit: string }>();
+      // REZ-010: gleiche Zutat zusammenfassen, umrechenbare Einheiten (kg/g,
+      // l/ml) in die Einheit der ersten Zeile. REZ-022: Notiz der ersten Zeile
+      // wandert mit — vorher ging sie beim Senden verloren.
+      const zusammen = new Map<string, {
+        ingredient_id: string; quantity: number; unit: string; substitution_note: string | null;
+      }>();
       for (const z of zeilen) {
-        if (!z.ingredient_id || !(Number(z.menge) > 0)) continue;
-        const k = `${z.ingredient_id}|${z.einheit}`;
+        const menge = Number(z.menge);
+        if (!z.ingredient_id || !(menge > 0)) continue;
+        const [dimension, faktor] = EINHEIT_DIMENSION[z.einheit] || [z.einheit, 1];
+        const k = `${z.ingredient_id}|${dimension}`;
         const alt = zusammen.get(k);
-        if (alt) alt.quantity += Number(z.menge);
-        else zusammen.set(k, { ingredient_id: z.ingredient_id, quantity: Number(z.menge), unit: z.einheit });
+        if (alt) {
+          const [altDim, altFaktor] = EINHEIT_DIMENSION[alt.unit] || [alt.unit, 1];
+          alt.quantity = Math.round(((alt.quantity * altFaktor + menge * faktor) / altFaktor) * 1000) / 1000;
+          if (!alt.substitution_note && z.notiz.trim()) alt.substitution_note = z.notiz.trim();
+        } else {
+          zusammen.set(k, {
+            ingredient_id: z.ingredient_id,
+            quantity: menge,
+            unit: z.einheit,
+            substitution_note: z.notiz.trim() || null,
+          });
+        }
       }
 
       const payload = {
@@ -604,23 +659,50 @@ export default function EigenesRezeptPage() {
                         {!z.ingredient_id && z.suche.trim().length > 2 && liste.length === 0 && (
                           <div className="mt-1">
                             {neuZutatFuer === z.key ? (
-                              <div className="flex flex-wrap items-center gap-2">
-                                <select value={neuKategorie} onChange={(e) => setNeuKategorie(e.target.value)}
-                                  aria-label="Kategorie der neuen Zutat"
-                                  className="min-h-11 rounded-lg border border-[#E3DCCE] bg-white px-2 text-sm">
-                                  {KATEGORIEN.map((k) => <option key={k} value={k}>{k}</option>)}
-                                </select>
-                                <button type="button" onClick={() => neueZutatAnlegen(z.key, z.suche.trim())}
-                                  className="min-h-11 rounded-full bg-[#3A7D44] px-4 text-sm font-bold text-white">
-                                  Anlegen
-                                </button>
-                                <button type="button" onClick={() => setNeuZutatFuer(null)}
-                                  className="min-h-11 rounded-full px-3 text-sm font-semibold text-[#68736C] ring-1 ring-[#E3DCCE]">
-                                  Abbrechen
-                                </button>
+                              <div className="rounded-lg border border-[#E3DCCE] p-2">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <select value={neuKategorie} onChange={(e) => setNeuKategorie(e.target.value)}
+                                    aria-label="Kategorie der neuen Zutat"
+                                    className="min-h-11 rounded-lg border border-[#E3DCCE] bg-white px-2 text-sm">
+                                    {KATEGORIEN.map((k) => <option key={k} value={k}>{k}</option>)}
+                                  </select>
+                                  <button type="button" onClick={() => neueZutatAnlegen(z.key, z.suche.trim())}
+                                    className="min-h-11 rounded-full bg-[#3A7D44] px-4 text-sm font-bold text-white">
+                                    Anlegen
+                                  </button>
+                                  <button type="button" onClick={() => setNeuZutatFuer(null)}
+                                    className="min-h-11 rounded-full px-3 text-sm font-semibold text-[#68736C] ring-1 ring-[#E3DCCE]">
+                                    Abbrechen
+                                  </button>
+                                </div>
+                                {/* REZ-021: Wer die Allergene kennt, bestätigt sie hier.
+                                    Ohne Angabe gilt die Zutat als ungeprüft und das
+                                    Rezept behauptet keine Ernährungsform. */}
+                                {allergenVokabular.length > 0 && (
+                                  <details className="mt-2 rounded-lg bg-[#FAF6EF] p-2">
+                                    <summary className="cursor-pointer text-xs font-semibold text-[#68736C]">
+                                      Allergene angeben (optional) — sonst gilt die Zutat als ungeprüft
+                                    </summary>
+                                    <div className="mt-2 flex flex-wrap gap-1">
+                                      {allergenVokabular.map((a) => (
+                                        <button key={a.slug} type="button"
+                                          aria-pressed={neuAllergene.includes(a.slug)}
+                                          onClick={() => setNeuAllergene((alt) =>
+                                            alt.includes(a.slug) ? alt.filter((x) => x !== a.slug) : [...alt, a.slug])}
+                                          className={`rounded-full px-2 py-1 text-xs font-semibold ring-1 ${
+                                            neuAllergene.includes(a.slug)
+                                              ? "bg-[#3A7D44] text-white ring-[#3A7D44]"
+                                              : "bg-white text-[#68736C] ring-[#E3DCCE]"
+                                          }`}>
+                                          {a.label}
+                                        </button>
+                                      ))}
+                                    </div>
+                                  </details>
+                                )}
                               </div>
                             ) : (
-                              <button type="button" onClick={() => { setNeuZutatFuer(z.key); setNeuKategorie("Sonstiges"); }}
+                              <button type="button" onClick={() => { setNeuZutatFuer(z.key); setNeuKategorie("Sonstiges"); setNeuAllergene([]); }}
                                 className="inline-flex items-center gap-1 text-sm font-semibold text-[#3A7D44] hover:underline">
                                 <Plus size={14} aria-hidden /> „{z.suche.trim()}" neu anlegen
                               </button>

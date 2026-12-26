@@ -73,8 +73,10 @@ export default function RecipeDetailPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [recipe, setRecipe] = useState<any>(null);
-  // REZ-003: Fehlermeldung beim Löschen (z. B. Rezept steht noch im Plan)
+  // REZ-003: Fehlermeldung beim Loeschen (z. B. Rezept steht noch im Plan)
   const [loeschFehler, setLoeschFehler] = useState<string | null>(null);
+  // REZ-027: Rueckfrage im App-Design statt window.confirm
+  const [loeschDialog, setLoeschDialog] = useState(false);
   const [loading, setLoading] = useState(true);
   // SPR-017: Slug → Klartext aus GET /meta/vocabulary (dieselbe Quelle wie im
   // Katalog) + die Menge der Allergen-Slugs, damit sie nicht als Tag-Chips
@@ -323,16 +325,7 @@ export default function RecipeDetailPage() {
             </Link>
             <button
               type="button"
-              onClick={async () => {
-                if (!window.confirm(`„${recipe.title}" wirklich löschen?`)) return;
-                const r = await fetch(`${getApiBase()}/recipes/${recipe.id}`, {
-                  method: "DELETE",
-                  headers: authHeaders(),
-                });
-                if (r.ok) { router.push("/dashboard/recipes"); return; }
-                const d = await r.json().catch(() => ({}));
-                setLoeschFehler(typeof d.detail === "string" ? d.detail : "Löschen fehlgeschlagen.");
-              }}
+              onClick={() => { setLoeschFehler(null); setLoeschDialog(true); }}
               className="inline-flex min-h-11 items-center gap-2 rounded-full px-4 text-sm font-semibold text-sprossa-error ring-1 ring-sprossa-error/40 hover:bg-sprossa-error/10"
             >
               Löschen
@@ -343,6 +336,46 @@ export default function RecipeDetailPage() {
           <p role="alert" className="mb-4 rounded-xl bg-sprossa-error/10 px-3 py-2 text-sm font-semibold text-sprossa-error">
             {loeschFehler}
           </p>
+        )}
+
+        {/* REZ-027: Rueckfrage im Sprossa-Design. Steht das Rezept im Plan,
+            erklaert die Antwort (409), was zu tun ist. */}
+        {loeschDialog && (
+          <div role="dialog" aria-modal="true" aria-labelledby="loesch-titel"
+            className="fixed inset-0 z-50 flex items-end justify-center bg-sprossa-ink/40 p-4 sm:items-center">
+            <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl">
+              <h2 id="loesch-titel" className="font-display text-xl font-semibold text-sprossa-ink">
+                Rezept löschen?
+              </h2>
+              <p className="mt-2 text-sm text-sprossa-muted">
+                „{recipe.title}“ wird mit Foto und Zutaten entfernt. Das lässt sich nicht rückgängig machen.
+              </p>
+              {loeschFehler && (
+                <p role="alert" className="mt-3 rounded-xl bg-sprossa-error/10 px-3 py-2 text-sm font-semibold text-sprossa-error">
+                  {loeschFehler}
+                </p>
+              )}
+              <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:justify-end">
+                <button type="button" onClick={() => setLoeschDialog(false)}
+                  className="inline-flex min-h-12 items-center justify-center rounded-full px-5 text-sm font-semibold text-sprossa-muted ring-1 ring-sprossa-muted/30 hover:text-sprossa-ink">
+                  Abbrechen
+                </button>
+                <button type="button"
+                  onClick={async () => {
+                    const r = await fetch(`${getApiBase()}/recipes/${recipe.id}`, {
+                      method: "DELETE",
+                      headers: authHeaders(),
+                    });
+                    if (r.ok) { router.push("/dashboard/recipes"); return; }
+                    const d = await r.json().catch(() => ({}));
+                    setLoeschFehler(typeof d.detail === "string" ? d.detail : "Löschen fehlgeschlagen.");
+                  }}
+                  className="inline-flex min-h-12 items-center justify-center rounded-full bg-sprossa-error px-5 text-sm font-bold text-white hover:opacity-90">
+                  Endgültig löschen
+                </button>
+              </div>
+            </div>
+          </div>
         )}
 
         {/* Bug 76: Hinweis, wenn aus dem Plan mit angepasster Portionszahl geöffnet */}
@@ -373,6 +406,19 @@ export default function RecipeDetailPage() {
 
         {/* F-06/SPR-017: Allergene in Klartext als „enthält: …", nicht als
             Tag-Chips – sonst stehen `gluten` & Co. zwischen Küchen-Tags. */}
+        {/* REZ-021: eigene Zutaten sind nicht allergologisch geprueft. */}
+        {recipe.allergens_complete === false && (
+          <div className="mt-4 rounded-xl border border-sprossa-amber/40 bg-amber-50 p-3">
+            <p className="text-xs font-semibold uppercase tracking-wide text-sprossa-amber">
+              Allergene nicht vollständig geprüft
+            </p>
+            <p className="mt-1 text-sm text-sprossa-muted">
+              Dieses Rezept enthält eine selbst angelegte Zutat. Bitte die Verpackung prüfen —
+              {allergenLabels.length > 0 ? "bekannt sind: " + allergenLabels.join(", ") : "Angaben fehlen ganz."}
+            </p>
+          </div>
+        )}
+
         {allergenLabels.length > 0 && (
           <div className="mt-4 rounded-xl border border-sprossa-ink/10 bg-sprossa-sage/40 p-3">
             <p className="text-xs font-semibold uppercase tracking-wide text-sprossa-muted">
@@ -436,6 +482,10 @@ export default function RecipeDetailPage() {
                           />
                           <span className={`text-sm ${checked.has(key) ? "line-through text-sprossa-muted" : "text-sprossa-ink"}`}>
                             {formatQuantity(ing.quantity, ing.unit, "rezept")} <strong>{label}</strong>
+                            {/* REZ-022: Notiz zur Zutat stand bisher nur in der DB. */}
+                            {ing.substitution_note && (
+                              <em className="ml-1 text-xs text-sprossa-muted">({ing.substitution_note})</em>
+                            )}
                           </span>
                         </label>
                       </li>
