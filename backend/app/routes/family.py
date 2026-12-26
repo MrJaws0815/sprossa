@@ -566,6 +566,35 @@ async def update_recipe(
     return await _rezept_detail_out(db, recipe)
 
 
+class ImportUrlRequest(BaseModel):
+    """REZ-015b: Rezept von einer Seite einlesen."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    url: str
+
+
+@router.post("/recipes/import-url")
+async def import_recipe_from_url(
+    body: ImportUrlRequest,
+    user_id: str = Depends(get_current_user_id),
+):
+    """REZ-015b: Rezeptdaten einer Seite als Vorschlag liefern.
+
+    Speichert nichts — der Wizard zeigt den Vorschlag, der Nutzer prüft und
+    speichert selbst. Nur Seiten mit schema.org/Recipe (JSON-LD); alles andere
+    bekommt eine klare Meldung statt eines halb gefuellten Formulars.
+    """
+    from app.services.url_import import ImportFehler, hole_rezept
+
+    try:
+        vorschlag = hole_rezept(body.url)
+    except ImportFehler as e:
+        raise HTTPException(status_code=422, detail=str(e))
+
+    return vorschlag
+
+
 def _medien_pfad() -> Path:
     """Ablage fuer hochgeladene Rezeptbilder (Volume, per Env ueberschreibbar)."""
     basis = Path(os.getenv("MM_MEDIA_DIR", "/srv/sprossa/media"))

@@ -22,7 +22,11 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Camera, Check, ChevronLeft, ChevronRight, Plus, X } from "lucide-react";
 import { authHeaders, getApiBase } from "../../../lib/auth";
 
-const EINHEITEN = ["g", "kg", "ml", "l", "Stück", "EL", "TL", "Prise", "Bund", "Zehe", "Dose", "Scheibe", "Kopf"];
+const EINHEITEN = [
+  "g", "kg", "ml", "l", "Stück", "EL", "TL", "Prise", "Bund", "Zehe", "Dose",
+  "Scheibe", "Kopf", "Paar", "Stange", "Stangen", "Blatt", "Blätter", "Zweig",
+  "Handvoll", "Glas", "Becher", "Tasse", "Tassen", "Packung", "Pck.", "Würfel",
+];
 const KATEGORIEN = [
   "Sonstiges", "Gemüse", "Obst", "Fleisch", "Fisch", "Milchprodukte & Eier",
   "Backwaren", "Vorrat & Konserven", "Gewürze", "Tiefkühl", "Getränke",
@@ -80,7 +84,7 @@ const LEER: Formular = {
 // Erlaubt Dezimal-Komma, Brueche („1/2"), Bereiche („2-3") und optionale
 // Klammerzusaetze, die in die Notiz wandern.
 const ZUTAT_ZEILE =
-  /^\s*(?:(\d+(?:[.,]\d+)?|\d+\/\d+|½|¼|¾)(?:\s*[-–]\s*\d+(?:[.,]\d+)?)?)\s*(kg|g|mg|l|ml|cl|el|tl|prise|prisen|stück|stk|bund|zehe|zehen|dose|dosen|scheibe|scheiben|kopf|köpfe|packung|pck|tasse|tassen)?\s*(?:(?:\s*[-–:]\s*)|\s+)(.+)$/i;
+  /^\s*(?:(\d+(?:[.,]\d+)?|\d+\/\d+|½|¼|¾)(?:\s*[-–]\s*\d+(?:[.,]\d+)?)?)\s*(kg|g|mg|l|ml|cl|el|tl|prise|prisen|stück|stk|bund|zehe|zehen|dose|dosen|scheibe|scheiben|kopf|köpfe|packung|pck\.?|tasse|tassen|paar|stange|stangen|blatt|blätter|zweig|handvoll|glas|becher|würfel)?\s*(?:(?:\s*[-–:]\s*)|\s+)(.+)$/i;
 
 function parseZutatZeile(zeile: string): { menge: string; einheit: string; name: string; notiz: string } | null {
   // Nur Aufzaehlungsmarker entfernen („- ", „• ", „1. ", „2) ") — nicht die
@@ -132,6 +136,49 @@ function ranke(zutaten: Zutat[], query: string, limit = 8): Zutat[] {
     .map((t) => t.z);
 }
 
+// REZ-015b: Importierte Zutaten heissen oft anders als der Katalog
+// („Karotte" vs „Karotten", „Wiener Würstchen" vs „Wiener Würstchen (oder
+// ähnliches)"). Deshalb: exakt > Einzahl/Mehrzahl > Worttreffer, danach der
+// kuerzeste Kandidat.
+function besteZutat(zutaten: Zutat[], name: string): Zutat | null {
+  const gesucht = name.trim().toLowerCase();
+  if (!gesucht) return null;
+  const stamm = (w: string) => w.replace(/[(),]/g, "").replace(/\s+/g, " ").trim();
+  const form = (w: string) => w.toLowerCase().replace(/(en|n|e|s)$/, "");
+
+  const kandidaten = zutaten.filter((z) => z.name.toLowerCase() === gesucht);
+  if (kandidaten.length) return kandidaten[0];
+
+  // Schreibvarianten: „Gemüsebrühepulver" vs. „Gemüsebrühe (Pulver)" —
+  // verglichen wird nur, was Buchstabe oder Zahl ist.
+  const kompakt = (w: string) => w.toLowerCase().replace(/[^a-zäöüß0-9]/g, "");
+  const gleich = zutaten.filter((z) => kompakt(z.name) === kompakt(gesucht));
+  if (gleich.length) return gleich.sort((a, b) => a.name.length - b.name.length)[0];
+
+  const naehe = zutaten.filter((z) => form(z.name) === form(gesucht));
+  if (naehe.length) return naehe.sort((a, b) => a.name.length - b.name.length)[0];
+
+  // „Paar", „Stange", „Bund" landen bei fremden Rezepten manchmal im Namen.
+  const ohneMengenwort = gesucht.replace(
+    /^(paar|stange|stangen|bund|zehe|zehen|dose|dosen|scheibe|scheiben|kopf|köpfe|packung|pck\.?|glas|becher|tasse|tassen|handvoll|blatt|blätter|zweig|würfel)\s+/,
+    "",
+  );
+  if (ohneMengenwort && ohneMengenwort !== gesucht) {
+    const treffer = zutaten.filter((z) => z.name.toLowerCase() === ohneMengenwort);
+    if (treffer.length) return treffer[0];
+    const nah = zutaten.filter((z) => form(z.name) === form(ohneMengenwort));
+    if (nah.length) return nah.sort((a, b) => a.name.length - b.name.length)[0];
+  }
+
+  const woerter = gesucht.split(/\s+/).filter((w) => w.length > 2);
+  if (!woerter.length) return null;
+  const teil = zutaten.filter((z) => {
+    const katalog = z.name.toLowerCase();
+    return woerter.every((w) => katalog.includes(form(w))) && katalog.includes(woerter[0]);
+  });
+  return teil.length ? teil.sort((a, b) => a.name.length - b.name.length)[0] : null;
+}
+
 export default function EigenesRezeptPage() {
   const router = useRouter();
   const params = useSearchParams();
@@ -162,6 +209,11 @@ export default function EigenesRezeptPage() {
   // REZ-015: Zutatenliste als Text einfügen („Zeitsparend").
   const [schnellText, setSchnellText] = useState("");
   const [schnellOffen, setSchnellOffen] = useState(false);
+  // REZ-015b: Rezept per Link einlesen (schema.org/Recipe).
+  const [importUrl, setImportUrl] = useState("");
+  const [importLaeuft, setImportLaeuft] = useState(false);
+  const [importQuelle, setImportQuelle] = useState<string | null>(null);
+  const [importOffen, setImportOffen] = useState<string[]>([]);
   const [neuAllergene, setNeuAllergene] = useState<string[]>([]);
   const dateiRef = useRef<HTMLInputElement>(null);
   const titelRef = useRef<HTMLInputElement>(null);
@@ -297,10 +349,7 @@ export default function EigenesRezeptPage() {
     for (const roh of zeilenRoh) {
       const teile = parseZutatZeile(roh);
       if (!teile) continue;
-      const vorschlaege = ranke(zutaten, teile.name, 1);
-      const exakt = vorschlaege.find(
-        (z) => z.name.toLowerCase() === teile.name.toLowerCase(),
-      );
+      const exakt = besteZutat(zutaten, teile.name);
       neu.push({
         ...neueZeile(),
         suche: exakt ? exakt.name : teile.name,
@@ -369,6 +418,67 @@ export default function EigenesRezeptPage() {
     const neu = await r.json();
     setZutaten((alt) => [...alt.filter((z) => z.id !== neu.id), neu]);
     setzeZeile(key, { ingredient_id: neu.id, name: neu.name, suche: neu.name });
+  }
+
+  // REZ-015b: Vorschlag von der Seite holen und das Formular vorbelegen.
+  // Gespeichert wird nichts — der Nutzer prüft und klickt selbst.
+  async function importiereVonUrl() {
+    const url = importUrl.trim();
+    if (!url) return;
+    setImportLaeuft(true);
+    setFehler(null);
+    try {
+      const r = await fetch(`${getApiBase()}/recipes/import-url`, {
+        method: "POST",
+        headers: { ...authHeaders(), "Content-Type": "application/json" },
+        body: JSON.stringify({ url }),
+      });
+      if (!r.ok) {
+        const d = await r.json().catch(() => ({}));
+        throw new Error(typeof d.detail === "string" ? d.detail : "Import fehlgeschlagen.");
+      }
+      const v = await r.json();
+
+      setForm({
+        ...LEER,
+        titel: v.title || "",
+        beschreibung: v.description || "",
+        portionen: String(v.servings ?? 4),
+        vorbereitung: v.prep_time_minutes != null ? String(v.prep_time_minutes) : "",
+        kochzeit: v.cook_time_minutes != null ? String(v.cook_time_minutes) : "",
+        tags: (v.tags || []).join(", "),
+        zubereitung: (v.steps || []).join("\n"),
+        rolle: "main",
+        cookOnce: false,
+      });
+
+      const neueZeilen: Zeile[] = [];
+      for (const roh of v.ingredients || []) {
+        const teile = parseZutatZeile(roh);
+        if (!teile) continue;
+        const exakt = besteZutat(zutaten, teile.name);
+        neueZeilen.push({
+          ...neueZeile(),
+          suche: exakt ? exakt.name : teile.name,
+          ingredient_id: exakt ? exakt.id : "",
+          name: exakt ? exakt.name : "",
+          menge: teile.menge,
+          einheit: teile.einheit,
+          notiz: teile.notiz,
+        });
+      }
+      setZeilen(neueZeilen.length ? neueZeilen : [neueZeile()]);
+      setImportQuelle(v.source_host || null);
+      const offen = neueZeilen.filter((z) => !z.ingredient_id).map((z) => z.suche);
+      setImportOffen(offen);
+      schmutzig.current = true;
+      // Direkt zu den Eckdaten: Titel und Zeiten stehen schon.
+      setSchritt(1);
+    } catch (e: any) {
+      setFehler(e?.message || "Import fehlgeschlagen.");
+    } finally {
+      setImportLaeuft(false);
+    }
   }
 
   function pruefeEckdaten(): boolean {
@@ -568,6 +678,33 @@ export default function EigenesRezeptPage() {
       <div className="mt-6 rounded-2xl border border-[#E3DCCE] bg-white p-5 shadow-sm">
         {schritt === 0 && (
           <section aria-labelledby="foto-titel">
+            {/* REZ-015b: Rezept von einer Seite einlesen */}
+            <div className="mb-5 rounded-xl border border-[#E3DCCE] bg-[#FAF6EF] p-3">
+              <label className="block">
+                <span className="text-sm font-semibold text-[#26302B]">Aus einem Link übernehmen</span>
+                <div className="mt-1 flex flex-col gap-2 sm:flex-row">
+                  <input
+                    type="url"
+                    value={importUrl}
+                    onChange={(e) => setImportUrl(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === "Enter") importiereVonUrl(); }}
+                    placeholder="https://…"
+                    aria-label="Rezept-Link"
+                    className="min-h-11 w-full rounded-lg border border-[#E3DCCE] px-3 text-sm"
+                  />
+                  <button type="button" onClick={importiereVonUrl} disabled={importLaeuft}
+                    className="min-h-11 shrink-0 rounded-full bg-[#3A7D44] px-4 text-sm font-bold text-white hover:bg-[#2C5F34] disabled:opacity-40">
+                    {importLaeuft ? "Liest …" : "Importieren"}
+                  </button>
+                </div>
+                <span className="mt-1 block text-xs text-[#68736C]">
+                  Funktioniert bei Seiten mit Rezeptdaten (z. B. Chefkoch). Titel, Zutaten und
+                  Schritte werden übernommen — bitte danach prüfen. Ein Bild wird nicht
+                  mitkopiert, lade im nächsten Schritt ein eigenes hoch.
+                </span>
+              </label>
+            </div>
+
             <h2 id="foto-titel" className="font-serif text-xl text-[#26302B]">Foto (optional)</h2>
             <p className="mt-1 text-sm text-[#68736C]">
               Handyfoto oder Bild aus der Galerie. Wird auf 1200 × 800 zugeschnitten.
@@ -607,6 +744,20 @@ export default function EigenesRezeptPage() {
         {schritt === 1 && (
           <section aria-labelledby="eckdaten-titel" className="space-y-4">
             <h2 id="eckdaten-titel" className="font-serif text-xl text-[#26302B]">Eckdaten</h2>
+            {importQuelle && (
+              <p className="rounded-lg bg-[#FAF6EF] px-3 py-2 text-xs text-[#68736C]">
+                Übernommen von <strong>{importQuelle}</strong>. Bitte Titel, Zeiten und Zutaten
+                prüfen — die Angaben stammen nicht von Sprossa.
+                {importOffen.length > 0 && (
+                  <>
+                    {" "}
+                    <strong>{importOffen.length} Zutat{importOffen.length === 1 ? "" : "en"} ohne
+                    Katalogtreffer:</strong> {importOffen.join(", ")} — im nächsten Schritt
+                    auswählen oder anlegen.
+                  </>
+                )}
+              </p>
+            )}
             <label className="block">
               <span className="text-sm font-semibold text-[#26302B]">Name des Gerichts *</span>
               <input ref={titelRef} value={form.titel} onChange={(e) => setze("titel", e.target.value)}
