@@ -43,6 +43,9 @@ AUSGABE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 # (kJ und kcal); wir nehmen kcal, weil die Anzeige sie nutzt.
 CODES = {
     "ENERCC": "kcal_100g",
+    # BLS/Schweizer Datenbank fuehren Protein als PROT625 (Faktor 6,25);
+    # ohne diesen Code blieb die Spalte bei allen Zutaten leer.
+    "PROT625": "protein_100g",
     "PROT": "protein_100g",
     "CHO": "carbs_100g",
     "FAT": "fat_100g",
@@ -104,6 +107,25 @@ SYNONYME: dict[str, list[str]] = {
     "paprikapulver": ["paprika (gewürz)", "paprikapulver", "paprika edelsüss"],
     "rote paprika": ["paprika, rot", "peperoni"],
     "paprika": ["paprika, rot", "paprika"],
+    "frühlingszwiebeln": ["frühlingszwiebel", "jungzwiebel", "lauchzwiebel"],
+    "frühlingszwiebel": ["frühlingszwiebel", "jungzwiebel", "lauchzwiebel"],
+    "koriander": ["koriander", "korianderkraut", "coriandre"],
+    "stückige tomaten": ["tomatenpüree", "tomate"],
+    "passierte tomaten": ["tomatenpüree", "tomate"],
+    "tomaten": ["tomate, roh", "tomate"],
+    "sahne": ["rahm", "sahne", "doppelrahm"],
+    "schlagsahne": ["rahm", "sahne", "doppelrahm"],
+    "muskatnuss": ["muskatnuss", "muskat"],
+    "kokosmilch": ["kokosnussmilch", "kokosmilch"],
+    "gemüsebrühe": ["gemüsebouillon", "bouillon", "gemüsebrühe"],
+    "hühnerbrühe": ["hühnerbouillon", "bouillon"],
+    "rinderhackfleisch": ["rindfleisch, gehackt", "rindshackfleisch", "hackfleisch"],
+    "hähnchenbrustfilet": ["huhn, brust", "hähnchenbrust", "pouletbrust"],
+    "limette": ["limette", "limone"],
+    "zucker": ["zucker", "raffinade", "haushaltszucker"],
+    "salz": ["salz", "speisesalz", "meersalz"],
+    "pfeffer": ["pfeffer", "pfeffer, schwarz"],
+    "kreuzkümmel": ["kreuzkümmel", "cumin", "kümmel"],
 }
 
 
@@ -171,17 +193,46 @@ def _bewerten(gesucht: str, treffer: dict, zutat_kategorie: str = "") -> float:
     treffer_wort = re.split(r"[^a-zäöüß]+", klein)[0]
 
     punkte = 0.0
+    grundformen = _grundformen(ziel_wort)
+    treffer_woerter = [w for w in re.split(r"[^a-zäöüß]+", klein) if w]
+
     if klein == ziel:
         punkte += 0.9
-    elif treffer_wort in _grundformen(ziel_wort) or treffer_wort == ziel_wort:
+    elif treffer_wort in grundformen or treffer_wort == ziel_wort:
         # Erstes Wort passt („Kartoffel, geschält, roh", „Zwiebel, roh")
         punkte += 0.55
         if name.lower().startswith(ziel):
             punkte += 0.2
     elif ziel_wort in _grundformen(treffer_wort):
         punkte += 0.45
+    elif any(
+        len(form) >= 4
+        and any(
+            len(wort) >= 5 and (form in wort or wort in form) and len(wort) <= len(form) + 8
+            for wort in treffer_woerter
+        )
+        for form in grundformen
+    ):
+        # Zusammengesetztes Wort: „Rahm" steckt in „Doppelrahm", „Kokosmilch"
+        # in „Kokosnussmilch". Nur wenn die Wortlängen vergleichbar sind —
+        # sonst trifft „Gemüsebrühe" auf „Gemüse (Durchschnitt), roh" und
+        # „Frischer Koriander" auf „Frischkäsezubereitung".
+        punkte += 0.28
+    elif any(
+        len(syn) >= 4 and any(syn in wort or wort in syn for wort in treffer_woerter if len(wort) >= 4)
+        for syn in SYNONYME.get(ziel_wort, []) + SYNONYME.get(ziel, [])
+    ):
+        punkte += 0.25
     else:
         punkte -= 0.6
+
+    # Kategoriename zählt mit: „Doppelrahm, pasteurisiert" steht in der
+    # Kategorie „Rahm" — genau das, was „Sahne" braucht.
+    kategorie_treffer = str(treffer.get("categoryNames") or "").lower()
+    for syn in SYNONYME.get(ziel_wort, []) + SYNONYME.get(ziel, []):
+        if len(syn) >= 4 and kategorie_treffer and syn in kategorie_treffer:
+            punkte += 0.2
+            break
     if GUT.search(name):
         punkte += 0.25
     # „Tomate, getrocknet" hat 250 kcal, „Tomate, roh" 18. Getrocknetes nur,
@@ -347,7 +398,9 @@ def main() -> None:
     vorhanden: dict[str, dict] = {}
     if os.path.exists(AUSGABE):
         with open(AUSGABE) as f:
-            vorhanden = {d["name"]: d for d in json.load(f) if d.get("name")}
+            inhalt = json.load(f)
+        liste = inhalt.get("zutaten") if isinstance(inhalt, dict) else inhalt
+        vorhanden = {d["name"]: d for d in (liste or []) if isinstance(d, dict) and d.get("name")}
 
     namen = katalog()
     if args.nur_neue:
