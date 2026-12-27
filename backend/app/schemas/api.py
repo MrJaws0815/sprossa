@@ -267,6 +267,19 @@ class RecipeOut(BaseModel):
         from_attributes = True
 
 
+class RecipeNutritionOut(BaseModel):
+    """F3: Naehrwerte je Portion, mit Abdeckung und Schaetzhinweis."""
+
+    kcal_per_serving: Optional[float] = None
+    protein_per_serving: Optional[float] = None
+    carbs_per_serving: Optional[float] = None
+    fat_per_serving: Optional[float] = None
+    # 0..1 — Anteil der Zutatenmenge, der durch belegte Werte gedeckt ist.
+    coverage: float = 0.0
+    # True: die Anzeige nennt es "Schaetzung" und keine Scheingenauigkeit.
+    is_estimate: bool = True
+
+
 class RecipeDetailOut(RecipeOut):
     """SPR-049: Einzelrezept liefert Allergene explizit mit.
 
@@ -277,6 +290,8 @@ class RecipeDetailOut(RecipeOut):
 
     allergens: list[str] = []
     allergen_labels: list[str] = []
+    # F3: None, wenn das Rezept noch nicht gerechnet wurde (Altbestand).
+    nutrition: Optional[RecipeNutritionOut] = None
 
 
 # -- Plans ------------------------------------------------------------------

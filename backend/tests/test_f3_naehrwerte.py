@@ -37,6 +37,32 @@ def test_unbekannte_einheit_ist_none() -> None:
     assert gramm(None, "g") is None
 
 
+def test_frittieroel_wird_nicht_mitgegessen() -> None:
+    """500 ml Öl in der Zutatenliste sind ein Bad, kein Nährwert."""
+    werte = {
+        "oel": {"kcal_100g": 900, "fat_100g": 100, "grams_per_unit": {}, "specific_gravity": 0.92},
+        "reis": {"kcal_100g": 350, "protein_100g": 7, "carbs_100g": 78, "fat_100g": 1},
+    }
+    zutaten = [
+        {"ingredient_id": "oel", "quantity": 500, "unit": "ml", "name": "Sonnenblumenöl"},
+        {"ingredient_id": "reis", "quantity": 250, "unit": "g", "name": "Risottoreis"},
+    ]
+    ergebnis = rezept_naehrwerte(zutaten, werte, portionen=4)
+
+    # 500 ml × 0,92 = 460 g Öl; davon 12 % = 55,2 g → 497 kcal, plus Reis 875
+    # kcal → 1.372 / 4 = 343 kcal. Ohne die Regel wären es über 1.900.
+    assert ergebnis["kcal_per_serving"] == pytest.approx(343.0, abs=1.5)
+    assert ergebnis["is_estimate"] is True, "Frittieröl ist immer eine Schätzung"
+
+    # Kleine Ölmenge bleibt echte Zutat (Anbraten, Dressing).
+    klein = rezept_naehrwerte(
+        [{"ingredient_id": "oel", "quantity": 2, "unit": "EL", "name": "Olivenöl"}],
+        {"oel": {"kcal_100g": 900, "fat_100g": 100, "grams_per_unit": {"EL": 14.0}}},
+        portionen=1,
+    )
+    assert klein["is_estimate"] is False
+
+
 def test_rezept_naehrwerte_und_abdeckung() -> None:
     werte = {
         "zutat-a": {"kcal_100g": 900, "protein_100g": 0, "carbs_100g": 0, "fat_100g": 100,

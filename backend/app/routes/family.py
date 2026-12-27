@@ -424,6 +424,13 @@ async def create_recipe(
 
     await db.commit()
     await db.refresh(recipe)
+
+    # F3: Naehrwerte gleich mitschreiben, damit die Detailseite sie ohne
+    # zweite Rechnung zeigt. Fehlt eine Zutat in der Naehrwerttabelle, sinkt
+    # nur die Abdeckung — das Rezept wird trotzdem angelegt.
+    from app.services.nutrition import rezept_naehrwerte_berechnen
+
+    await rezept_naehrwerte_berechnen(db, recipe)
     return _rezept_out(recipe)
 
 
@@ -562,6 +569,11 @@ async def update_recipe(
 
     await db.commit()
     await db.refresh(recipe)
+
+    # F3: geaenderte Mengen aendern die Naehrwerte — Cache neu rechnen.
+    from app.services.nutrition import rezept_naehrwerte_berechnen
+
+    await rezept_naehrwerte_berechnen(db, recipe)
     # REZ-026: Antwort und anschliessendes GET sollen identisch sein
     return await _rezept_detail_out(db, recipe)
 

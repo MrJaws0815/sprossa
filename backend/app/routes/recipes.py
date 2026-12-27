@@ -24,7 +24,7 @@ from app.core.dependencies import get_current_user_id
 from app.core.ownership import get_user_households
 from app.models.database import RecipeFavorite
 from app.repositories.recipe import RecipeRepository
-from app.schemas.api import RecipeDetailOut, RecipeOut
+from app.schemas.api import RecipeDetailOut, RecipeNutritionOut, RecipeOut
 from app.services.enrich import allergene_anzeigen, tags_anzeigen
 
 router = APIRouter(tags=["recipes"])
@@ -137,6 +137,14 @@ async def get_recipe(
         ).scalar_one_or_none() is not None
     scaled_servings = round(recipe.servings * multiplier, 1)
     allergens = list(recipe.allergens or [])
+
+    # F3: Naehrwerte je Portion. Aus dem Cache; fehlt er (Altbestand, gerade
+    # angelegtes Rezept), wird einmal gerechnet und abgelegt.
+    from app.services.nutrition import rezept_naehrwerte_berechnen, rezept_naehrwerte_laden
+
+    naehrwerte = await rezept_naehrwerte_laden(db, recipe.id)
+    if naehrwerte is None:
+        naehrwerte = await rezept_naehrwerte_berechnen(db, recipe)
     return RecipeDetailOut(
         id=recipe.id,
         title=recipe.title,
@@ -175,4 +183,6 @@ async def get_recipe(
         image_source=getattr(recipe, "image_source", None),
         # REZ-018: strukturierte Zubereitung
         steps=list(getattr(recipe, "steps", None) or []),
+        # F3: Naehrwerte je Portion (oben geladen bzw. gerechnet)
+        nutrition=RecipeNutritionOut(**naehrwerte) if naehrwerte else None,
     )

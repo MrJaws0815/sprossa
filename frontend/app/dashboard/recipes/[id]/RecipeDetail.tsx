@@ -404,8 +404,58 @@ export default function RecipeDetailPage() {
           )}
         </div>
 
-        {/* F-06/SPR-017: Allergene in Klartext als „enthält: …", nicht als
-            Tag-Chips – sonst stehen `gluten` & Co. zwischen Küchen-Tags. */}
+        {/* F3: Nährwerte je Portion. Zahlen nur, wenn genug Zutaten belegt
+            sind — sonst steht dort „Schätzung" statt einer Scheingenauigkeit. */}
+        {recipe.nutrition && recipe.nutrition.kcal_per_serving != null && (
+          <section
+            aria-labelledby="naehrwerte-titel"
+            className="mt-5 rounded-xl border border-sprossa-ink/10 bg-sprossa-sage/40 p-4"
+          >
+            <p
+              id="naehrwerte-titel"
+              className="text-xs font-semibold uppercase tracking-wide text-sprossa-muted"
+            >
+              Nährwerte je Portion
+            </p>
+            <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-4">
+              <div>
+                <dt className="text-sprossa-muted">Energie</dt>
+                <dd className="font-semibold text-sprossa-ink">
+                  {formatNumberLocal(recipe.nutrition.kcal_per_serving)} kcal
+                </dd>
+              </div>
+              <div>
+                <dt className="text-sprossa-muted">Protein</dt>
+                <dd className="font-semibold text-sprossa-ink">
+                  {formatNumberLocal(recipe.nutrition.protein_per_serving ?? 0)} g
+                </dd>
+              </div>
+              <div>
+                <dt className="text-sprossa-muted">Kohlenhydrate</dt>
+                <dd className="font-semibold text-sprossa-ink">
+                  {formatNumberLocal(recipe.nutrition.carbs_per_serving ?? 0)} g
+                </dd>
+              </div>
+              <div>
+                <dt className="text-sprossa-muted">Fett</dt>
+                <dd className="font-semibold text-sprossa-ink">
+                  {formatNumberLocal(recipe.nutrition.fat_per_serving ?? 0)} g
+                </dd>
+              </div>
+            </dl>
+            <p className="mt-2 text-xs text-sprossa-muted">
+              {recipe.nutrition.is_estimate
+                ? (recipe.nutrition.coverage ?? 0) < 0.7
+                  ? `Schätzung – nur ${Math.round((recipe.nutrition.coverage ?? 0) * 100)} % der Zutatenmenge sind mit hinterlegten Werten gedeckt.`
+                  : "Schätzung – Frittieröl ist anteilig gerechnet (es wird nicht ganz gegessen)."
+                : `Berechnet aus ${Math.round((recipe.nutrition.coverage ?? 0) * 100)} % belegten Zutaten.`}
+              {" "}Angaben sind Näherungen aus Durchschnittswerten, keine Nährwertkennzeichnung.
+            </p>
+          </section>
+        )}
+
+        {/* F-06/SPR-017: Allergene in Klartext als „enthält: …",
+            nicht als Tag-Chips – sonst stehen `gluten` & Co. zwischen Küchen-Tags. */}
         {/* REZ-021: eigene Zutaten sind nicht allergologisch geprueft. */}
         {recipe.allergens_complete === false && (
           <div className="mt-4 rounded-xl border border-sprossa-amber/40 bg-amber-50 p-3">

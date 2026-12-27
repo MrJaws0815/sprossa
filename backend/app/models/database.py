@@ -703,3 +703,65 @@ class SwapHistory(Base):
     # rueckgaengig machen - auch nach einem Reload. NULL = Altbestand ohne Undo.
     before_state: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, index=True)
+
+
+class IngredientNutrition(Base):
+    """F3: Naehrwerte je Zutat (pro 100 g), mit Herkunft und Trefferqualitaet.
+
+    `grams_per_unit` haelt die Kuechenmasse je Einheit (EL, TL, Stueck) — davon
+    leben zwei Features: die Naehrwertrechnung und die Einkaufsliste.
+    """
+
+    __tablename__ = "ingredient_nutrition"
+    # Muss zum ON CONFLICT im Dienst passen — und zu der Migration. Fehlt der
+    # Constraint, scheitert jedes Schreiben mit „no unique or exclusion
+    # constraint matching the ON CONFLICT specification" (in Tests, die das
+    # Schema aus den Modellen bauen, sofort sichtbar).
+    __table_args__ = (
+        UniqueConstraint("ingredient_id", name="uq_ingredient_nutrition_ingredient"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    ingredient_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("ingredients.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    kcal_100g: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    protein_100g: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    carbs_100g: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    fat_100g: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    fiber_100g: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    sugar_100g: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    sodium_mg_100g: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    grams_per_unit: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    specific_gravity: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    source: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    source_url: Mapped[Optional[str]] = mapped_column(String(400), nullable=True)
+    matched_name: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+    confidence: Mapped[str] = mapped_column(String(20), nullable=False, default="estimated")
+    updated_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class RecipeNutrition(Base):
+    """F3: Cache der Naehrwerte je Portion.
+
+    Wird beim Speichern eines Rezepts neu gerechnet, nicht in der Anzeige.
+    `coverage` sagt, wie viel der Menge belegt ist; darunter zeigt die Oberflaeche
+    "Schaetzung" statt einer Zahl.
+    """
+
+    __tablename__ = "recipe_nutrition"
+    __table_args__ = (
+        UniqueConstraint("recipe_id", name="uq_recipe_nutrition_recipe"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    recipe_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("recipes.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    kcal_per_serving: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    protein_per_serving: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    carbs_per_serving: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    fat_per_serving: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    coverage: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    is_estimate: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    computed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
