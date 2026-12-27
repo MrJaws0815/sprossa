@@ -786,6 +786,34 @@ def _grams_per_piece(name: str) -> Optional[float]:
     return _GRAMS_PER_PIECE.get(key) or _GRAMS_PER_PIECE.get(_group_key(name).lower())
 
 
+# Zutaten, bei denen Löffelangaben im Laden nichts taugen: Flüssigkeiten.
+# 1 EL = 15 ml, 1 TL = 5 ml (Küchenstandard, wie in _UNIT_TABLE).
+_FLOESSIG_RE = re.compile(
+    r"(?:öl|oel|essig|saft|sauce|soße|soy|sirup|honig|milch|sahne|brühe|wein|"
+    r"bier|wasser|likör|rum|kokosmilch|tomatensaft|zitronensaft|limettensaft|"
+    r"fischsauce|worcestersauce|sherry|marsala|amaretto)",
+    re.IGNORECASE,
+)
+
+
+def _ist_flüssig(name: str) -> bool:
+    return bool(_FLOESSIG_RE.search(str(name or "")))
+
+
+def _löffel_als_ml(quantity_tl: float, name: str) -> Optional[float]:
+    """Löffelmenge einer Flüssigkeit in Milliliter (auf 10 ml gerundet).
+
+    „13,9 EL Öl" kauft niemand – „200 ml Öl" schon. Unter 3 TL (1 EL) bleibt
+    die Angabe in Löffeln, weil 15 ml im Rezept keine Hilfe sind.
+    """
+    if quantity_tl < 3 or not _ist_flüssig(name):
+        return None
+    ml = quantity_tl * 5.0
+    if ml < 100:
+        return float(round(ml / 10) * 10)
+    return float(round(ml / 50) * 50)
+
+
 def _spoons_to_el(quantity_tl: float) -> tuple[float, str]:
     """TL-Mengen ab 2 EL als EL ausdrücken ("10 TL" → "3,3 EL", SPR-036)."""
     if quantity_tl >= 6:
@@ -835,7 +863,11 @@ def round_to_purchasable(quantity: float, unit: str) -> float:
             return 1.0
         return float(max(1, round(q)))
     if u in {"tl", "el"}:
-        return float(max(0.5, round(q, 1)))
+        # „5,6 TL Zitronensaft" ist im Laden keine Angabe. Unter einem halben
+        # Löffel bleibt 0,5, danach ganze Löffel.
+        if q < 0.75:
+            return 0.5
+        return float(round(q))
     if u in {"prise", "prisen", "prüse"}:
         # Eine Prise ist zählbar – "1,2 Prisen" ist keine sinnvolle Angabe.
         return float(max(1, round(q)))
@@ -964,6 +996,15 @@ class GroceryAggregator:
                 verbraucht.add(id(s))
             if primary is None:
                 primary = volume
+        elif spoons:
+            # EL und TL derselben Zutat gehoerten bisher zu zwei Zeilen
+            # („Kürbiskerne 5,6 EL" + „Kürbiskerne 5,6 TL"). Zusammenfassen,
+            # solange keine Masse/Volumen-Zeile die Führung übernimmt.
+            for s in spoons[1:]:
+                spoons[0]["quantity"] += s["quantity"]
+                verbraucht.add(id(s))
+            if primary is None:
+                primary = spoons[0]
         if primary is None:
             primary = accs[0]
         verbraucht.add(id(primary))
@@ -977,8 +1018,13 @@ class GroceryAggregator:
             quantity = round(float(primary["quantity"]), 1)
         unit_label = _plural_unit(primary["unit"], quantity)
         if primary["unit"] == "TL":
-            quantity, el_unit = _spoons_to_el(quantity)
-            unit_label = el_unit
+            ml = _löffel_als_ml(quantity, group)
+            if ml is not None:
+                quantity, unit_label = ml, "ml"
+                primary = {**primary, "unit": "ml"}
+            else:
+                quantity, el_unit = _spoons_to_el(quantity)
+                unit_label = el_unit
 
         extras: list[str] = []
         for extra in rest[:2]:

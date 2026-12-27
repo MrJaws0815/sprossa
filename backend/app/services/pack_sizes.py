@@ -65,6 +65,9 @@ PACK_JE_ZUTAT: dict[str, tuple[float, str]] = {
     "feta": (200.0, "g"),
     "eier": (6.0, "Stück"),  # 6er-Pack ist die gängige Kleinpackung
     # Backen & Getreide
+    "gemüsebrühe": (1000.0, "ml"),
+    "fleischbrühe": (1000.0, "ml"),
+    "hühnerbrühe": (1000.0, "ml"),
     "mehl": (1000.0, "g"),
     "zucker": (1000.0, "g"),
     "salz": (500.0, "g"),
@@ -191,6 +194,10 @@ def kaufmenge(
     # Kein Hinweis, wenn die Menge ohnehin genau einer Packung entspricht.
     if packs == 1 and abs(total - q) < 1e-6:
         return None
+    # Anzeige-Einheit gewinnt: „Sahne 150 ml" bekommt „1 × 200 ml", nicht
+    # „1 × 200 g" (Dichte ~1, aber eine Zeile soll einheitlich lesen).
+    if u in ("ml", "g") and p in ("ml", "g") and u != p:
+        pack_einheit = u
     return {
         "packs": packs,
         "pack_size": pack_menge,
