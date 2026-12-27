@@ -179,7 +179,17 @@ def _suchen(term: str, limit: int = 12) -> list[dict]:
     return daten if isinstance(daten, list) else daten.get("foods") or []
 
 
-def _bewerten(gesucht: str, treffer: dict, zutat_kategorie: str = "") -> float:
+def _gemeinsames_ende(a: str, b: str) -> int:
+    """Länge des gemeinsamen Wortendes: Kochsalz/Speisesalz → 4 („salz")."""
+    laenge = 0
+    for x, y in zip(reversed(a), reversed(b)):
+        if x != y:
+            break
+        laenge += 1
+    return laenge
+
+
+def _bewerten(gesucht: str, treffer: dict, zutat_kategorie: str = "", vollname: str = "") -> float:
     """Trefferqualität 0..1 — Grundlage für `confidence`.
 
     Entscheidend ist das **erste Wort** des Treffers: „Pfeffer" darf nicht auf
@@ -223,8 +233,29 @@ def _bewerten(gesucht: str, treffer: dict, zutat_kategorie: str = "") -> float:
         for syn in SYNONYME.get(ziel_wort, []) + SYNONYME.get(ziel, [])
     ):
         punkte += 0.25
+    elif len(ziel_wort) >= 4 and any(
+        # Deutsche Zusammensetzungen tragen das Grundwort hinten: Koch|salz,
+        # Meeres|salz, Kokosnuss|milch. Ein gemeinsames Wortende ist deshalb ein
+        # echtes Signal — ein gemeinsamer Anfang nicht (Pfeffer/Pfefferminze).
+        _gemeinsames_ende(ziel_wort, w) >= 4
+        for w in treffer_woerter
+        if len(w) >= 4
+    ):
+        punkte += 0.3
     else:
         punkte -= 0.6
+
+    # Wurde mit einem Teil des Namens gesucht („gemüse" aus „Gemüsebrühe"),
+    # muss der Treffer zum *vollen* Namen passen — sonst gewinnt
+    # „Gemüse (Durchschnitt), roh" gegen „Gemüsebouillon".
+    if vollname:
+        voll_wort = re.split(r"[^a-zäöüß]+", vollname.lower())[0]
+        if not any(
+            w == voll_wort or _gemeinsames_ende(voll_wort, w) >= 4 or voll_wort.startswith(w)
+            for w in treffer_woerter
+            if len(w) >= 4
+        ):
+            punkte -= 0.35
 
     # Kategoriename zählt mit: „Doppelrahm, pasteurisiert" steht in der
     # Kategorie „Rahm" — genau das, was „Sahne" braucht.
@@ -323,7 +354,7 @@ def hole(name: str, kategorie: str = "") -> dict:
                         "reason": f"Suche: {type(e).__name__}"}
             break
         for t in treffer:
-            bewertet.append((_bewerten(begriff, t, kategorie), t, begriff))
+            bewertet.append((_bewerten(begriff, t, kategorie, term), t, begriff))
         # Ein klarer Treffer auf den eigenen Namen beendet die Suche.
         if bewertet and max(b[0] for b in bewertet) >= 0.7 and begriff == _suchbegriffe(term)[0]:
             break
