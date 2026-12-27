@@ -79,7 +79,10 @@ def main() -> None:
     print("begin;")
     for z in brauchbar:
         gramm = gramm_je_einheit(z["name"], z.get("specific_gravity"))
-        quelle_text = f"{quelle} · {z.get('matched_name') or ''}".strip(" ·")
+        # `source` ist VARCHAR(120); der Treffername steht ohnehin in
+        # `matched_name`, deshalb hier kappen statt die Transaktion scheitern
+        # zu lassen (ein zu langer Text riss die ganze Einspielung ab).
+        quelle_text = f"{quelle} · {z.get('matched_name') or ''}".strip(" ·")[:120]
         print(
             "insert into ingredient_nutrition "
             "(id, ingredient_id, kcal_100g, protein_100g, carbs_100g, fat_100g, fiber_100g, "
