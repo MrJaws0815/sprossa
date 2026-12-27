@@ -46,6 +46,7 @@ from app.schemas.api import (
     MonthlyPlanCreate, MonthlyPlanOut,
     GroceryListOut, GroceryItemOut,
     WeeklyPlanOut, MealSlotOut,
+    WeekNutritionOut, NutritionBandOut,
 )
 from app.repositories.ingredient import IngredientRepository
 from app.repositories.recipe import RecipeRepository
@@ -576,6 +577,117 @@ async def update_recipe(
     await rezept_naehrwerte_berechnen(db, recipe)
     # REZ-026: Antwort und anschliessendes GET sollen identisch sein
     return await _rezept_detail_out(db, recipe)
+
+
+# F3: Vergleichsband je Kalorienstufe. Grobe Orientierung, kein Zielwert —
+# bewusst haushaltsweit und ohne Personenbezug (keine Gesundheitsdaten).
+NUTRITION_BAND: dict[str, tuple[float, float]] = {
+    "wenig": (1600.0, 2000.0),
+    "mittel": (2000.0, 2400.0),
+    "viel": (2400.0, 2900.0),
+}
+
+
+@router.get("/nutrition/week", response_model=WeekNutritionOut)
+async def week_nutrition(
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """F3: Naehrwerte der laufenden Woche je Person und Tag.
+
+    Rechnet aus dem gespeicherten Rezept-Cache; fehlt ein Eintrag, bleibt die
+    Zutat unberuecksichtigt und die Abdeckung sinkt (die Anzeige sagt dann
+    „Schätzung"). Kein harter Filter, keine Zielwerte.
+    """
+    from datetime import date, timedelta
+
+    from app.models.database import MealSlot, Member, Recipe, RecipeNutrition, WeeklyPlan
+
+    households = await get_user_households(db, user_id)
+    if not households:
+        return WeekNutritionOut()
+    hh = households[0]
+
+    # Personen im Haushalt: die Mitgliederliste (nicht die Zahl der Konten —
+    # ein Haushalt hat einen Eigentuemer, aber mehrere Esser).
+    personen = (
+        await db.execute(
+            select(func.count(Member.id)).where(Member.household_id == hh.id)
+        )
+    ).scalar() or 1
+    personen = max(1, int(personen))
+
+    heute = date.today()
+    montag = heute - timedelta(days=heute.weekday())
+
+    zeilen = (
+        await db.execute(
+            select(MealSlot.date, MealSlot.servings_multiplier, Recipe.servings,
+                   RecipeNutrition.kcal_per_serving, RecipeNutrition.protein_per_serving,
+                   RecipeNutrition.carbs_per_serving, RecipeNutrition.fat_per_serving,
+                   RecipeNutrition.coverage, RecipeNutrition.is_estimate)
+            .join(Recipe, Recipe.id == MealSlot.recipe_id)
+            .join(RecipeNutrition, RecipeNutrition.recipe_id == MealSlot.recipe_id, isouter=True)
+            .where(
+                MealSlot.date.is_not(None),
+                MealSlot.date >= montag,
+                MealSlot.date <= montag + timedelta(days=6),
+            )
+            .where(MealSlot.weekly_plan_id.in_(
+                select(WeeklyPlan.id).where(WeeklyPlan.household_id == hh.id)
+            ))
+        )
+    ).all()
+
+    pro_tag: dict[str, dict[str, float]] = {}
+    abdeckungen: list[float] = []
+    schaetzung = False
+    for (tag, faktor, portionen, kcal, prot, carbs, fett, cov, est) in zeilen:
+        if tag is None or kcal is None:
+            continue
+        schluessel = tag.isoformat()
+        eintrag = pro_tag.setdefault(
+            schluessel, {"kcal": 0.0, "protein": 0.0, "carbs": 0.0, "fat": 0.0}
+        )
+        # `servings_multiplier = total_portions / recipe.servings` (siehe
+        # plan_generator). Gekocht wird also
+        #   kcal_per_serving × Rezeptportionen × Multiplikator
+        # — den Faktor `servings` hatte ich zuerst vergessen, dadurch standen
+        # dort 77 statt 600 kcal. Geteilt wird erst am Ende durch die Esser.
+        menge = float(faktor or 1.0) * float(portionen or 1.0)
+        eintrag["kcal"] += float(kcal) * menge
+        eintrag["protein"] += float(prot or 0) * menge
+        eintrag["carbs"] += float(carbs or 0) * menge
+        eintrag["fat"] += float(fett or 0) * menge
+        abdeckungen.append(float(cov or 0))
+        schaetzung = schaetzung or bool(est)
+
+    tage = [
+        {
+            "date": k,
+            **{feld: round(wert / personen, 1) for feld, wert in v.items()},
+        }
+        for k, v in sorted(pro_tag.items())
+    ]
+    anzahl = len(tage)
+    summe = {feld: sum(t[feld] for t in tage) for feld in ("kcal", "protein", "carbs", "fat")}
+    avg = {feld: round(summe[feld] / anzahl, 1) if anzahl else None for feld in summe}
+
+    niveau = str((hh.dietary_profile or {}).get("nutrition_prefs", {}).get("calorie_level") or "mittel")
+    band = NUTRITION_BAND.get(niveau, NUTRITION_BAND["mittel"])
+
+    return WeekNutritionOut(
+        persons=personen,
+        days=tage,
+        avg_kcal=avg["kcal"],
+        avg_protein=avg["protein"],
+        avg_carbs=avg["carbs"],
+        avg_fat=avg["fat"],
+        coverage=round(sum(abdeckungen) / len(abdeckungen), 2) if abdeckungen else 0.0,
+        is_estimate=schaetzung or (bool(abdeckungen) and min(abdeckungen) < 0.7),
+        band=NutritionBandOut(kcal_min=band[0], kcal_max=band[1], label=niveau),
+        planned_meals=len([z for z in zeilen if z[0] is not None]),
+    )
 
 
 class ImportUrlRequest(BaseModel):

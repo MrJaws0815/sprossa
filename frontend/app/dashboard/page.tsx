@@ -13,6 +13,8 @@ export default function DashboardPage() {
   const [stats, setStats] = useState({ plannedRecipes: 0, weeksPlanned: 0, groceryItems: 0 });
   const [planCount, setPlanCount] = useState(0);
   const [weeklyMeals, setWeeklyMeals] = useState<{ day: string; date?: string | null; meal: string; servings?: number | null; recipe_id?: string | null; multiplier?: number; status?: string; isRepeat?: boolean }[]>([]);
+  // F3: Nährwerte der laufenden Woche (je Person und geplanter Mahlzeit).
+  const [naehrwerte, setNaehrwerte] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   // F-02/S-01: Das Dashboard beantwortet zuerst "Was kochen wir heute?".
@@ -166,6 +168,13 @@ export default function DashboardPage() {
             }
           }
         }
+      }
+
+      try {
+        const nRes = await fetch(`${getApiBase()}/nutrition/week`, { headers });
+        if (nRes.ok) setNaehrwerte(await nRes.json());
+      } catch {
+        setNaehrwerte(null);
       }
 
       const groceryRes = await fetch(`${getApiBase()}/grocery-lists`, { headers });
@@ -332,6 +341,39 @@ export default function DashboardPage() {
           </span>
         </Link>
       </div>
+
+      {/* F3: Nährwerte der Woche. Bewusst als „je geplanter Mahlzeit" — Sprossa
+          plant das Abendessen, eine Tagesbilanz waere eine falsche Aussage. */}
+      {naehrwerte && naehrwerte.avg_kcal != null && (
+        <section
+          aria-labelledby="wochen-naehrwerte"
+          className="mb-8 rounded-xl border border-sprossa-ink/10 bg-white p-4"
+        >
+          <p
+            id="wochen-naehrwerte"
+            className="text-xs font-semibold uppercase tracking-wide text-sprossa-muted"
+          >
+            Nährwerte je geplanter Mahlzeit · pro Person
+          </p>
+          <div className="mt-2 flex flex-wrap items-baseline gap-x-6 gap-y-1">
+            <span className="font-display text-2xl font-semibold text-sprossa-ink">
+              {naehrwerte.avg_kcal} kcal
+            </span>
+            <span className="text-sm text-sprossa-muted">
+              Protein {naehrwerte.avg_protein} g · Kohlenhydrate {naehrwerte.avg_carbs} g · Fett{" "}
+              {naehrwerte.avg_fat} g
+            </span>
+          </div>
+          <p className="mt-2 text-xs text-sprossa-muted">
+            {naehrwerte.planned_meals} geplante Mahlzeiten diese Woche für{" "}
+            {naehrwerte.persons} Personen.{" "}
+            {naehrwerte.is_estimate
+              ? `Schätzung – Werte für ${Math.round((naehrwerte.coverage ?? 0) * 100)} % der Zutaten hinterlegt.`
+              : "Alle Zutaten mit hinterlegten Werten."}{" "}
+            Näherungswerte, keine Nährwertkennzeichnung.
+          </p>
+        </section>
+      )}
 
       {/* Empty-State: noch kein Monatsplan */}
       {planCount === 0 && (

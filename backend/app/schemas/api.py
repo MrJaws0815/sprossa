@@ -267,6 +267,29 @@ class RecipeOut(BaseModel):
         from_attributes = True
 
 
+class NutritionBandOut(BaseModel):
+    """Vergleichsband fuer die Wochenkarte — haushaltsweit gewaehlt."""
+
+    kcal_min: float
+    kcal_max: float
+    label: str  # "wenig" | "mittel" | "viel"
+
+
+class WeekNutritionOut(BaseModel):
+    """F3: Naehrwerte der laufenden Woche, je Person und Tag."""
+
+    persons: int = 1
+    days: list[dict] = []          # [{"date": "2026-12-27", "kcal": 812.0, ...}]
+    avg_kcal: Optional[float] = None
+    avg_protein: Optional[float] = None
+    avg_carbs: Optional[float] = None
+    avg_fat: Optional[float] = None
+    coverage: float = 0.0
+    is_estimate: bool = True
+    band: Optional[NutritionBandOut] = None
+    planned_meals: int = 0
+
+
 class RecipeNutritionOut(BaseModel):
     """F3: Naehrwerte je Portion, mit Abdeckung und Schaetzhinweis."""
 
