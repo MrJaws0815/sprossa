@@ -861,7 +861,7 @@ export default function ProfilePage() {
             Energie
           </p>
           <div className="flex flex-wrap gap-2">
-            {(["wenig", "mittel", "viel"] as const).map((stufe) => (
+            {(["wenig", "mittel", "viel", "egal"] as const).map((stufe) => (
               <AuswahlChip
                 key={stufe}
                 aktiv={nutritionPrefs.calorie_level === stufe}
@@ -869,7 +869,13 @@ export default function ProfilePage() {
                   setNutritionPrefs({ ...nutritionPrefs, calorie_level: stufe })
                 }
               >
-                {stufe === "wenig" ? "Eher leicht" : stufe === "mittel" ? "Mittel" : "Eher kräftig"}
+                {stufe === "wenig"
+                  ? "Eher leicht"
+                  : stufe === "mittel"
+                    ? "Mittel"
+                    : stufe === "viel"
+                      ? "Eher kräftig"
+                      : "Egal"}
               </AuswahlChip>
             ))}
           </div>
@@ -877,7 +883,7 @@ export default function ProfilePage() {
             Protein
           </p>
           <div className="flex flex-wrap gap-2">
-            {(["wenig", "mittel", "viel"] as const).map((stufe) => (
+            {(["wenig", "mittel", "viel", "egal"] as const).map((stufe) => (
               <AuswahlChip
                 key={`p-${stufe}`}
                 aktiv={nutritionPrefs.protein_level === stufe}
@@ -885,7 +891,7 @@ export default function ProfilePage() {
                   setNutritionPrefs({ ...nutritionPrefs, protein_level: stufe })
                 }
               >
-                {stufe === "wenig" ? "Wenig" : stufe === "mittel" ? "Mittel" : "Viel"}
+                {stufe === "wenig" ? "Wenig" : stufe === "mittel" ? "Mittel" : stufe === "viel" ? "Viel" : "Egal"}
               </AuswahlChip>
             ))}
           </div>

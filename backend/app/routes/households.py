@@ -121,7 +121,9 @@ async def update_household(
                     status_code=422,
                     detail="nutrition_prefs muss ein Objekt sein.",
                 )
-            _erlaubt = ("wenig", "mittel", "viel", "")
+            # "egal" ist die bewusste Abwahl (NUT-012) und wird wie „leer"
+            # behandelt — kein Bonus, kein Malus, aber sichtbar gespeichert.
+            _erlaubt = ("wenig", "mittel", "viel", "egal", "")
             _saeuber = {}
             for _feld, _anzeige in (
                 ("calorie_level", "Energie"),

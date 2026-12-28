@@ -2282,28 +2282,52 @@ async def generate_and_persist_monthly_plan(
     # Vorrang, weil sie weiterhin filtern.
     prefs = (config.dietary_profile or {}).get("nutrition_prefs") or {}
     vorliebe_rang: dict = {}
+    from app.models.database import RecipeNutrition
+
+    nrows = (
+        await db.execute(
+            select(
+                RecipeNutrition.recipe_id,
+                RecipeNutrition.kcal_per_serving,
+                RecipeNutrition.protein_per_serving,
+                RecipeNutrition.coverage,
+            )
+        )
+    ).all()
+    nutrition_map = {
+        rid: {
+            "kcal_per_serving": kcal,
+            "protein_per_serving": prot,
+            "coverage": cov,
+        }
+        for rid, kcal, prot, cov in nrows
+    }
+
+    # NUT-017: Ein Hauptgericht mit 62 kcal ist kein Abendessen. Bekannte
+    # Werte unter der Untergrenze fliegen raus — aber nur, wenn genug Auswahl
+    # bleibt; ein Plan mit Lücken wäre der schlechtere Tausch. Der Wert ist
+    # eine fachlich zu prüfende Hausnummer (siehe Testbericht NUT-017).
+    HAUPTGERICHT_MIN_KCAL = 250.0
+    mit_werten = [
+        r
+        for r in filtered
+        if nutrition_map.get(r.id)
+        and nutrition_map[r.id].get("kcal_per_serving") is not None
+        and nutrition_map[r.id].get("coverage") is not None
+        and float(nutrition_map[r.id]["coverage"] or 0) >= 0.8
+    ]
+    zu_klein = [
+        r
+        for r in mit_werten
+        if float(nutrition_map[r.id]["kcal_per_serving"] or 0) < HAUPTGERICHT_MIN_KCAL
+    ]
+    kleine_ids = {r.id for r in zu_klein}
+    ohne_kleine = [r for r in filtered if r.id not in kleine_ids]
+    if zu_klein and len(ohne_kleine) >= config.meals_per_week * 6:
+        filtered = ohne_kleine
+
     if any(str(prefs.get(f) or "mittel").lower() in ("wenig", "viel")
            for f in ("protein_level", "calorie_level")):
-        from app.models.database import RecipeNutrition
-
-        nrows = (
-            await db.execute(
-                select(
-                    RecipeNutrition.recipe_id,
-                    RecipeNutrition.kcal_per_serving,
-                    RecipeNutrition.protein_per_serving,
-                    RecipeNutrition.coverage,
-                )
-            )
-        ).all()
-        nutrition_map = {
-            rid: {
-                "kcal_per_serving": kcal,
-                "protein_per_serving": prot,
-                "coverage": cov,
-            }
-            for rid, kcal, prot, cov in nrows
-        }
         vorliebe_rang = vorliebe_rang_map(available=filtered, nutrition_map=nutrition_map, prefs=prefs)
 
     # Sicherheitsfilter (Diet/Allergen/Focus): NIE auf all_recipes zurückfallen.

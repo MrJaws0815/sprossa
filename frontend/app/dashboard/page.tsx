@@ -136,11 +136,45 @@ export default function DashboardPage() {
                     ende.setDate(ende.getDate() + 7);
                     return heute >= start && heute < ende;
                   }) ?? weeks[0];
-                const slots = woche.meal_slots || [];
                 const dayNames = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"];
+
+                // NUT-014: Am Monatswechsel liegt die laufende Woche in zwei
+                // Plaenen — die Naehrwerte zaehlten 1.–3. Januar mit, die
+                // Vorschau zeigte fuer diese Tage „Noch kein Plan". Deshalb:
+                // Slots aller Plaene sammeln, die in diese Woche fallen.
+                const wochenEnde = new Date(heute);
+                wochenEnde.setDate(wochenEnde.getDate() + 6);
+                const slotsByDate: Record<string, any> = {};
+                for (const s of (woche.meal_slots || [])) {
+                  if (s.date) slotsByDate[s.date] = s;
+                }
+                for (const plan of plans) {
+                  try {
+                    const r = await fetch(`${getApiBase()}/plans/${plan.id}/weeks`, { headers });
+                    if (!r.ok) continue;
+                    for (const w of await r.json()) {
+                      for (const s of (w.meal_slots || [])) {
+                        if (!s.date) continue;
+                        const d = new Date(`${s.date}T00:00:00`);
+                        if (d >= heute && d <= wochenEnde && !slotsByDate[s.date]) {
+                          slotsByDate[s.date] = s;
+                        }
+                      }
+                    }
+                  } catch {
+                    // Ein Plan ohne Wochen ist kein Grund, die Vorschau zu kippen.
+                  }
+                }
+                const slots = Object.keys(slotsByDate)
+                  .sort()
+                  .map((datum) => slotsByDate[datum]);
                 setWeeklyMeals(
                   slots.map((s: any) => ({
-                    day: dayNames[s.day_of_week - 1] || `Tag ${s.day_of_week}`,
+                    // Tag aus dem Datum, nicht aus day_of_week: bei
+                    // zusammengefuehrten Plaenen (Monatswechsel) zaehlt der Tag.
+                    day: s.date
+                      ? dayNames[(new Date(`${s.date}T00:00:00`).getDay() + 6) % 7]
+                      : dayNames[s.day_of_week - 1] || `Tag ${s.day_of_week}`,
                     date: s.date ?? null,
                     meal: s.recipe_title || "Rezept",
                     // F1: uebersprungene Gerichte auch in der Vorschau kennzeichnen
