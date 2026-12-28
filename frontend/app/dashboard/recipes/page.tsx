@@ -54,6 +54,9 @@ export default function RecipesPage() {
   const [tags, setTags] = useState<string[]>([]);
   const [ohne, setOhne] = useState<string[]>([]);
   const [filterPlanned, setFilterPlanned] = useState(false);
+  // NUT-016: „proteinreich" — bewusst lokal und ohne Serverfilter, damit sie
+  // zusammen mit Suche und Tags funktioniert. Schwelle 20 g je Portion.
+  const [nurProteinreich, setNurProteinreich] = useState(false);
   // REZ-013: Filter „Meine Rezepte" (eigene, haushaltsbezogene Rezepte)
   const [nurEigene, setNurEigene] = useState(false);
   // F4: Favoriten - haushaltsweit, unabhaengig von der Bewertung.
@@ -232,12 +235,13 @@ export default function RecipesPage() {
         difficulty,
         maxTime,
         nurGeplante: filterPlanned,
+        nurProteinreich,
         geplanteIds: plannedIds,
         tagLabel,
       })
         .filter((r: any) => (nurFavoriten ? favoriten.has(r.id) : true))
         .filter((r: any) => (nurEigene ? Boolean(r.is_own) : true)),
-    [recipes, serverRecipes, difficulty, maxTime, filterPlanned, tags, ohne, tokens, plannedIds, nurFavoriten, favoriten, nurEigene],
+    [recipes, serverRecipes, difficulty, maxTime, filterPlanned, tags, ohne, tokens, plannedIds, nurFavoriten, favoriten, nurEigene, nurProteinreich],
   );
 
   useEffect(() => {
@@ -362,6 +366,15 @@ export default function RecipesPage() {
           </label>
 
           <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-sprossa-muted">
+            <label className="inline-flex items-center gap-2 text-sm text-sprossa-ink">
+              <input
+                type="checkbox"
+                checked={nurProteinreich}
+                onChange={(e) => setNurProteinreich(e.target.checked)}
+                className="h-4 w-4 accent-sprossa-green"
+              />
+              Proteinreich (≥ 20 g)
+            </label>
             <input type="checkbox" checked={filterPlanned} onChange={(e) => setFilterPlanned(e.target.checked)}
               className="h-5 w-5 rounded border-sprossa-muted/30 text-sprossa-green" />
             Nur geplante Rezepte
@@ -540,6 +553,15 @@ export default function RecipesPage() {
               <span><UtensilsCrossed className="inline size-4 align-[-2px]" aria-hidden="true" /> {formatPortions(r.servings)} Port.</span>
               <span>⏱ {formatNumber((r.prep_time_minutes||0)+(r.cook_time_minutes||0), 0, 0)} Min</span>
               <span>📊 {difficultyLabels[r.difficulty] || "Fortgeschritten"}</span>
+              {/* NUT-016: Naehrwerte nur, wenn belastbar (>= 80 % Abdeckung). */}
+              {r.kcal_per_serving != null && (
+                <span>
+                  🔥 ca. {formatNumber(Math.round(r.kcal_per_serving / 10) * 10, 0, 0)} kcal
+                  {r.protein_per_serving != null
+                    ? ` · ${formatNumber(Math.round(r.protein_per_serving), 0, 0)} g Protein`
+                    : ""}
+                </span>
+              )}
               {plannedIds.has(r.id) && <span className="text-sprossa-green">✅ im Plan</span>}
             </div>
             <p className="mb-2 text-sm text-sprossa-muted line-clamp-2">{r.description || ""}</p>

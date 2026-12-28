@@ -253,6 +253,11 @@ class RecipeOut(BaseModel):
     # REZ-018: strukturierte Schritte [{index, text, timer_minutes}]
     steps: list[dict] = []
     ingredients: list[RecipeIngredientOut] = []
+    # NUT-016: Naehrwerte je Portion, sofern belastbar (>= 80 % Abdeckung).
+    # None heisst „nicht verfuegbar" — nicht 0.
+    kcal_per_serving: Optional[float] = None
+    protein_per_serving: Optional[float] = None
+    nutrition_coverage: Optional[float] = None
     created_at: datetime
     # F4: Favorit dieses Haushalts (Lesezeichen, unabhaengig von der Bewertung)
     is_favorite: bool = False
@@ -396,6 +401,9 @@ class MealSlotOut(BaseModel):
     recipe_id: UUID
     recipe_title: Optional[str] = None
     recipe_servings: Optional[int] = None
+    # NUT-016: Naehrwerte je Portion (None = nicht belastbar)
+    kcal_per_serving: Optional[float] = None
+    protein_per_serving: Optional[float] = None
     servings_multiplier: float
     is_repeat: bool
     # F1: 'planned' oder 'skipped' (heute wird selbst gekocht)

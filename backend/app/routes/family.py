@@ -1937,6 +1937,31 @@ async def get_weekly_plan(
 
 # ─── Weekly Plans by Month ────────────────────────────────────────────────
 
+async def _slot_naehrwerte(db: AsyncSession) -> dict:
+    """NUT-016: Naehrwerte je Rezept fuer die Plananzeige.
+
+    Nur Rezepte mit belastbarer Abdeckung; alles andere bleibt None, damit die
+    Oberflaeche nichts anzeigt, statt zu raten.
+    """
+    from app.models.database import RecipeNutrition
+
+    rows = (
+        await db.execute(
+            select(
+                RecipeNutrition.recipe_id,
+                RecipeNutrition.kcal_per_serving,
+                RecipeNutrition.protein_per_serving,
+                RecipeNutrition.coverage,
+            )
+        )
+    ).all()
+    return {
+        rid: (kcal, prot)
+        for rid, kcal, prot, cov in rows
+        if cov is not None and float(cov) >= 0.8
+    }
+
+
 @router.get("/plans/{plan_id}/weeks", response_model=list[WeeklyPlanOut])
 async def list_weekly_plans(
     plan_id: UUID,
@@ -1954,6 +1979,7 @@ async def list_weekly_plans(
     )
     result = []
     favoriten = await _favoriten_ids(db, user_id)
+    namen = await _slot_naehrwerte(db)
     for wp in weekly_plans:
         # Lade Slots
         wp_full = await repo.get_with_slots(wp.id)
@@ -1976,6 +2002,8 @@ async def list_weekly_plans(
                     status=getattr(s, "status", "planned"),
                     skipped_at=getattr(s, "skipped_at", None),
                     is_favorite=s.recipe_id in favoriten,
+                    kcal_per_serving=namen.get(s.recipe_id, (None, None))[0],
+                    protein_per_serving=namen.get(s.recipe_id, (None, None))[1],
                 )
                 for s in (wp_full.meal_slots if wp_full else [])
             ],

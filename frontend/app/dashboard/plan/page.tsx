@@ -977,6 +977,15 @@ export default function PlanPage() {
                         · {scaled.replace("angepasst: ", "")}
                       </span>
                     )}
+                    {/* NUT-016: Naehrwerte je Portion, nur wenn belastbar. */}
+                    {(s as any).kcal_per_serving != null && (
+                      <span className="text-xs text-sprossa-muted">
+                        · ca. {Math.round(Number((s as any).kcal_per_serving) / 10) * 10} kcal
+                        {(s as any).protein_per_serving != null
+                          ? ` · ${Math.round(Number((s as any).protein_per_serving))} g Protein`
+                          : ""}
+                      </span>
+                    )}
                   </div>
                 </div>
                 <div className="order-3 flex items-center justify-end gap-1.5 lg:order-4">

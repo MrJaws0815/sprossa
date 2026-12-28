@@ -97,6 +97,25 @@ STANDARD_GEWICHTE: list[tuple[str, float]] = [
     (r"^stange|^staudensellerie", 40.0),
     (r"^maiskolben", 200.0),
     (r"^chili", 15.0),
+    # Blatt-/Plattenware: ein Lasagneblatt wiegt rund 10 g, nicht 100. Der
+    # generische „1 Stück = 100 g"-Fallback machte aus 12 Blättern 1,2 kg
+    # Teig — die Spinat-Lasagne stand mit 1.792 kcal pro Portion im Katalog.
+    (r"lasagneblatt|lasagneplatte|nudelplatte", 10.0),
+    (r"fischstäbchen", 30.0),
+    (r"^blatt\b|^blätter\b", 10.0),
+    (r"filoteig|yufka", 60.0),
+    (r"reispapier", 12.0),
+    (r"maisblatt", 5.0),
+    (r"maistortilla", 25.0),
+    (r"lorbeerblatt", 0.2),
+    (r"^ingwer", 20.0),
+    (r"^granatapfel", 250.0),
+    (r"gewürzgurke", 30.0),
+    (r"^radieschen", 8.0),
+    (r"wiener würstchen|würstchen", 40.0),
+    (r"hähnchenkeule|hähnchenschenkel", 200.0),
+    (r"^fladenbrot", 250.0),
+    (r"^holzspie", 3.0),
 ]
 
 # Fallback, wenn keine Regel passt: eine übliche Portion je Einheit. Bewusst
@@ -141,12 +160,21 @@ _EINHEIT_KURZ: dict[str, str] = {
 }
 
 
+_UMLAUT = str.maketrans({"ä": "a", "ö": "o", "ü": "u", "ß": "ss"})
+
+
+def _falte(text: str) -> str:
+    """Umlaute falten, damit „Lasagneblätter" jeden Muster findet, das
+    „lasagneblatt" heisst (Lehre aus der 1.792-kcal-Lasagne)."""
+    return text.lower().translate(_UMLAUT)
+
+
 def haushaltsgewicht(name: Optional[str], einheit: Optional[str]) -> Optional[float]:
     """Gramm für „1 <einheit>" dieser Zutat — aus Küchenmaßen, sonst None."""
     e = _EINHEIT_KURZ.get(_norm(einheit), _norm(einheit))
-    n = (name or "").strip().lower()
+    n = _falte(name or "")
     for muster, gramm in STANDARD_GEWICHTE:
-        if re.search(muster, n, re.IGNORECASE):
+        if re.search(_falte(muster), n, re.IGNORECASE):
             return gramm
     if e in EINHEIT_FALLBACK:
         return EINHEIT_FALLBACK[e]

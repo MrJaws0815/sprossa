@@ -17,6 +17,9 @@
  */
 
 export type RecipeLike = {
+  /** NUT-016: Naehrwerte je Portion, sofern belastbar (sonst null). */
+  kcal_per_serving?: number | null;
+  protein_per_serving?: number | null;
   id?: string;
   title?: string | null;
   description?: string | null;
@@ -65,6 +68,8 @@ export function passtZurSuche(
 }
 
 export type FilterOptionen = {
+  /** NUT-016: nur Rezepte mit mindestens 20 g Protein je Portion. */
+  nurProteinreich?: boolean;
   tokens?: string[];
   /** Mehrfachauswahl: ALLE gewählten Tags müssen am Rezept stehen. */
   tags?: string[];
@@ -123,6 +128,10 @@ export function filtereRezepte<T extends RecipeLike>(rezepte: T[], opt: FilterOp
       if (min > maxTime) return false;
     }
     if (opt.nurGeplante && r.id != null && !geplant.has(r.id)) return false;
+    if (opt.nurProteinreich) {
+      const protein = r.protein_per_serving;
+      if (protein == null || Number(protein) < 20) return false;
+    }
     if (tags.length > 0 && !tags.every((t) => (r.tags ?? []).includes(t))) return false;
     if (
       ohne.length > 0 &&

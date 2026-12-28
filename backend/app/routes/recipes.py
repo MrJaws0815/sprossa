@@ -22,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.core.dependencies import get_current_user_id
 from app.core.ownership import get_user_households
-from app.models.database import RecipeFavorite
+from app.models.database import RecipeFavorite, RecipeNutrition
 from app.repositories.recipe import RecipeRepository
 from app.schemas.api import RecipeDetailOut, RecipeNutritionOut, RecipeOut
 
@@ -77,6 +77,17 @@ async def list_recipes(
         default=[], description="Rezepte mit diesen Allergenen ausschliessen"
     ),
     favorites_only: bool = False,
+    # NUT-016: „proteinreich" im Rezeptbuch. Naehrwerte sind eine Eigenschaft
+    # der Zutat, nicht des Plans — deshalb hier und nicht im Generator.
+    min_protein: Optional[float] = Query(
+        None, ge=0, le=100, description="Nur Rezepte mit mindestens X g Protein je Portion"
+    ),
+    max_kcal: Optional[float] = Query(
+        None, ge=0, le=3000, description="Nur Rezepte mit hoechstens X kcal je Portion"
+    ),
+    sort: Optional[str] = Query(
+        None, description="protein_desc | kcal_asc (ohne Angabe: Katalogreihenfolge)"
+    ),
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
@@ -114,7 +125,59 @@ async def list_recipes(
     )
     if favorites_only:
         recipes = [r for r in recipes if r.id in favoriten]
-    return [_recipe_out(r, is_favorite=r.id in favoriten) for r in recipes]
+
+    # NUT-016: Naehrwerte als Listenfeld dazu. Unter der Abdeckungsschwelle
+    # bleibt None — die Oberflaeche zeigt dann nichts an, statt zu raten.
+    nrows = (
+        await db.execute(
+            select(
+                RecipeNutrition.recipe_id,
+                RecipeNutrition.kcal_per_serving,
+                RecipeNutrition.protein_per_serving,
+                RecipeNutrition.coverage,
+            )
+        )
+    ).all()
+    werte = {
+        rid: (kcal, prot, cov)
+        for rid, kcal, prot, cov in nrows
+        if cov is not None and float(cov) >= NAEHRWERT_SCHWELLE
+    }
+
+    # Direkte Aufrufe (Tests, Services) bekommen die Query-Defaults als
+    # Query-Objekte — nur echte Zahlen zaehlen als Filter.
+    mp = float(min_protein) if isinstance(min_protein, (int, float)) else None
+    mk = float(max_kcal) if isinstance(max_kcal, (int, float)) else None
+    if mp is not None:
+        recipes = [
+            r for r in recipes
+            if (werte.get(r.id) or (None, None, None))[1] is not None
+            and float(werte[r.id][1]) >= mp
+        ]
+    if mk is not None:
+        recipes = [
+            r for r in recipes
+            if (werte.get(r.id) or (None, None, None))[0] is not None
+            and float(werte[r.id][0]) <= mk
+        ]
+    if sort == "protein_desc":
+        recipes = sorted(
+            recipes, key=lambda r: -float((werte.get(r.id) or (0, 0, 0))[1] or 0)
+        )
+    elif sort == "kcal_asc":
+        recipes = sorted(
+            recipes, key=lambda r: float((werte.get(r.id) or (10**6, 0, 0))[0] or 10**6)
+        )
+
+    ergebnis = []
+    for r in recipes:
+        eintrag = _recipe_out(r, is_favorite=r.id in favoriten)
+        k, p, c = werte.get(r.id) or (None, None, None)
+        eintrag.kcal_per_serving = k
+        eintrag.protein_per_serving = p
+        eintrag.nutrition_coverage = c
+        ergebnis.append(eintrag)
+    return ergebnis
 
 
 @router.get("/recipes/{rid}", response_model=RecipeDetailOut)
