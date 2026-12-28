@@ -105,6 +105,43 @@ def test_nur_eine_prise_senkt_die_abdeckung_nicht() -> None:
     assert ergebnis["coverage"] == 1.0
 
 
+def test_tortillas_und_broetchen_in_stueck() -> None:
+    """„Weizen-Tortillas" beginnt nicht mit „tortilla" — mit Anker traf die
+    Regel nie, 8 Stück wurden zu 800 g Teig (Fajita-Pfanne: 1.142 kcal)."""
+    assert gramm(8, "Stück", {}, None, "Weizen-Tortillas") == 360.0
+    assert gramm(1, "Stück", {}, None, "altbackenes Brötchen") == 60.0
+    # Gewürznelken sind ein Gewürz: 1 „Stück" ist ein Zehntelgramm.
+    assert gramm(1, "Stück", {}, None, "Nelken") == 0.1
+
+
+def test_konserve_gilt_als_verzehrfertig() -> None:
+    """Eine Dose Kichererbsen enthält gekochte Ware, nicht Trockenware."""
+    from app.services.nutrition import konservenwerte
+
+    dose = konservenwerte("Kichererbsen", "Dose")
+    assert dose is not None and dose["kcal_100g"] == 139.0
+    assert konservenwerte("Kichererbsen", "g") is None, "Gramm bleibt Trockenware"
+    assert konservenwerte("Schlagsahne", "Dose") is None
+
+
+def test_falafel_mit_konserve_bleibt_im_rahmen() -> None:
+    """AK NUT-008/017: kein 1.377-kcal-Teller durch Trockenware in der Dose."""
+    ergebnis = rezept_naehrwerte(
+        [
+            {"ingredient_id": "kicher", "name": "Kichererbsen", "quantity": 2, "unit": "Dose"},
+            {"ingredient_id": "oel", "name": "Pflanzenöl", "quantity": 200, "unit": "ml"},
+            {"ingredient_id": "tortilla", "name": "Weizen-Tortillas", "quantity": 8, "unit": "Stück"},
+        ],
+        {
+            "kicher": {"kcal_100g": 338.0, "protein_100g": 19.3},
+            "oel": {"kcal_100g": 900.0, "fat_100g": 100.0, "specific_gravity": 0.92},
+            "tortilla": {"kcal_100g": 382.0, "protein_per_100g": 8.7},
+        },
+        portionen=4,
+    )
+    assert ergebnis["kcal_per_serving"] < 900
+
+
 def test_oel_im_frittierbad_wird_anteilig_gerechnet() -> None:
     """NUT-008: 500 ml Pflanzenöl waren 122 g Fett pro Portion."""
     ergebnis = rezept_naehrwerte(

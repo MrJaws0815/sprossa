@@ -51,6 +51,42 @@ def _ist_frittieröl(name: Optional[str], menge: float, einheit: Optional[str]) 
     return ml >= FRITTIEREN_AB_ML and bool(_OEL_RE.search(name or ""))
 
 
+# Konserven: Eine Dose Kichererbsen enthält gekochte, nicht getrocknete
+# Kichererbsen. Die Nährwerttabelle führt für „Kichererbsen" die Trockenware
+# (338 kcal/100 g) — damit kam eine Falafel-Portion auf 1.377 kcal. Für
+# Dosen/Glas gilt deshalb der Wert des verzehrfertigen Lebensmittels.
+KONSERVE: list[tuple[str, tuple[float, float, float, float]]] = [
+    (r"kichererbse", (139.0, 7.5, 20.0, 2.6)),
+    (r"kidneybohne|bohnen", (114.0, 7.2, 20.0, 0.6)),
+    (r"\bmais\b|maiskorn", (86.0, 3.3, 19.0, 1.0)),
+    (r"linsen", (110.0, 7.0, 18.0, 0.5)),
+    (r"erbsen", (81.0, 5.4, 14.0, 0.4)),
+    (r"tomate", (24.0, 1.2, 4.2, 0.2)),
+    (r"ananas", (50.0, 0.5, 12.0, 0.1)),
+    (r"kokosmilch", (197.0, 2.0, 3.0, 21.0)),
+    (r"thunfisch", (116.0, 26.0, 0.0, 1.0)),
+    (r"pfirsich|aprikose", (50.0, 0.8, 11.0, 0.1)),
+]
+
+KONSERVEN_EINHEITEN = {"dose", "dosen", "glas", "bügelglas", "konserve"}
+
+
+def konservenwerte(name: Optional[str], einheit: Optional[str]) -> Optional[dict]:
+    """Werte des verzehrfertigen Inhalts, wenn die Zutat aus der Dose kommt."""
+    if _norm(einheit) not in KONSERVEN_EINHEITEN:
+        return None
+    n = _falte(name or "")
+    for muster, (kcal, prot, carbs, fett) in KONSERVE:
+        if re.search(muster, n, re.IGNORECASE):
+            return {
+                "kcal_100g": kcal,
+                "protein_100g": prot,
+                "carbs_100g": carbs,
+                "fat_100g": fett,
+            }
+    return None
+
+
 # Einheiten, die ohne Zutatentabelle in Gramm gehen.
 MASSE: dict[str, float] = {"g": 1.0, "gr": 1.0, "gramm": 1.0, "kg": 1000.0}
 VOLUMEN: dict[str, float] = {"ml": 1.0, "milliliter": 1.0, "l": 1000.0, "liter": 1000.0}
@@ -89,7 +125,10 @@ STANDARD_GEWICHTE: list[tuple[str, float]] = [
     (r"^toast", 25.0),
     (r"^brotscheibe|^brot", 40.0),
     (r"^brötchen|^broetchen", 60.0),
-    (r"^tortilla|^wrap|^fladenbrot|^pita", 45.0),
+    # „Weizen-Tortillas" beginnt nicht mit „tortilla" — mit Anker traf die
+    # Regel nie und 8 Stück wurden zu 800 g Teig (Fajita-Pfanne: 1.142 kcal).
+    (r"tortilla|\bwrap\b|fladenbrot|pita", 45.0),
+    (r"brötchen|broetchen|semmel", 60.0),
     (r"^baguette|^ciabatta", 60.0),
     (r"^scheibe", 25.0),
     (r"^dose", 250.0),
@@ -108,6 +147,8 @@ STANDARD_GEWICHTE: list[tuple[str, float]] = [
     (r"maisblatt", 5.0),
     (r"maistortilla", 25.0),
     (r"lorbeerblatt", 0.2),
+    # Gewürznelken sind ein Gewürz, keine Frucht: 1 Stück sind Zehntelgramm.
+    (r"^nelken\b", 0.1),
     (r"^ingwer", 20.0),
     (r"^granatapfel", 250.0),
     (r"gewürzgurke", 30.0),
@@ -393,6 +434,11 @@ def rezept_naehrwerte(
             fehlend.append(str(z.get("name") or kennung))
             zaehler_relevant += 1
             continue
+
+        # Konserve: Werte des verzehrfertigen Inhalts statt der Trockenware.
+        konserve = konservenwerte(z.get("name"), z.get("unit"))
+        if konserve:
+            daten = {**(daten or {}), **konserve}
 
         if _ist_frittieröl(z.get("name"), float(z.get("quantity") or 0), z.get("unit")):
             gramm_zutat *= FRITTIEREN_AUFNAHME
