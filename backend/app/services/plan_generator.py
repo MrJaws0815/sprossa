@@ -409,62 +409,68 @@ def _median(werte: list[float]) -> float:
     return s[m] if len(s) % 2 else (s[m - 1] + s[m]) / 2
 
 
-def _nach_naehrwert_vorliebe(
-    recipes: list,
+def vorliebe_rang_map(
+    available: list,
     nutrition_map: dict,
     prefs: Optional[dict],
-    min_alternativen: int = 15,
-) -> list:
-    """F3: Rezepte nach der Nährwert-Vorliebe des Haushalts verengen.
+    schwelle: float = 0.8,
+) -> dict:
+    """F3/NUT-005: Rang 0..1 je Rezept — 1 passt am besten zur Vorliebe.
 
-    Die Vorliebe (`wenig`/`mittel`/`viel`) ist ein grobes Band, kein Zielwert:
-    "wenig" bevorzugt Rezepte unter dem Median der Kandidaten, "viel" solche
-    darüber. Verglichen wird je Portion, denn der Plan plant Portionen.
-
-    Zwei Regeln, die hier bewusst greifen:
-    * Rezepte ohne Nährwert-Eintrag werden bei einer Verengung nicht still
-      mitgenommen — sonst enthielte die "proteinreiche" Auswahl am Ende die
-      Rezepte mit unbekannten Werten, also genau das Gegenteil.
-    * Verengt wird nur, solange genug Auswahl bleibt. Sonst gewinnt die
-      Slot-Füllung; ein Plan mit Lücken wäre der schlechtere Tausch.
+    Gewichtung, keine Auswahl: der Generator plant weiter aus dem ganzen
+    Katalog, bevorzugt aber passende Gerichte. Rezepte unter der
+    Abdeckungsschwelle und solche ohne Werte bekommen 0.5 — neutral, weder
+    bevorzugt noch benachteiligt (NUT-003).
     """
-    if not prefs or not nutrition_map:
-        return recipes
+    rang: dict = {}
+    if not nutrition_map:
+        return rang
 
-    def _werte(feld: str) -> list[float]:
-        return [
+    def _anteil(feld: str, richtung: str) -> dict:
+        """Perzentil-Rang je Rezept für ein Feld."""
+        werte = sorted(
             float(nutrition_map[r.id][feld])
-            for r in recipes
-            if nutrition_map.get(r.id) and nutrition_map[r.id].get(feld) is not None
-        ]
+            for r in available
+            if nutrition_map.get(r.id)
+            and nutrition_map[r.id].get(feld) is not None
+            and float(nutrition_map[r.id].get("coverage") or 0) >= schwelle
+        )
+        if not werte:
+            return {}
+        n = len(werte)
+        ergebnis = {}
+        for r in available:
+            daten = nutrition_map.get(r.id)
+            if not daten or daten.get(feld) is None:
+                continue
+            if float(daten.get("coverage") or 0) < schwelle:
+                continue
+            wert = float(daten[feld])
+            platz = sum(1 for x in werte if x < wert) / max(n - 1, 1)
+            ergebnis[r.id] = platz if richtung == "viel" else 1.0 - platz
+        return ergebnis
 
-    aktuell = list(recipes)
-    for vorliebe_feld, wert_feld in (
-        ("protein_level", "protein_per_serving"),
-        ("calorie_level", "kcal_per_serving"),
+    for r in available:
+        rang[r.id] = 0.5
+
+    teile: list[dict] = []
+    for feld, schluessel in (
+        ("protein_per_serving", "protein_level"),
+        ("kcal_per_serving", "calorie_level"),
     ):
-        stufe = str((prefs or {}).get(vorliebe_feld) or "mittel").lower()
+        stufe = str((prefs or {}).get(schluessel) or "mittel").lower()
         if stufe not in ("wenig", "viel"):
             continue
-        bezug = _werte(wert_feld)
-        if not bezug:
-            continue
-        grenze = _median(bezug)
-        passend = [
-            r for r in aktuell
-            if nutrition_map.get(r.id)
-            and nutrition_map[r.id].get(wert_feld) is not None
-            and (
-                float(nutrition_map[r.id][wert_feld]) >= grenze
-                if stufe == "viel"
-                else float(nutrition_map[r.id][wert_feld]) <= grenze
-            )
-        ]
-        # Nie unter die Mindestauswahl rutschen. `min_alternativen` ist die
-        # Zahl, ab der die Vielfalt der Woche noch gewahrt bleibt.
-        if len(passend) >= max(min_alternativen, 1):
-            aktuell = passend
-    return aktuell
+        teil = _anteil(feld, stufe)
+        if teil:
+            teile.append(teil)
+
+    if not teile:
+        return {}
+    for r in available:
+        werte = [t[r.id] for t in teile if r.id in t]
+        rang[r.id] = sum(werte) / len(werte) if werte else 0.5
+    return rang
 
 
 class GeneratorConfig:
@@ -1600,6 +1606,9 @@ def generate_balanced_weekly_slots(
     cook_once_einsaetze: Optional[dict] = None,
     month_used_ids: Optional[set[UUID]] = None,
     diet_counter: Optional[dict[str, int]] = None,
+    # F3/NUT-005: Rang 0..1 je Rezept (1 = passt am besten zur Vorliebe).
+    # Sortiert nur innerhalb des Tagespools, verengt nichts.
+    nutrition_rank: Optional[dict] = None,
     diet_targets: Optional[dict[str, float]] = None,
     variant: int = 0,
     diversity_state: Optional[dict] = None,
@@ -1758,12 +1767,20 @@ def generate_balanced_weekly_slots(
         # B-02: Werktags (Mo-Fr) nur Gerichte innerhalb des Zeitbudgets.
         # Am Wochenende ist die Obergrenze + 15 Minuten erlaubt.
         pool = shuffled
+        if nutrition_rank:
+            # Weiche Gewichtung: passende Gerichte stehen vorn, der Rest
+            # bleibt verfügbar. Abwechslung hat Vorrang — die Vielfalt-Regeln
+            # unten greifen unverändert.
+            pool = sorted(pool, key=lambda r: -float(nutrition_rank.get(r.id, 0.5)))
+            shuffled_sortiert = pool
+        else:
+            shuffled_sortiert = None
         if weekday_max_minutes:
             # Werktags das Budget, am Wochenende +15 Minuten - vorher galt am
             # Wochenende gar keine Grenze, ein 120-Minuten-Gericht landete bei
             # 30-Minuten-Budget im Sonntagsslot.
             grenze = weekday_max_minutes if day <= 5 else weekday_max_minutes + 15
-            in_budget = [r for r in shuffled if _recipe_minutes(r) <= grenze]
+            in_budget = [r for r in (shuffled_sortiert or shuffled) if _recipe_minutes(r) <= grenze]
             if in_budget:
                 pool = in_budget
         zeit_pool = pool  # Stand nach Zeitbudget, vor Kuechenrotation
@@ -2257,10 +2274,14 @@ async def generate_and_persist_monthly_plan(
             key=lambda r: 0 if r.id in config.preferred_recipe_ids else 1,
         )
 
-    # ── F3: Nährwert-Vorliebe des Haushalts (weiche Verengung) ──
-    # Läuft nach Diet/Ablehnungen, aber vor dem Sicherheitsfilter: passen keine
-    # Rezepte zur Vorliebe, bleibt der Katalog unverengt statt zu brechen.
+    # ── F3/NUT-005: Nährwert-Vorliebe als weiche Gewichtung ──
+    # Früher wurde der Katalog auf die passende Hälfte verengt. Das war zu
+    # hart: „leicht + viel Protein" liess sechs verschiedene Gerichte im Monat
+    # übrig, eines davon neunmal. Die Vorliebe sortiert jetzt nur noch
+    # innerhalb der Auswahl — Abwechslung, Zeitbudget und Vielfalt behalten
+    # Vorrang, weil sie weiterhin filtern.
     prefs = (config.dietary_profile or {}).get("nutrition_prefs") or {}
+    vorliebe_rang: dict = {}
     if any(str(prefs.get(f) or "mittel").lower() in ("wenig", "viel")
            for f in ("protein_level", "calorie_level")):
         from app.models.database import RecipeNutrition
@@ -2271,19 +2292,19 @@ async def generate_and_persist_monthly_plan(
                     RecipeNutrition.recipe_id,
                     RecipeNutrition.kcal_per_serving,
                     RecipeNutrition.protein_per_serving,
+                    RecipeNutrition.coverage,
                 )
             )
         ).all()
         nutrition_map = {
-            rid: {"kcal_per_serving": kcal, "protein_per_serving": prot}
-            for rid, kcal, prot in nrows
+            rid: {
+                "kcal_per_serving": kcal,
+                "protein_per_serving": prot,
+                "coverage": cov,
+            }
+            for rid, kcal, prot, cov in nrows
         }
-        filtered = _nach_naehrwert_vorliebe(
-            filtered,
-            nutrition_map,
-            prefs,
-            min_alternativen=config.meals_per_week * 3,
-        )
+        vorliebe_rang = vorliebe_rang_map(available=filtered, nutrition_map=nutrition_map, prefs=prefs)
 
     # Sicherheitsfilter (Diet/Allergen/Focus): NIE auf all_recipes zurückfallen.
     # Lieber ein klarer 400er als ein unpassender Plan.
@@ -2637,6 +2658,7 @@ async def generate_and_persist_monthly_plan(
             # des deterministischen Seeds exakt derselbe Monatsplan heraus.
             variant=getattr(config, "variant_seed", 0),
             diversity_state=_vielfalt_state,
+            nutrition_rank=vorliebe_rang or None,
         )
 
         # S-08: Randwochen enthalten Tage des Vor-/Folgemonats (die Woche

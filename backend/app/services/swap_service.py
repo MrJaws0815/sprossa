@@ -368,6 +368,40 @@ async def suggest_slot_alternatives(
     else:
         in_budget.sort(key=lambda r: _slot_variation_key(slot_id, r.id))
 
+    # NUT-007: Die Nährwert-Vorliebe muss auch hier wirken — sonst bekamen
+    # „kräftig/viel" und „leicht/wenig" exakt dieselben fünf Vorschläge,
+    # darunter eines mit 822 und eines mit 71 kcal. Gewichtung wie im
+    # Generator: Rang sortiert, Zeitnähe bleibt der erste Filter.
+    from app.models.database import RecipeNutrition
+    from app.services.plan_generator import vorliebe_rang_map
+
+    nrows = (
+        await db.execute(
+            select(
+                RecipeNutrition.recipe_id,
+                RecipeNutrition.kcal_per_serving,
+                RecipeNutrition.protein_per_serving,
+                RecipeNutrition.coverage,
+            )
+        )
+    ).all()
+    nutrition_map = {
+        rid: {"kcal_per_serving": kcal, "protein_per_serving": prot, "coverage": cov}
+        for rid, kcal, prot, cov in nrows
+    }
+    prefs = (dietary_profile or {}).get("nutrition_prefs") or {}
+    rang = vorliebe_rang_map(kandidaten, nutrition_map, prefs) or {}
+
+    stopfe = lambda r: (nutrition_map.get(r.id) or {})
+
+    def _sortierschluessel(r) -> tuple:
+        zeit = (
+            abs(_minutes(r) - ziel_minuten) // 15 if ziel_minuten is not None else 0
+        )
+        return (zeit, -float(rang.get(r.id, 0.5)), _slot_variation_key(slot_id, r.id))
+
+    in_budget.sort(key=_sortierschluessel)
+    out_budget.sort(key=_sortierschluessel)
     ranked = in_budget + out_budget
 
     try:
@@ -382,6 +416,10 @@ async def suggest_slot_alternatives(
             "minutes": _minutes(r),
             "image_url": getattr(r, "image_url", None),
             "cook_once": _is_cook_once_recipe(r),
+            # NUT-007: Wer tauscht, will sehen, wogegen er tauscht.
+            "kcal_per_serving": stopfe(r).get("kcal_per_serving"),
+            "protein_per_serving": stopfe(r).get("protein_per_serving"),
+            "coverage": stopfe(r).get("coverage"),
         }
         for r in ranked[:limit]
     ]

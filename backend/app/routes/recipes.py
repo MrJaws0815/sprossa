@@ -25,6 +25,11 @@ from app.core.ownership import get_user_households
 from app.models.database import RecipeFavorite
 from app.repositories.recipe import RecipeRepository
 from app.schemas.api import RecipeDetailOut, RecipeNutritionOut, RecipeOut
+
+# NUT-003: Ab dieser Abdeckung gelten Naehrwerte als belastbar. Darunter sagt
+# die Oberflaeche „noch nicht verfuegbar" statt einer Scheingenauigkeit, und
+# die Planung behandelt das Rezept neutral.
+NAEHRWERT_SCHWELLE = 0.8
 from app.services.enrich import allergene_anzeigen, tags_anzeigen
 
 router = APIRouter(tags=["recipes"])
@@ -145,6 +150,19 @@ async def get_recipe(
     naehrwerte = await rezept_naehrwerte_laden(db, recipe.id)
     if naehrwerte is None:
         naehrwerte = await rezept_naehrwerte_berechnen(db, recipe)
+
+    # NUT-003: Unter 80 % Abdeckung keine Zahlen. Ein Rezept mit 10 % der
+    # Zutaten belegt zeigte sonst gross „21,8 kcal" — eine Zahl, die niemand
+    # als Schaetzung erkennt, und die Planung waehlte danach aus.
+    if naehrwerte and float(naehrwerte.get("coverage") or 0) < NAEHRWERT_SCHWELLE:
+        naehrwerte = {
+            **naehrwerte,
+            "kcal_per_serving": None,
+            "protein_per_serving": None,
+            "carbs_per_serving": None,
+            "fat_per_serving": None,
+            "is_estimate": True,
+        }
     return RecipeDetailOut(
         id=recipe.id,
         title=recipe.title,

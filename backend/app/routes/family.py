@@ -642,6 +642,7 @@ async def week_nutrition(
     zeilen = (
         await db.execute(
             select(MealSlot.date, MealSlot.servings_multiplier, Recipe.servings,
+                   MealSlot.is_repeat, MealSlot.recipe_id,
                    RecipeNutrition.kcal_per_serving, RecipeNutrition.protein_per_serving,
                    RecipeNutrition.carbs_per_serving, RecipeNutrition.fat_per_serving,
                    RecipeNutrition.coverage, RecipeNutrition.is_estimate)
@@ -661,7 +662,15 @@ async def week_nutrition(
     pro_tag: dict[str, dict[str, float]] = {}
     abdeckungen: list[float] = []
     schaetzung = False
-    for (tag, faktor, portionen, kcal, prot, carbs, fett, cov, est) in zeilen:
+    ausgewertet = 0
+
+    # NUT-004: Ein Kochtag mit Reste-Tag kocht EINMAL fuer zwei Tage. Die
+    # Portionen stehen aber an beiden Slots — vorher zaehlte Montag und
+    # Dienstag je die volle Menge (497 statt 249 kcal bei 7,4 Portionen).
+    # Gekocht wird einmal, also tragen beide Tage die halbe Menge.
+    wiederholt = {rid for (_, _, _, ist_reste, rid, *_rest) in zeilen if ist_reste}
+
+    for (tag, faktor, portionen, ist_reste, rid, kcal, prot, carbs, fett, cov, est) in zeilen:
         if tag is None or kcal is None:
             continue
         schluessel = tag.isoformat()
@@ -674,10 +683,18 @@ async def week_nutrition(
         # — den Faktor `servings` hatte ich zuerst vergessen, dadurch standen
         # dort 77 statt 600 kcal. Geteilt wird erst am Ende durch die Esser.
         menge = float(faktor or 1.0) * float(portionen or 1.0)
+        if rid in wiederholt:
+            menge /= 2.0
         eintrag["kcal"] += float(kcal) * menge
         eintrag["protein"] += float(prot or 0) * menge
         eintrag["carbs"] += float(carbs or 0) * menge
         eintrag["fat"] += float(fett or 0) * menge
+        # NUT-003: Rezepte unter der Schwelle verfaelschen den Wochenschnitt —
+        # sie fliessen nicht ein, ihre Zahl wird aber genannt.
+        if float(cov or 0) < 0.8:
+            schaetzung = True
+            continue
+        ausgewertet += 1
         abdeckungen.append(float(cov or 0))
         schaetzung = schaetzung or bool(est)
 
@@ -706,6 +723,7 @@ async def week_nutrition(
         is_estimate=schaetzung or (bool(abdeckungen) and min(abdeckungen) < 0.7),
         band=NutritionBandOut(kcal_min=band[0], kcal_max=band[1], label=niveau),
         planned_meals=len([z for z in zeilen if z[0] is not None]),
+        evaluated_meals=ausgewertet,
     )
 
 

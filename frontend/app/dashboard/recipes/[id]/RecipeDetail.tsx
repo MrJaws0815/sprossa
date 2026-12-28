@@ -406,7 +406,7 @@ export default function RecipeDetailPage() {
 
         {/* F3: Nährwerte je Portion. Zahlen nur, wenn genug Zutaten belegt
             sind — sonst steht dort „Schätzung" statt einer Scheingenauigkeit. */}
-        {recipe.nutrition && recipe.nutrition.kcal_per_serving != null && (
+        {recipe.nutrition && (
           <section
             aria-labelledby="naehrwerte-titel"
             className="mt-5 rounded-xl border border-sprossa-ink/10 bg-sprossa-sage/40 p-4"
@@ -417,32 +417,44 @@ export default function RecipeDetailPage() {
             >
               Nährwerte je Portion
             </p>
+            {/* NUT-003: Unter 80 % Abdeckung keine Zahl. Eine „21,8 kcal" bei
+                10 % belegten Zutaten ist keine Angabe, sondern eine Falle. */}
+            {recipe.nutrition.kcal_per_serving == null && (
+              <p className="mt-2 text-sm text-sprossa-muted">
+                Nährwerte noch nicht verfügbar – für dieses Rezept sind erst{" "}
+                {Math.round((recipe.nutrition.coverage ?? 0) * 100)} % der
+                Zutaten mit hinterlegten Werten hinterlegt.
+              </p>
+            )}
+            {recipe.nutrition.kcal_per_serving != null && (
             <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-4">
               <div>
                 <dt className="text-sprossa-muted">Energie</dt>
                 <dd className="font-semibold text-sprossa-ink">
-                  {formatNumberLocal(recipe.nutrition.kcal_per_serving)} kcal
+                  ca. {formatNumberLocal(Math.round((recipe.nutrition.kcal_per_serving ?? 0) / 10) * 10)} kcal
                 </dd>
               </div>
               <div>
                 <dt className="text-sprossa-muted">Protein</dt>
                 <dd className="font-semibold text-sprossa-ink">
-                  {formatNumberLocal(recipe.nutrition.protein_per_serving ?? 0)} g
+                  ca. {Math.round(recipe.nutrition.protein_per_serving ?? 0)} g
                 </dd>
               </div>
               <div>
                 <dt className="text-sprossa-muted">Kohlenhydrate</dt>
                 <dd className="font-semibold text-sprossa-ink">
-                  {formatNumberLocal(recipe.nutrition.carbs_per_serving ?? 0)} g
+                  ca. {Math.round(recipe.nutrition.carbs_per_serving ?? 0)} g
                 </dd>
               </div>
               <div>
                 <dt className="text-sprossa-muted">Fett</dt>
                 <dd className="font-semibold text-sprossa-ink">
-                  {formatNumberLocal(recipe.nutrition.fat_per_serving ?? 0)} g
+                  ca. {Math.round(recipe.nutrition.fat_per_serving ?? 0)} g
                 </dd>
               </div>
             </dl>
+            )}
+            {recipe.nutrition.kcal_per_serving != null && (
             <p className="mt-2 text-xs text-sprossa-muted">
               {recipe.nutrition.is_estimate
                 ? (recipe.nutrition.coverage ?? 0) < 0.7
@@ -451,6 +463,7 @@ export default function RecipeDetailPage() {
                 : `Berechnet aus ${Math.round((recipe.nutrition.coverage ?? 0) * 100)} % belegten Zutaten.`}
               {" "}Angaben sind Näherungen aus Durchschnittswerten, keine Nährwertkennzeichnung.
             </p>
+            )}
           </section>
         )}
 

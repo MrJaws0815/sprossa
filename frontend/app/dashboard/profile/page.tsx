@@ -857,6 +857,9 @@ export default function ProfilePage() {
             Grobe Richtung fürs Kochen — keine Zielwerte, gilt für den ganzen
             Haushalt. Die Wochenplanung bevorzugt passende Rezepte.
           </p>
+          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-sprossa-muted">
+            Energie
+          </p>
           <div className="flex flex-wrap gap-2">
             {(["wenig", "mittel", "viel"] as const).map((stufe) => (
               <AuswahlChip
@@ -870,7 +873,10 @@ export default function ProfilePage() {
               </AuswahlChip>
             ))}
           </div>
-          <div className="mt-2 flex flex-wrap gap-2">
+          <p className="mb-2 mt-3 text-xs font-semibold uppercase tracking-wide text-sprossa-muted">
+            Protein
+          </p>
+          <div className="flex flex-wrap gap-2">
             {(["wenig", "mittel", "viel"] as const).map((stufe) => (
               <AuswahlChip
                 key={`p-${stufe}`}
@@ -879,10 +885,26 @@ export default function ProfilePage() {
                   setNutritionPrefs({ ...nutritionPrefs, protein_level: stufe })
                 }
               >
-                {stufe === "wenig" ? "Protein: wenig" : stufe === "mittel" ? "Protein: mittel" : "Protein: viel"}
+                {stufe === "wenig" ? "Wenig" : stufe === "mittel" ? "Mittel" : "Viel"}
               </AuswahlChip>
             ))}
           </div>
+          {/* NUT-013: Eine Einstellung ändert keinen bestehenden Plan. Wer das
+              nicht weiss, sucht den Fehler in der App. */}
+          <p className="mt-3 text-xs text-sprossa-muted">
+            Wirkt ab dem nächsten erzeugten Plan.{" "}
+            {householdId && (
+              <button
+                type="button"
+                onClick={() => {
+                  window.location.href = "/dashboard/plan";
+                }}
+                className="underline"
+              >
+                Plan ab morgen anpassen
+              </button>
+            )}
+          </p>
         </div>
       </div>
 

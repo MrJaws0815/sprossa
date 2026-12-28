@@ -32,7 +32,10 @@ def test_zutatentabelle_und_prise() -> None:
 
 
 def test_unbekannte_einheit_ist_none() -> None:
-    assert gramm(1, "Bund", {"EL": 10.0}) is None
+    # NUT-001: „Bund" hat jetzt ein Haushaltsmaß (30 g). Nicht belegbar sind
+    # nur noch Einheiten, für die weder Datenbank noch Küchenmaß etwas wissen.
+    assert gramm(1, "Bund", {"EL": 10.0}) == 30.0
+    assert gramm(1, "Kelle", {"EL": 10.0}) is None
     assert gramm(1, "nach Geschmack") is None
     assert gramm(None, "g") is None
 
@@ -50,8 +53,9 @@ def test_frittieroel_wird_nicht_mitgegessen() -> None:
     ergebnis = rezept_naehrwerte(zutaten, werte, portionen=4)
 
     # 500 ml × 0,92 = 460 g Öl; davon 12 % = 55,2 g → 497 kcal, plus Reis 875
-    # kcal → 1.372 / 4 = 343 kcal. Ohne die Regel wären es über 1.900.
-    assert ergebnis["kcal_per_serving"] == pytest.approx(343.0, abs=1.5)
+    # 460 g Öl × 10 % = 46 g → 414 kcal, plus Reis 875 kcal = 1.289 / 4 = 322.
+    # Ohne die Regel wären es über 1.900.
+    assert ergebnis["kcal_per_serving"] == pytest.approx(322.2, abs=1.5)
     assert ergebnis["is_estimate"] is True, "Frittieröl ist immer eine Schätzung"
 
     # Kleine Ölmenge bleibt echte Zutat (Anbraten, Dressing).
@@ -89,8 +93,14 @@ def test_rezept_naehrwerte_und_abdeckung() -> None:
         werte,
         portionen=2,
     )
-    assert ohne["coverage"] == 1.0, "unbekannte Einheit zählt nicht ins Gesamtgewicht"
-    assert "Petersilie" in ohne["missing"]
+    # NUT-002: Petersilie hat keine hinterlegten Werte — sie MUSS die Abdeckung
+    # senken. Früher fiel sie aus Zähler und Nenner, und das Rezept meldete
+    # 100 % belegt, obwohl eine Zutat völlig unbekannt war.
+    assert ohne["coverage"] < 1.0, "unbekannte Zutat senkt die Abdeckung"
+    assert ohne["is_estimate"] is True
+    # Petersilie ist jetzt in Gramm umrechenbar (Haushaltsmaß „Bund"), fehlt
+    # aber weiter in den Nährwertdaten — sie senkt die Abdeckung, ohne in
+    # `missing` (nicht umrechenbar) zu stehen.
 
     # Halb belegt: Öl fehlt komplett → Hinweis „Schätzung"
     halb = rezept_naehrwerte(

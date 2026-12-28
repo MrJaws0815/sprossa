@@ -111,13 +111,33 @@ async def update_household(
         # F3: Naehrwert-Vorlieben sind ein grobes Band, keine Gesundheitsdaten.
         # Unbekannte Werte werden still auf "mittel" gezogen statt 422 zu
         # werfen — das Feld ist eine Anzeige- und Sortierhilfe, kein Vertrag.
+        # NUT-009: Nur die drei Stufen (oder leer — dann gilt "mittel").
+        # Vorher zog das Backend still auf "mittel" und antwortete 200: der
+        # Client erfuhr nie, dass sein Wert verworfen wurde.
         _prefs = _dp.get("nutrition_prefs")
-        if isinstance(_prefs, dict):
-            _erlaubt = ("wenig", "mittel", "viel")
+        if _prefs is not None:
+            if not isinstance(_prefs, dict):
+                raise HTTPException(
+                    status_code=422,
+                    detail="nutrition_prefs muss ein Objekt sein.",
+                )
+            _erlaubt = ("wenig", "mittel", "viel", "")
             _saeuber = {}
-            for _feld in ("calorie_level", "protein_level", "carb_level"):
+            for _feld, _anzeige in (
+                ("calorie_level", "Energie"),
+                ("protein_level", "Protein"),
+                ("carb_level", "Kohlenhydrate"),
+            ):
                 _wert = str(_prefs.get(_feld) or "").strip().lower()
-                _saeuber[_feld] = _wert if _wert in _erlaubt else "mittel"
+                if _wert not in _erlaubt:
+                    raise HTTPException(
+                        status_code=422,
+                        detail=(
+                            f"{_anzeige}: '{_prefs.get(_feld)}' ist keine gültige "
+                            "Stufe. Erlaubt sind 'wenig', 'mittel', 'viel' oder leer."
+                        ),
+                    )
+                _saeuber[_feld] = _wert or "mittel"
             _dp["nutrition_prefs"] = _saeuber
         _dislikes = _dp.get("disliked_ingredients")
         if _dislikes:

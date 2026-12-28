@@ -288,6 +288,8 @@ class WeekNutritionOut(BaseModel):
     is_estimate: bool = True
     band: Optional[NutritionBandOut] = None
     planned_meals: int = 0
+    # NUT-003: wie viele Mahlzeiten in die Zahlen eingeflossen sind
+    evaluated_meals: int = 0
 
 
 class RecipeNutritionOut(BaseModel):

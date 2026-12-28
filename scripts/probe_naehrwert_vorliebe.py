@@ -30,16 +30,45 @@ from app.models.database import (
 from app.services.plan_generator import GeneratorConfig, generate_and_persist_monthly_plan
 
 
-async def _protein_der_woche(db, household_id: uuid.UUID) -> list[float]:
+async def _protein_der_woche(db, household_id: uuid.UUID) -> dict:
+    """Kennzahlen eines Plans: Protein, kcal, Vielfalt, Zeitverstoesse."""
     rows = (
         await db.execute(
-            sa.select(RecipeNutrition.protein_per_serving, RecipeNutrition.kcal_per_serving)
-            .join(MealSlot, MealSlot.recipe_id == RecipeNutrition.recipe_id)
+            sa.select(
+                RecipeNutrition.protein_per_serving,
+                RecipeNutrition.kcal_per_serving,
+                RecipeNutrition.coverage,
+                Recipe.title,
+                Recipe.cook_time_minutes,
+                MealSlot.date,
+                MealSlot.is_repeat,
+            )
+            .join(Recipe, Recipe.id == MealSlot.recipe_id)
+            .join(RecipeNutrition, RecipeNutrition.recipe_id == MealSlot.recipe_id, isouter=True)
             .join(WeeklyPlan, MealSlot.weekly_plan_id == WeeklyPlan.id)
             .where(WeeklyPlan.household_id == household_id)
         )
     ).all()
-    return [(p, k) for p, k in rows if p is not None]
+    proteine, kcal, titel, zeitverstoss = [], [], set(), 0
+    for prot, k, cov, titel_wert, minuten, tag, _reste in rows:
+        titel.add(titel_wert)
+        if prot is None or float(cov or 0) < 0.8:
+            continue
+        proteine.append(float(prot))
+        kcal.append(float(k))
+        # Werktag (Mo-Fr) und ueber 30 Minuten: NUT-006
+        if tag.weekday() < 5 and (minuten or 0) > 30:
+            zeitverstoss += 1
+    return {
+        "protein": proteine,
+        "kcal": kcal,
+        "gerichte": len(titel),
+        "zeit": zeitverstoss,
+    }
+
+
+def _mittel(werte: list) -> float:
+    return sum(werte) / len(werte) if werte else 0.0
 
 
 async def main() -> None:
@@ -61,7 +90,9 @@ async def main() -> None:
         recipes = (await db.execute(sa.select(Recipe.id))).scalars().all()
 
         async def lauf(prefs: dict | None) -> list[tuple[float, float]]:
-            dp = {"nutrition_prefs": prefs} if prefs else {}
+            dp = {"time_budget": "15_30"}
+            if prefs:
+                dp["nutrition_prefs"] = prefs
             config = GeneratorConfig(
                 household_id=hh.id,
                 month=date.today().month,
@@ -81,18 +112,19 @@ async def main() -> None:
         leicht = await lauf({"protein_level": "mittel", "calorie_level": "wenig"})
         kraeftig = await lauf({"protein_level": "mittel", "calorie_level": "viel"})
 
-        def mittel(werte):
-            p = [x[0] for x in werte]
-            return sum(p) / len(p) if p else 0.0
-
-        def kcal(werte):
-            k = [x[1] for x in werte if x[1] is not None]
-            return sum(k) / len(k) if k else 0.0
-
-        print(f"ohne Vorliebe : {len(ohne):3d} Slots, Ø {mittel(ohne):5.1f} g Protein, Ø {kcal(ohne):5.0f} kcal")
-        print(f"Protein viel  : {len(mit):3d} Slots, Ø {mittel(mit):5.1f} g Protein, Ø {kcal(mit):5.0f} kcal")
-        print(f"Kalorien wenig: {len(leicht):3d} Slots, Ø {mittel(leicht):5.1f} g Protein, Ø {kcal(leicht):5.0f} kcal")
-        print(f"Kalorien viel : {len(kraeftig):3d} Slots, Ø {mittel(kraeftig):5.1f} g Protein, Ø {kcal(kraeftig):5.0f} kcal")
+        print(f"{'Lauf':16s} {'Gerichte':>8s} {'Protein':>8s} {'kcal':>6s} {'Zeit>30':>8s}")
+        for name, lauf_werte in (
+            ("ohne Vorliebe", ohne),
+            ("Protein viel", mit),
+            ("Kalorien wenig", leicht),
+            ("Kalorien viel", kraeftig),
+        ):
+            print(
+                f"{name:16s} {lauf_werte['gerichte']:8d} "
+                f"{_mittel(lauf_werte['protein']):7.1f}g "
+                f"{_mittel(lauf_werte['kcal']):5.0f} "
+                f"{lauf_werte['zeit']:8d}"
+            )
 
         # aufraeumen — Reihenfolge folgt den Fremdschluesseln
         from app.models.database import GroceryItem, GroceryList, MonthlyPlan

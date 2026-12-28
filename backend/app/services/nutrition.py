@@ -35,8 +35,11 @@ from app.models.database import IngredientNutrition, RecipeIngredient, RecipeNut
 # Arancini kommen. Aufgenommen werden beim Frittieren je nach Lebensmittel
 # etwa 8–15 % — wir rechnen mit 12 % und markieren das Ergebnis als Schätzung.
 FRITTIEREN_AB_ML = 150.0
-FRITTIEREN_AUFNAHME = 0.12
-_OEL_RE = re.compile(r"\b(öl|oel|rapsöl|sonnenblumenöl|frittier)", re.IGNORECASE)
+FRITTIEREN_AUFNAHME = 0.10
+# Ohne Wortgrenze: „Pflanzenöl", „Olivenöl" und „Frittieröl" enthalten das
+# Wort „öl" mitten im Namen. Mit `\b` davor traf die Regel nur „Öl …" und
+# damit praktisch nie — Falafel stand mit 122 g Fett im Katalog.
+_OEL_RE = re.compile(r"(öl|oel|frittier)", re.IGNORECASE)
 
 
 def _ist_frittieröl(name: Optional[str], menge: float, einheit: Optional[str]) -> bool:
@@ -52,6 +55,103 @@ def _ist_frittieröl(name: Optional[str], menge: float, einheit: Optional[str]) 
 MASSE: dict[str, float] = {"g": 1.0, "gr": 1.0, "gramm": 1.0, "kg": 1000.0}
 VOLUMEN: dict[str, float] = {"ml": 1.0, "milliliter": 1.0, "l": 1000.0, "liter": 1000.0}
 PRISE_GRAMM = 0.5
+# Ab dieser Menge zählt eine Zutat für die Abdeckung mit. Darunter (Prise,
+# TL Gewürz) fällt sie weder positiv noch negativ ins Gewicht.
+RELEVANT_AB_GRAMM = 5.0
+
+
+# Haushaltsmaße: was wiegt „1 Stück" in der Küche? Ohne diese Tabelle zählten
+# Zutaten in Stück/Dose/Scheibe mit 0 — ein Rührei aus 8 Eiern kam so auf
+# 0,1 g Protein. Die Werte sind übliche Küchenmaße (essbarer Anteil), keine
+# Messwerte am konkreten Produkt; sie stehen deshalb als „geschätzt" in der
+# Anzeige. Reihenfolge zählt: die erste passende Regel gewinnt.
+STANDARD_GEWICHTE: list[tuple[str, float]] = [
+    # Eier: 60 g mit Schale, 55 g essbar — hier der essbare Anteil.
+    (r"\b(ei|eier|hühnerei|huehnerei|freilandei)\b", 55.0),
+    (r"eigelb", 17.0),
+    (r"\beiwei(ss|ß)\b", 33.0),
+    (r"zwiebel", 80.0),
+    (r"^(knoblauch)?zehe", 5.0),
+    (r"^knoblauch", 5.0),
+    (r"kartoffel", 80.0),
+    (r"^cherrytomate", 15.0),
+    (r"^tomate|^romatomate", 90.0),
+    (r"^karotte|^möhre|^moehre", 80.0),
+    (r"^salatgurke|^gurke", 400.0),
+    (r"^paprika", 150.0),
+    (r"^apfel", 180.0),
+    (r"^banane", 120.0),
+    (r"^zitrone", 100.0),
+    (r"^limette", 60.0),
+    (r"^avocado", 200.0),
+    (r"^lauch|^porree", 250.0),
+    (r"^frühlingszwiebel|^fruehlingszwiebel", 20.0),
+    (r"^toast", 25.0),
+    (r"^brotscheibe|^brot", 40.0),
+    (r"^brötchen|^broetchen", 60.0),
+    (r"^tortilla|^wrap|^fladenbrot|^pita", 45.0),
+    (r"^baguette|^ciabatta", 60.0),
+    (r"^scheibe", 25.0),
+    (r"^dose", 250.0),
+    (r"^bund", 30.0),
+    (r"^stange|^staudensellerie", 40.0),
+    (r"^maiskolben", 200.0),
+    (r"^chili", 15.0),
+]
+
+# Fallback, wenn keine Regel passt: eine übliche Portion je Einheit. Bewusst
+# grob — und bewusst als „geschätzt" markiert, damit die Anzeige es sagt.
+EINHEIT_FALLBACK: dict[str, float] = {
+    "stück": 100.0,
+    "stueck": 100.0,
+    "dose": 250.0,
+    "scheibe": 25.0,
+    "bund": 30.0,
+    "zehe": 5.0,
+    "becher": 150.0,
+    "handvoll": 30.0,
+    "päckchen": 10.0,
+    "paeckchen": 10.0,
+    "packung": 250.0,
+    "tüte": 100.0,
+    "tuete": 100.0,
+    "flasche": 500.0,
+    "glas": 200.0,
+    "kasten": 500.0,
+    "schuss": 5.0,
+}
+
+
+_EINHEIT_KURZ: dict[str, str] = {
+    "stk": "stück",
+    "stck": "stück",
+    "st": "stück",
+    "stk.": "stück",
+    "ds": "dose",
+    "dosen": "dose",
+    "scheiben": "scheibe",
+    "blätter": "blatt",
+    "zehen": "zehe",
+    "bünde": "bund",
+    "bunde": "bund",
+    "becher": "becher",
+    "päckli": "päckchen",
+    "stangen": "stange",
+    "kolben": "maiskolben",
+}
+
+
+def haushaltsgewicht(name: Optional[str], einheit: Optional[str]) -> Optional[float]:
+    """Gramm für „1 <einheit>" dieser Zutat — aus Küchenmaßen, sonst None."""
+    e = _EINHEIT_KURZ.get(_norm(einheit), _norm(einheit))
+    n = (name or "").strip().lower()
+    for muster, gramm in STANDARD_GEWICHTE:
+        if re.search(muster, n, re.IGNORECASE):
+            return gramm
+    if e in EINHEIT_FALLBACK:
+        return EINHEIT_FALLBACK[e]
+    # Mehrzahl: „Scheiben" → „Scheibe"
+    return EINHEIT_FALLBACK.get(e.rstrip("s")) or EINHEIT_FALLBACK.get(e.rstrip("n"))
 
 
 def _norm(einheit: Optional[str]) -> str:
@@ -67,6 +167,7 @@ def gramm(
     einheit: Optional[str],
     grams_per_unit: Optional[dict] = None,
     dichte: Optional[float] = None,
+    name: Optional[str] = None,
 ) -> Optional[float]:
     """Küchenmenge in Gramm — oder None, wenn nicht belegbar."""
     try:
@@ -94,7 +195,35 @@ def gramm(
     for schluessel, wert in gpu.items():
         if _norm(schluessel).rstrip("s") == e.rstrip("s") and wert:
             return q * float(wert)
+
+    # Haushaltsmaß je Zutat („1 Ei") und, wenn auch das fehlt, je Einheit
+    # („1 Stück"). Beides ist eine Schätzung — aber eine Schätzung ist besser
+    # als 0, denn 0 ist nachweislich falsch.
+    haushalt = haushaltsgewicht(name, einheit)
+    if haushalt:
+        return q * haushalt
     return None
+
+
+def gramm_mit_quelle(
+    menge: float,
+    einheit: Optional[str],
+    grams_per_unit: Optional[dict] = None,
+    dichte: Optional[float] = None,
+    name: Optional[str] = None,
+) -> tuple[Optional[float], bool]:
+    """Gramm und ob der Wert geschätzt ist (Haushaltsmaß statt Beleg)."""
+    wert = gramm(menge, einheit, grams_per_unit, dichte, name)
+    if wert is None:
+        return None, False
+    e = _norm(einheit)
+    sicher = e in MASSE or e in VOLUMEN
+    if not sicher:
+        for schluessel, gramm_wert in (grams_per_unit or {}).items():
+            if gramm_wert and _norm(schluessel).rstrip("s") == e.rstrip("s"):
+                sicher = True
+                break
+    return wert, not sicher
 
 
 # ── Datenbank ────────────────────────────────────────────────────────────
@@ -214,36 +343,60 @@ def rezept_naehrwerte(
     gewicht_gesamt = 0.0
     gewicht_belegt = 0.0
     fehlend: list[str] = []
+    zaehler_relevant = 0
+    zaehler_belegt = 0
     frittiert = False
+    geschaetzt = False
 
     for z in zutaten:
         kennung = str(z.get("ingredient_id") or "")
         daten = werte.get(kennung)
-        gramm_zutat = gramm(
+        gramm_zutat, aus_haushaltsmass = gramm_mit_quelle(
             z.get("quantity"),
             z.get("unit"),
             (daten or {}).get("grams_per_unit"),
             (daten or {}).get("specific_gravity"),
+            z.get("name"),
         )
         if gramm_zutat is None:
+            # Keine Umrechnung: Die Zutat ist NICHT abgedeckt. Früher fiel sie
+            # aus Zähler UND Nenner — dadurch meldeten 40 Rezepte mit Eiern in
+            # Stück „100 % belegt", obwohl ein Drittel der Menge fehlte.
             fehlend.append(str(z.get("name") or kennung))
+            zaehler_relevant += 1
             continue
 
         if _ist_frittieröl(z.get("name"), float(z.get("quantity") or 0), z.get("unit")):
             gramm_zutat *= FRITTIEREN_AUFNAHME
             frittiert = True
 
+        geschaetzt = geschaetzt or aus_haushaltsmass
+
+        # Kleine Mengen sind keine Lücke in der Bilanz: eine Prise Salz oder
+        # ein Teelöffel Oregano (2–3 g) entscheiden kein Gericht. Ab 5 g zählt
+        # eine Zutat mit.
+        if gramm_zutat >= RELEVANT_AB_GRAMM:
+            zaehler_relevant += 1
+
         gewicht_gesamt += gramm_zutat
         if not daten or daten.get("kcal_100g") is None:
             continue
         gewicht_belegt += gramm_zutat
+        if gramm_zutat >= RELEVANT_AB_GRAMM:
+            zaehler_belegt += 1
         anteil = gramm_zutat / 100.0
         gesamt["kcal"] += (daten.get("kcal_100g") or 0) * anteil
         gesamt["protein"] += (daten.get("protein_100g") or 0) * anteil
         gesamt["carbs"] += (daten.get("carbs_100g") or 0) * anteil
         gesamt["fat"] += (daten.get("fat_100g") or 0) * anteil
 
-    coverage = (gewicht_belegt / gewicht_gesamt) if gewicht_gesamt else 0.0
+    # Zwei Abdeckungen, die kleinere gewinnt:
+    # * massebasiert — eine Zutat mit 500 g wiegt mehr als eine mit einer Prise
+    # * zutatenbasiert — erkennt auch eine kleine, aber völlig unbekannte Zutat
+    deckung_masse = (gewicht_belegt / gewicht_gesamt) if gewicht_gesamt else 0.0
+    deckung_zutaten = (zaehler_belegt / zaehler_relevant) if zaehler_relevant else 0.0
+    coverage = min(deckung_masse, deckung_zutaten) if zaehler_relevant else 0.0
+
     portionen = max(1, int(portionen or 1))
     return {
         "kcal_per_serving": round(gesamt["kcal"] / portionen, 1),
@@ -251,8 +404,8 @@ def rezept_naehrwerte(
         "carbs_per_serving": round(gesamt["carbs"] / portionen, 1),
         "fat_per_serving": round(gesamt["fat"] / portionen, 1),
         "coverage": round(coverage, 2),
-        # Unter 70 % der Menge belegt oder Frittieröl geschätzt: die Anzeige
-        # nennt es „Schätzung".
-        "is_estimate": coverage < 0.7 or frittiert,
+        # Unter 70 % der Menge belegt, Frittieröl anteilig oder eine Einheit
+        # aus dem Haushaltsmaß: die Anzeige nennt es „Schätzung".
+        "is_estimate": coverage < 0.7 or frittiert or geschaetzt,
         "missing": fehlend[:12],
     }
