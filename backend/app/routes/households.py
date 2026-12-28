@@ -108,6 +108,17 @@ async def update_household(
         # E-Mail-/URL-Muster sind dort nie eine echte Abneigung und werden
         # serverseitig verworfen (das Frontend allein reicht nicht).
         _dp = dict(body.dietary_profile)
+        # F3: Naehrwert-Vorlieben sind ein grobes Band, keine Gesundheitsdaten.
+        # Unbekannte Werte werden still auf "mittel" gezogen statt 422 zu
+        # werfen — das Feld ist eine Anzeige- und Sortierhilfe, kein Vertrag.
+        _prefs = _dp.get("nutrition_prefs")
+        if isinstance(_prefs, dict):
+            _erlaubt = ("wenig", "mittel", "viel")
+            _saeuber = {}
+            for _feld in ("calorie_level", "protein_level", "carb_level"):
+                _wert = str(_prefs.get(_feld) or "").strip().lower()
+                _saeuber[_feld] = _wert if _wert in _erlaubt else "mittel"
+            _dp["nutrition_prefs"] = _saeuber
         _dislikes = _dp.get("disliked_ingredients")
         if _dislikes:
             _dp["disliked_ingredients"] = ", ".join(

@@ -400,6 +400,73 @@ def _record_diversity(
 
 # ─── Markertyp für Plan-Konfiguration ────────────────────────────────────
 
+def _median(werte: list[float]) -> float:
+    """Median ohne Statistik-Bibliothek — deterministisch, gerade Anzahl: Mittel."""
+    if not werte:
+        return 0.0
+    s = sorted(werte)
+    m = len(s) // 2
+    return s[m] if len(s) % 2 else (s[m - 1] + s[m]) / 2
+
+
+def _nach_naehrwert_vorliebe(
+    recipes: list,
+    nutrition_map: dict,
+    prefs: Optional[dict],
+    min_alternativen: int = 15,
+) -> list:
+    """F3: Rezepte nach der Nährwert-Vorliebe des Haushalts verengen.
+
+    Die Vorliebe (`wenig`/`mittel`/`viel`) ist ein grobes Band, kein Zielwert:
+    "wenig" bevorzugt Rezepte unter dem Median der Kandidaten, "viel" solche
+    darüber. Verglichen wird je Portion, denn der Plan plant Portionen.
+
+    Zwei Regeln, die hier bewusst greifen:
+    * Rezepte ohne Nährwert-Eintrag werden bei einer Verengung nicht still
+      mitgenommen — sonst enthielte die "proteinreiche" Auswahl am Ende die
+      Rezepte mit unbekannten Werten, also genau das Gegenteil.
+    * Verengt wird nur, solange genug Auswahl bleibt. Sonst gewinnt die
+      Slot-Füllung; ein Plan mit Lücken wäre der schlechtere Tausch.
+    """
+    if not prefs or not nutrition_map:
+        return recipes
+
+    def _werte(feld: str) -> list[float]:
+        return [
+            float(nutrition_map[r.id][feld])
+            for r in recipes
+            if nutrition_map.get(r.id) and nutrition_map[r.id].get(feld) is not None
+        ]
+
+    aktuell = list(recipes)
+    for vorliebe_feld, wert_feld in (
+        ("protein_level", "protein_per_serving"),
+        ("calorie_level", "kcal_per_serving"),
+    ):
+        stufe = str((prefs or {}).get(vorliebe_feld) or "mittel").lower()
+        if stufe not in ("wenig", "viel"):
+            continue
+        bezug = _werte(wert_feld)
+        if not bezug:
+            continue
+        grenze = _median(bezug)
+        passend = [
+            r for r in aktuell
+            if nutrition_map.get(r.id)
+            and nutrition_map[r.id].get(wert_feld) is not None
+            and (
+                float(nutrition_map[r.id][wert_feld]) >= grenze
+                if stufe == "viel"
+                else float(nutrition_map[r.id][wert_feld]) <= grenze
+            )
+        ]
+        # Nie unter die Mindestauswahl rutschen. `min_alternativen` ist die
+        # Zahl, ab der die Vielfalt der Woche noch gewahrt bleibt.
+        if len(passend) >= max(min_alternativen, 1):
+            aktuell = passend
+    return aktuell
+
+
 class GeneratorConfig:
     """Konfiguration für einen Generierungs-Durchlauf."""
     def __init__(
@@ -2188,6 +2255,34 @@ async def generate_and_persist_monthly_plan(
         filtered = sorted(
             filtered,
             key=lambda r: 0 if r.id in config.preferred_recipe_ids else 1,
+        )
+
+    # ── F3: Nährwert-Vorliebe des Haushalts (weiche Verengung) ──
+    # Läuft nach Diet/Ablehnungen, aber vor dem Sicherheitsfilter: passen keine
+    # Rezepte zur Vorliebe, bleibt der Katalog unverengt statt zu brechen.
+    prefs = (config.dietary_profile or {}).get("nutrition_prefs") or {}
+    if any(str(prefs.get(f) or "mittel").lower() in ("wenig", "viel")
+           for f in ("protein_level", "calorie_level")):
+        from app.models.database import RecipeNutrition
+
+        nrows = (
+            await db.execute(
+                select(
+                    RecipeNutrition.recipe_id,
+                    RecipeNutrition.kcal_per_serving,
+                    RecipeNutrition.protein_per_serving,
+                )
+            )
+        ).all()
+        nutrition_map = {
+            rid: {"kcal_per_serving": kcal, "protein_per_serving": prot}
+            for rid, kcal, prot in nrows
+        }
+        filtered = _nach_naehrwert_vorliebe(
+            filtered,
+            nutrition_map,
+            prefs,
+            min_alternativen=config.meals_per_week * 3,
         )
 
     # Sicherheitsfilter (Diet/Allergen/Focus): NIE auf all_recipes zurückfallen.

@@ -52,7 +52,9 @@ class BaseRepository(Generic[ModelT]):
         for f in filters:
             stmt = stmt.where(f)
         if order_by is not None:
-            stmt = stmt.order_by(order_by)
+            # Liste/Tupel erlaubt: eine feste Reihenfolge braucht oft zwei
+            # Spalten (z. B. created_at, id).
+            stmt = stmt.order_by(*(order_by if isinstance(order_by, (list, tuple)) else [order_by]))
         if offset is not None:
             stmt = stmt.offset(offset)
         if limit is not None:

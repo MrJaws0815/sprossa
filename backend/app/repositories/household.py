@@ -30,5 +30,14 @@ class HouseholdRepository(BaseRepository[Household]):
         return household
 
     async def get_by_owner(self, user_id: object) -> list[Household]:
-        """Listet alle Households eines Owners."""
-        return await self.get_all(self.model_class.user_id == user_id)
+        """Listet alle Households eines Owners — in stabiler Reihenfolge.
+
+        Ohne ORDER BY kam die Liste in beliebiger Reihenfolge: die App nimmt
+        den ersten Haushalt als "den" Haushalt des Nutzers, also sprang das
+        Profil (und mit ihm jedes Speichern) zwischen Haushalten. Sortiert
+        wird nach `created_at`, damit der aelteste Haushalt gewinnt.
+        """
+        return await self.get_all(
+            self.model_class.user_id == user_id,
+            order_by=[self.model_class.created_at, self.model_class.id],
+        )

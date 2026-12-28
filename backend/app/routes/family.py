@@ -606,7 +606,29 @@ async def week_nutrition(
     households = await get_user_households(db, user_id)
     if not households:
         return WeekNutritionOut()
+
+    # Nicht blind den ersten Haushalt nehmen: die Liste kommt in DB-Reihenfolge,
+    # und wer zwei Haushalte hat, saehe sonst die Woche des falschen. Genommen
+    # wird der Haushalt, der diese Woche tatsaechlich Slots hat.
+    heute = date.today()
+    montag = heute - timedelta(days=heute.weekday())
     hh = households[0]
+    hh_slots = 0
+    for kandidat in households:
+        anzahl = (
+            await db.execute(
+                select(func.count(MealSlot.id))
+                .where(
+                    MealSlot.date >= montag,
+                    MealSlot.date <= montag + timedelta(days=6),
+                )
+                .where(MealSlot.weekly_plan_id.in_(
+                    select(WeeklyPlan.id).where(WeeklyPlan.household_id == kandidat.id)
+                ))
+            )
+        ).scalar() or 0
+        if anzahl > hh_slots:
+            hh, hh_slots = kandidat, anzahl
 
     # Personen im Haushalt: die Mitgliederliste (nicht die Zahl der Konten —
     # ein Haushalt hat einen Eigentuemer, aber mehrere Esser).
@@ -616,9 +638,6 @@ async def week_nutrition(
         )
     ).scalar() or 1
     personen = max(1, int(personen))
-
-    heute = date.today()
-    montag = heute - timedelta(days=heute.weekday())
 
     zeilen = (
         await db.execute(

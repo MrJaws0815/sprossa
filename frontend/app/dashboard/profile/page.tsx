@@ -103,6 +103,7 @@ type ProfilStand = {
   budget: string | null;
   freq: string | null;
   time: string | null;
+  nutrition: { calorie_level: string; protein_level: string; carb_level: string };
   cookOnce: boolean;
   days: number[];
   consent: boolean;
@@ -145,6 +146,13 @@ export default function ProfilePage() {
   const [budgetRange, setBudgetRange] = useState<string | null>(null);
   const [shoppingFrequency, setShoppingFrequency] = useState<string | null>(null);
   const [timeBudget, setTimeBudget] = useState<string | null>(null);
+  // F3: grobes Nährwert-Band je Haushalt. Kein Personenbezug, keine
+  // Gesundheitsdaten — nur die Frage "eher leichter oder kräftiger kochen?".
+  const [nutritionPrefs, setNutritionPrefs] = useState<{ calorie_level: string; protein_level: string; carb_level: string }>({
+    calorie_level: "mittel",
+    protein_level: "mittel",
+    carb_level: "mittel",
+  });
   const [cookOnceEnabled, setCookOnceEnabled] = useState<boolean>(true);
   const [shoppingDays, setShoppingDays] = useState<number[]>([]);
 
@@ -173,6 +181,7 @@ export default function ProfilePage() {
         budget: budgetRange,
         freq: shoppingFrequency,
         time: timeBudget,
+        nutrition: nutritionPrefs,
         cookOnce: cookOnceEnabled,
         days: shoppingDays,
         consent: healthConsent,
@@ -180,8 +189,8 @@ export default function ProfilePage() {
       }),
     [
       householdName, dietTypes, allergies, cuisines, dislikedIngredients,
-      supermarket, budgetRange, shoppingFrequency, timeBudget, cookOnceEnabled,
-      shoppingDays, healthConsent, portionFactors,
+      supermarket, budgetRange, shoppingFrequency, timeBudget, nutritionPrefs,
+      cookOnceEnabled, shoppingDays, healthConsent, portionFactors,
     ],
   );
   const geaendert = basisStand !== "" && aktuellerStand !== basisStand;
@@ -228,6 +237,11 @@ export default function ProfilePage() {
         setBudgetRange(dp.monthly_budget_range || null);
         setShoppingFrequency(dp.shopping_frequency || null);
         setTimeBudget(dp.time_budget || null);
+        setNutritionPrefs({
+          calorie_level: dp.nutrition_prefs?.calorie_level || "mittel",
+          protein_level: dp.nutrition_prefs?.protein_level || "mittel",
+          carb_level: dp.nutrition_prefs?.carb_level || "mittel",
+        });
         setCookOnceEnabled(dp.cook_once_enabled ?? true);
         setShoppingDays(dp.shopping_days || []);
 
@@ -265,6 +279,11 @@ export default function ProfilePage() {
             budget: dp.monthly_budget_range || null,
             freq: dp.shopping_frequency || null,
             time: dp.time_budget || null,
+            nutrition: {
+              calorie_level: dp.nutrition_prefs?.calorie_level || "mittel",
+              protein_level: dp.nutrition_prefs?.protein_level || "mittel",
+              carb_level: dp.nutrition_prefs?.carb_level || "mittel",
+            },
             cookOnce: dp.cook_once_enabled ?? true,
             days: dp.shopping_days || [],
             consent: Boolean(hh.health_data_consent_at),
@@ -376,7 +395,12 @@ export default function ProfilePage() {
     if (!householdId) return;
     setSaveMsg("");
     setError("");
-    if (shoppingFrequency !== "nach_bedarf" && shoppingDays.length === 0) {
+    // Muss zur Regel im Backend passen (`_validate_shopping_days`): ohne
+    // Einkaufsrhythmus gilt die Master-Liste, dann ist kein Tag nötig. Vorher
+    // blockierte die Prüfung jeden Haushalt mit leerem Rhythmus — ein Profil
+    // ohne Einkaufsfrequenz liess sich gar nicht speichern.
+    const istMasterListe = !shoppingFrequency || shoppingFrequency === "nach_bedarf";
+    if (!istMasterListe && shoppingDays.length === 0) {
       setError("Bitte mindestens einen Einkaufstag auswählen.");
       return;
     }
@@ -397,6 +421,7 @@ export default function ProfilePage() {
         monthly_budget_range: budgetRange,
         shopping_frequency: shoppingFrequency,
         time_budget: timeBudget,
+        nutrition_prefs: nutritionPrefs,
         cook_once_enabled: cookOnceEnabled,
         shopping_days: shoppingDays,
       };
@@ -816,6 +841,45 @@ export default function ProfilePage() {
             {["under_15", "15_30", "30_45", "over_45"].map((t) => (
               <AuswahlChip key={t} aktiv={timeBudget === t} onClick={() => setTimeBudget(t)}>
                 {t === "under_15" ? "< 15 Min" : t === "15_30" ? "15–30 Min" : t === "30_45" ? "30–45 Min" : "> 45 Min"}
+              </AuswahlChip>
+            ))}
+          </div>
+        </div>
+
+        {/* F3: Nährwert-Vorlieben. Bewusst als grobes Band ("eher leicht /
+            mittel / kräftig") — keine Kalorienziele, kein Personenbezug.
+            Sie steuern, welche Rezepte der Wochenplan bevorzugt. */}
+        <div className="mb-4">
+          <h3 className="mb-2 font-display text-lg font-semibold text-sprossa-ink">
+            Nährwerte
+          </h3>
+          <p className="mb-2 text-xs text-sprossa-muted">
+            Grobe Richtung fürs Kochen — keine Zielwerte, gilt für den ganzen
+            Haushalt. Die Wochenplanung bevorzugt passende Rezepte.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {(["wenig", "mittel", "viel"] as const).map((stufe) => (
+              <AuswahlChip
+                key={stufe}
+                aktiv={nutritionPrefs.calorie_level === stufe}
+                onClick={() =>
+                  setNutritionPrefs({ ...nutritionPrefs, calorie_level: stufe })
+                }
+              >
+                {stufe === "wenig" ? "Eher leicht" : stufe === "mittel" ? "Mittel" : "Eher kräftig"}
+              </AuswahlChip>
+            ))}
+          </div>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {(["wenig", "mittel", "viel"] as const).map((stufe) => (
+              <AuswahlChip
+                key={`p-${stufe}`}
+                aktiv={nutritionPrefs.protein_level === stufe}
+                onClick={() =>
+                  setNutritionPrefs({ ...nutritionPrefs, protein_level: stufe })
+                }
+              >
+                {stufe === "wenig" ? "Protein: wenig" : stufe === "mittel" ? "Protein: mittel" : "Protein: viel"}
               </AuswahlChip>
             ))}
           </div>
