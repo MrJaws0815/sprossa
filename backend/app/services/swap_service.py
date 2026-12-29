@@ -172,6 +172,13 @@ async def _sync_dependent_repeat_slots(
       markiert (is_repeat=True) mit verdoppelter Menge.
     """
     weekly = slot.weekly_plan_id
+    # NUT-021: Nur der Reste-Tag DIREKT nach diesem Kochtag gehoert zu ihm.
+    # Vorher wurde ueber das Rezept gesucht — standen zwei Kochtag-Paare mit
+    # demselben Gericht in einer Woche (18./19. und 20./21.), aenderte ein
+    # Tausch am 20. auch den Reste-Tag vom 18. Er zeigte danach ein Gericht
+    # im Plan, das erst zwei Tage spaeter gekocht wird.
+    from datetime import timedelta as _timedelta
+
     stmt = (
         select(MealSlot)
         .join(WeeklyPlan, MealSlot.weekly_plan_id == WeeklyPlan.id)
@@ -182,7 +189,23 @@ async def _sync_dependent_repeat_slots(
             MealSlot.id != slot.id,
         )
     )
-    dependents = (await db.execute(stmt)).scalars().all()
+    # Nur die Reste-Tage NACH diesem Kochtag, und davon nur die des
+    # naechstgelegenen Datums (der Generator darf einen Reste-Tag auf den
+    # naechsten freien Tag schieben).
+    alle = list((await db.execute(stmt)).scalars().all())
+    if slot.date is None:
+        # Slots ohne Datum (Tests, Skelett-Generierung): nur das Rezept
+        # verbindet sie, dann bleibt es beim bisherigen Verhalten.
+        dependents = alle
+    else:
+        kandidaten = [
+            d for d in alle if d.date is not None and d.date > slot.date
+        ]
+        dependents = (
+            [d for d in kandidaten if d.date == min(d.date for d in kandidaten)]
+            if kandidaten
+            else []
+        )
     if not dependents:
         return
 

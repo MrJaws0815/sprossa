@@ -456,10 +456,17 @@ export default function RecipeDetailPage() {
             )}
             {recipe.nutrition.kcal_per_serving != null && (
             <p className="mt-2 text-xs text-sprossa-muted">
+              {/* NUT-022: Grund nennen statt immer „Frittieröl". */}
               {recipe.nutrition.is_estimate
-                ? (recipe.nutrition.coverage ?? 0) < 0.7
-                  ? `Schätzung – nur ${Math.round((recipe.nutrition.coverage ?? 0) * 100)} % der Zutatenmenge sind mit hinterlegten Werten gedeckt.`
-                  : "Schätzung – Frittieröl ist anteilig gerechnet (es wird nicht ganz gegessen)."
+                ? `${(recipe.nutrition.coverage ?? 0) < 0.7
+                    ? `Schätzung – nur ${Math.round((recipe.nutrition.coverage ?? 0) * 100)} % der Zutatenmenge sind belegt.`
+                    : "Schätzung"}${
+                    (recipe.nutrition.estimate_reasons ?? []).includes("frittiert")
+                      ? " Frittieröl ist anteilig gerechnet (es wird nicht ganz gegessen)."
+                      : (recipe.nutrition.estimate_reasons ?? []).includes("stueckgewicht")
+                        ? " Stückangaben sind in Gramm umgerechnet."
+                        : ""
+                  }`
                 : `Berechnet aus ${Math.round((recipe.nutrition.coverage ?? 0) * 100)} % belegten Zutaten.`}
               {" "}Angaben sind Näherungen aus Durchschnittswerten, keine Nährwertkennzeichnung.
             </p>

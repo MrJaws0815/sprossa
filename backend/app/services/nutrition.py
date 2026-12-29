@@ -35,7 +35,21 @@ from app.models.database import IngredientNutrition, RecipeIngredient, RecipeNut
 # Arancini kommen. Aufgenommen werden beim Frittieren je nach Lebensmittel
 # etwa 8–15 % — wir rechnen mit 12 % und markieren das Ergebnis als Schätzung.
 FRITTIEREN_AB_ML = 150.0
-FRITTIEREN_AUFNAHME = 0.10
+FRITTIEREN_AUFNAHME = 0.1
+
+
+def frittier_aufnahme(gramm: float) -> float:
+    """NUT-023: Anteil des Oels, der im Gericht bleibt — stetig und monoton.
+
+    Bis 100 ml (Anbraten) bleibt der groesste Teil im Essen, danach waechst
+    die Aufnahme nur noch langsam (Frittierbad). Wichtig: die Funktion ist
+    streng monoton, mehr Oel ergibt nie weniger Kalorien.
+    """
+    if gramm <= 0:
+        return 0.0
+    if gramm <= 100.0:
+        return gramm * 0.8
+    return 80.0 + (gramm - 100.0) * FRITTIEREN_AUFNAHME
 # Ohne Wortgrenze: „Pflanzenöl", „Olivenöl" und „Frittieröl" enthalten das
 # Wort „öl" mitten im Namen. Mit `\b` davor traf die Regel nur „Öl …" und
 # damit praktisch nie — Falafel stand mit 122 g Fett im Katalog.
@@ -43,7 +57,15 @@ _OEL_RE = re.compile(r"(öl|oel|frittier)", re.IGNORECASE)
 
 
 def _ist_frittieröl(name: Optional[str], menge: float, einheit: Optional[str]) -> bool:
-    """Große Ölmengen sind Frittierbad, nicht Zutat."""
+    """Öl in der Pfanne oder im Bad — beides wird nicht ganz gegessen."""
+    e = _norm(einheit)
+    if e not in ("ml", "l", "liter", "milliliter"):
+        return False
+    return bool(_OEL_RE.search(name or ""))
+
+
+def _ist_frittierbad(name: Optional[str], menge: float, einheit: Optional[str]) -> bool:
+    """Nur grosse Mengen sind ein Bad — fuer den Schaetz-Hinweis."""
     e = _norm(einheit)
     if e not in ("ml", "l", "liter", "milliliter"):
         return False
@@ -113,6 +135,15 @@ PRISE_GRAMM = 0.5
 # Ab dieser Menge zählt eine Zutat für die Abdeckung mit. Darunter (Prise,
 # TL Gewürz) fällt sie weder positiv noch negativ ins Gewicht.
 RELEVANT_AB_GRAMM = 5.0
+
+# NUT-002: Zutaten, die keine Luecke sein koennen. Sie zaehlen fuer die
+# Naehrwerte, aber nicht fuer die Abdeckung.
+_NEUTRAL = re.compile(
+    r"^wasser|wasser\b|kochwasser|eiswasser|nudelwasser|brühe|bruehe"
+    r"|^fond|^dashi|^eiswürfel|^holz|holzspie|^spieß|^spiess|küchenpapier"
+    r"|alufolie|backpapier|^zahnstocher|^chili-reste|^backofen",
+    re.IGNORECASE,
+)
 
 
 # Haushaltsmaße: was wiegt „1 Stück" in der Küche? Ohne diese Tabelle zählten
@@ -439,6 +470,20 @@ def rezept_naehrwerte(
     for z in zutaten:
         kennung = str(z.get("ingredient_id") or "")
         daten = werte.get(kennung)
+        # NUT-002: Wasser und Bruehe sind keine Zutat, die „fehlen" kann. Sie
+        # zaehlen fuer die Naehrwerte mit (Bruehe bringt Protein), aber nicht
+        # fuer die Abdeckung — vorher meldete eine Tortellini-Suppe 81 %,
+        # obwohl 300 g Tortellini unbekannt waren (ohne Wasser: 46 %).
+        neutral = bool(_NEUTRAL.match(str(z.get("name") or "")))
+        if neutral:
+            gramm_neutral = gramm_mit_quelle(
+                z.get("quantity"),
+                z.get("unit"),
+                (daten or {}).get("grams_per_unit"),
+                (daten or {}).get("specific_gravity"),
+                z.get("name"),
+            )[0]
+            _ = gramm_neutral  # nur zur Dokumentation, nicht in der Bilanz
         gramm_zutat, aus_haushaltsmass = gramm_mit_quelle(
             z.get("quantity"),
             z.get("unit"),
@@ -460,23 +505,34 @@ def rezept_naehrwerte(
             daten = {**(daten or {}), **konserve}
 
         if _ist_frittieröl(z.get("name"), float(z.get("quantity") or 0), z.get("unit")):
-            gramm_zutat *= FRITTIEREN_AUFNAHME
-            frittiert = True
+            # NUT-023: Vorher galt unter 150 ml das volle Oel, ab 150 ml nur
+            # 10 % — 100 ml ergaben so 414 kcal je Portion, 500 ml nur 207.
+            # Mehr Oel fuehrte zu weniger Kalorien. Jetzt eine stetige,
+            # monotone Aufnahme: beim Anbraten bleibt viel im Essen, beim
+            # Frittieren nur ein Bruchteil.
+            gramm_zutat = frittier_aufnahme(gramm_zutat)
+            # Der Hinweis „Frittieröl" gilt nur fuer echte Bäder (NUT-022);
+            # die Aufnahme wird fuer jedes Öl anteilig gerechnet (NUT-023).
+            frittiert = _ist_frittierbad(
+                z.get("name"), float(z.get("quantity") or 0), z.get("unit")
+            )
 
         geschaetzt = geschaetzt or aus_haushaltsmass
 
         # Kleine Mengen sind keine Lücke in der Bilanz: eine Prise Salz oder
         # ein Teelöffel Oregano (2–3 g) entscheiden kein Gericht. Ab 5 g zählt
         # eine Zutat mit.
-        if gramm_zutat >= RELEVANT_AB_GRAMM:
+        if gramm_zutat >= RELEVANT_AB_GRAMM and not neutral:
             zaehler_relevant += 1
 
-        gewicht_gesamt += gramm_zutat
+        if not neutral:
+            gewicht_gesamt += gramm_zutat
         if not daten or daten.get("kcal_100g") is None:
             continue
-        gewicht_belegt += gramm_zutat
-        if gramm_zutat >= RELEVANT_AB_GRAMM:
-            zaehler_belegt += 1
+        if not neutral:
+            gewicht_belegt += gramm_zutat
+            if gramm_zutat >= RELEVANT_AB_GRAMM:
+                zaehler_belegt += 1
         anteil = gramm_zutat / 100.0
         gesamt["kcal"] += (daten.get("kcal_100g") or 0) * anteil
         gesamt["protein"] += (daten.get("protein_100g") or 0) * anteil
@@ -497,8 +553,16 @@ def rezept_naehrwerte(
         "carbs_per_serving": round(gesamt["carbs"] / portionen, 1),
         "fat_per_serving": round(gesamt["fat"] / portionen, 1),
         "coverage": round(coverage, 2),
-        # Unter 70 % der Menge belegt, Frittieröl anteilig oder eine Einheit
-        # aus dem Haushaltsmaß: die Anzeige nennt es „Schätzung".
+        # NUT-022: Der Hinweis nennt jetzt den GRUND. Vorher stand bei 535 von
+        # 541 Rezepten „Frittieröl ist anteilig gerechnet", auch bei 2 EL Oel
+        # in der Pfanne — weil jeder geschätzte Stückwert denselben Text bekam.
+        "estimate_reasons": list(
+            dict.fromkeys(
+                ([ "frittiert"] if frittiert else [])
+                + (["stueckgewicht"] if geschaetzt else [])
+                + (["luecke"] if coverage < 0.7 else [])
+            )
+        ),
         "is_estimate": coverage < 0.7 or frittiert or geschaetzt,
         "missing": fehlend[:12],
     }

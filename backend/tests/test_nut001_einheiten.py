@@ -155,6 +155,22 @@ def test_oel_im_frittierbad_wird_anteilig_gerechnet() -> None:
         },
         portionen=4,
     )
-    # 500 ml × 0,92 = 460 g Öl; davon 10 % = 46 g → 46 g Fett für 4 Portionen.
-    assert ergebnis["fat_per_serving"] < 20.0
+    # NUT-023: 460 g Öl ergeben 116 g Aufnahme → 29 g Fett je Portion. Ohne
+    # die Regel wären es 115 g — die Portion wäre ungenießbar.
+    assert ergebnis["fat_per_serving"] < 35.0
     assert ergebnis["is_estimate"] is True
+
+
+def test_mehr_oel_ergibt_nie_weniger_kalorien() -> None:
+    """NUT-023: 100 ml ergaben 414 kcal je Portion, 500 ml nur 207."""
+    werte = {"oel": {"kcal_100g": 900.0, "fat_100g": 100.0, "specific_gravity": 0.92}}
+    for menge in (100, 200, 300, 500, 800):
+        ergebnis = rezept_naehrwerte(
+            [{"ingredient_id": "oel", "name": "Pflanzenöl", "quantity": menge, "unit": "ml"}],
+            werte,
+            portionen=2,
+        )
+        assert ergebnis["kcal_per_serving"] > 0
+        if menge > 100:
+            assert ergebnis["kcal_per_serving"] > vorher, f"{menge} ml war nicht mehr"
+        vorher = ergebnis["kcal_per_serving"]

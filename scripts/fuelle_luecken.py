@@ -99,12 +99,30 @@ async def main() -> None:
         print(f"{len(alle)} Zutaten, {len(ohne)} ohne Werte, {len(mit)} mit Werten")
 
         index: dict[str, tuple] = {}
+        token_index: dict[str, tuple] = {}
         for name, k, p, c, f, s in mit:
             index.setdefault(_basis(name), (name, k, p, c, f, s))
+            # Zweiter Weg: das praegnante Wort. „Broetchen, alt" findet so
+            # „Broetchen", „Cheddar-Kaese (gerieben)" findet „Cheddar".
+            for token in str(_basis(name)).split():
+                if len(token) >= 4:
+                    token_index.setdefault(token, (name, k, p, c, f, s))
 
         uebernommen = 0
         for ingredient_id, name in ohne:
             quelle = index.get(_basis(name))
+            if not quelle:
+                # Wortweise suchen, aber nur wenn das Wort eindeutig ist.
+                woerter = sorted(
+                    (w for w in str(_basis(name)).split() if len(w) >= 4),
+                    key=len,
+                    reverse=True,
+                )
+                for wort in woerter:
+                    treffer = token_index.get(wort)
+                    if treffer and _darf_uebernehmen(name, treffer[0]):
+                        quelle = treffer
+                        break
             if not quelle or not _darf_uebernehmen(name, quelle[0]):
                 continue
             q_name, k, p, c, f, q_source = quelle
@@ -137,7 +155,14 @@ async def main() -> None:
         )).all()
         ergaenzt = 0
         for ingredient_id, name in rest:
-            werte = ZUSATZWERTE.get(name.strip().lower())
+            # Auch ueber die normalisierte Form suchen: „Kuemmel (gemahlen)"
+            # findet so den Eintrag „kuemmel".
+            exakt = name.strip().lower()
+            werte = (
+                EXAKTE_WERTE.get(exakt)
+                or ZUSATZWERTE.get(exakt)
+                or ZUSATZWERTE.get(_basis(name))
+            )
             if not werte:
                 continue
             k, p, c, f = werte
@@ -169,6 +194,101 @@ async def main() -> None:
         )).scalar()
         print(f"ohne Werte bleiben: {offen}")
 
+
+EXAKTE_WERTE: dict[str, tuple[float, float, float, float]] = {
+    "achiote-paste": (300, 3.0, 30.0, 22.0),
+    "bbq-sauce (fertig)": (140, 1.0, 33.0, 0.5),
+    "bbq-sauce (rauchig)": (140, 1.0, 33.0, 0.5),
+    "bambussprossen (dose)": (20, 1.5, 3.0, 0.2),
+    "basilikum (getrocknet)": (233, 23.0, 48.0, 4.0),
+    "bergbohnen (getrocknet)": (333, 23.6, 60.0, 1.2),
+    "bergbohnen": (333, 23.6, 60.0, 1.2),
+    "berglinsen": (333, 23.6, 60.0, 1.2),
+    "berglinsen (getrocknet)": (333, 23.6, 60.0, 1.2),
+    "tortellini (kühlregal)": (300, 11.0, 45.0, 7.0),
+    "beyond-meat-patties (tk)": (240, 17.0, 5.0, 17.0),
+    "brötchen vom vortag": (270, 8.5, 52.0, 2.0),
+    "brötchen, alt": (270, 8.5, 52.0, 2.0),
+    "butterkekse": (500, 6.0, 68.0, 22.0),
+    "gelatine (weiss)": (340, 85.0, 0.0, 0.1),
+    "gemahlener koriander": (298, 12.4, 55.0, 17.8),
+    "geräucherte mettwürstchen": (330, 17.0, 1.0, 29.0),
+    "geräuchertes paprikapulver": (282, 14.1, 54.0, 12.9),
+    "getrocknete ancho-chilis": (282, 12.0, 50.0, 14.0),
+    "getrockneter majoran": (271, 12.7, 60.0, 7.0),
+    "gruyère (gerieben)": (413, 29.0, 0.5, 32.0),
+    "grüne": (145, 1.0, 4.0, 15.0),
+    "grünkernschrot": (340, 12.0, 65.0, 3.0),
+    "guanciale": (450, 15.0, 0.0, 45.0),
+    "hefeflocken": (350, 45.0, 20.0, 5.0),
+    "hoisin-sauce": (220, 3.0, 45.0, 3.0),
+    "hähnchenflügel": (200, 19.0, 0.0, 14.0),
+    "hähnchenflügel (drumettes)": (200, 19.0, 0.0, 14.0),
+    "hähnchenflügel (drumettes/flats)": (200, 19.0, 0.0, 14.0),
+    "hähnchenwürfel": (120, 22.0, 0.0, 2.0),
+    "kaffir-limettenblätter": (60, 5.0, 10.0, 1.0),
+    "kakaopulver": (400, 20.0, 15.0, 11.0),
+    "kalbsbraten (aus der keule)": (150, 21.0, 0.0, 6.0),
+    "kalbsfond": (8, 1.5, 0.5, 0.2),
+    "kalbshaxe (in scheiben)": (160, 20.0, 0.0, 8.0),
+    "kardamom (gemahlen)": (311, 11.0, 68.0, 7.0),
+    "kartoffelgnocchi (frisch)": (240, 5.0, 45.0, 4.0),
+    "kartoffelklöße (halb)": (150, 4.0, 30.0, 2.0),
+    "kartoffelknödel": (150, 4.0, 30.0, 2.0),
+    "kartoffelknödel (trocken)": (350, 8.0, 75.0, 2.0),
+    "kartoffelsalat": (130, 2.0, 12.0, 8.0),
+    "kassler nacken": (160, 21.0, 0.5, 7.0),
+    "kichererbsen (dose, für hummus)": (139, 7.5, 20.0, 2.6),
+    "kokosflocken": (660, 7.0, 24.0, 64.0),
+    "salatdressing": (300, 1.0, 10.0, 28.0),
+    "sardellenfilets (glas)": (210, 29.0, 0.0, 10.0),
+    "sardinenfilets": (220, 25.0, 0.0, 13.0),
+    "saubohnen (dose)": (71, 5.0, 10.0, 0.5),
+    "sauce": (80, 1.0, 12.0, 3.0),
+    "saucenbinder": (350, 3.0, 80.0, 1.0),
+    "sauerampfer": (25, 2.5, 3.0, 0.5),
+    "sauerteigbrot (scheiben)": (250, 8.0, 48.0, 2.0),
+    "schafskäse (feta)": (264, 14.2, 4.1, 21.3),
+    "schawarma-gewürzmischung": (300, 10.0, 50.0, 10.0),
+    "schweinerippchen (baby back ribs)": (280, 18.0, 0.0, 22.0),
+    "schweineschnitzel": (105, 22.0, 0.0, 2.0),
+    "schweineschnitzel (aus der oberschale)": (105, 22.0, 0.0, 2.0),
+    "sellerieknolle": (16, 0.9, 2.3, 0.2),
+    "selleriesalz": (0, 0.0, 0.0, 0.0),
+    "senfpulver": (480, 25.0, 30.0, 15.0),
+    "sichuan-pfefferkörner": (250, 10.0, 55.0, 6.0),
+    "sojasoße": (60, 8.0, 6.0, 0.1),
+    "speck, geräuchert": (400, 14.0, 0.5, 38.0),
+    "speisequark (20%)": (100, 12.0, 3.5, 2.5),
+    "spiegeleier": (160, 13.0, 0.5, 11.0),
+    "spätzle": (280, 10.0, 50.0, 2.5),
+    "spätzle (kühlregal)": (280, 10.0, 50.0, 2.5),
+    "staudensellerie": (16, 0.9, 2.3, 0.2),
+    "sternanis": (337, 18.0, 50.0, 16.0),
+    "sushireis": (350, 6.0, 78.0, 0.5),
+    "sweet-chili-sauce": (210, 1.0, 50.0, 0.2),
+    "tk-gemüsemischung": (40, 2.0, 5.0, 0.4),
+    "tk-kräutermischung": (40, 2.5, 6.0, 0.8),
+    "taco-gewürz": (300, 10.0, 50.0, 8.0),
+    "taco-gewürzmischung": (300, 10.0, 50.0, 8.0),
+    "tagliatelle (frisch)": (280, 10.5, 52.0, 2.0),
+    "tahini-sauce": (400, 12.0, 15.0, 35.0),
+    "tater tots (tk-kartoffelpuffer)": (230, 2.5, 28.0, 11.0),
+    "thai green curry paste": (130, 3.0, 12.0, 8.0),
+    "toasbrot": (265, 8.5, 50.0, 3.0),
+    "tomatenpassata": (35, 1.5, 6.0, 0.3),
+    "tomatenscheiben": (24, 1.2, 4.2, 0.2),
+    "tortillachips": (489, 7.0, 62.0, 24.0),
+    "tortillas (maismehl)": (310, 8.7, 51.0, 8.0),
+    "wirsingkohl": (28, 3.0, 2.0, 0.3),
+    "wok-curry-paste (rendang)": (180, 3.0, 15.0, 13.0),
+    "worcestershiresauce": (78, 1.0, 19.0, 0.0),
+    "za'atar-gewürzmischung": (250, 10.0, 40.0, 10.0),
+    "zartbitterschokolade": (530, 6.0, 50.0, 32.0),
+    "zitronengras": (99, 1.8, 25.0, 0.2),
+    "zwiebelhälften": (40, 1.1, 9.0, 0.1),
+    "getrocknete chilis": (318, 12.0, 57.0, 17.0),
+}
 
 # kcal, Protein, Kohlenhydrate, Fett je 100 g (essbarer Anteil).
 ZUSATZWERTE: dict[str, tuple[float, float, float, float]] = {
@@ -707,6 +827,86 @@ ZUSATZWERTE: dict[str, tuple[float, float, float, float]] = {
     "meersalz (grob)": (0, 0.0, 0.0, 0.0),
     "venusmuscheln (frisch)": (86, 12.0, 3.0, 1.0),
     "filoteig": (330, 7.0, 60.0, 8.0),
+    "kümmel (gemahlen)": (375, 17.8, 44.2, 22.3),
+    "bergbohnen": (127, 8.7, 22.6, 0.5),
+    "bergbohnen (getrocknet)": (333, 23.6, 60.0, 1.2),
+    "bbq-sauce": (140, 1.0, 33.0, 0.5),
+    "baconstreifen": (380, 15.0, 1.0, 35.0),
+    "burgerbrötchen": (280, 9.0, 50.0, 4.0),
+    "bucatini": (357, 12.0, 71.0, 1.5),
+    "cannelloni": (357, 12.0, 71.0, 1.5),
+    "cashewkerne": (553, 18.2, 30.2, 43.8),
+    "cheddar": (403, 25.0, 1.3, 33.0),
+    "butternut-kürbis": (45, 1.0, 11.7, 0.1),
+    "büffelmozzarella": (280, 18.0, 2.0, 22.0),
+    "burrata": (290, 17.0, 2.0, 24.0),
+    "bündner bergkäse": (400, 27.0, 0.0, 32.0),
+    "chilischote": (40, 1.9, 8.8, 0.4),
+    "ciabatta": (270, 9.0, 50.0, 3.0),
+    "crostini": (380, 11.0, 70.0, 6.0),
+    "dinkelmehl": (345, 12.0, 70.0, 2.0),
+    "dip": (300, 3.0, 8.0, 28.0),
+    "edamame": (122, 11.0, 9.0, 5.0),
+    "falafel": (330, 13.0, 32.0, 18.0),
+    "fischfilet": (100, 19.0, 0.0, 2.0),
+    "focaccia": (290, 8.0, 48.0, 7.0),
+    "frühlingszwiebel": (32, 1.8, 4.7, 0.2),
+    "garnele": (85, 18.0, 0.0, 1.0),
+    "griechischer joghurt": (97, 4.0, 6.0, 5.0),
+    "grüne bohnen": (31, 1.8, 4.0, 0.2),
+    "hackfleisch": (250, 18.0, 0.0, 20.0),
+    "halloumi": (330, 22.0, 2.0, 25.0),
+    "himbeeren": (34, 1.2, 6.0, 0.3),
+    "joghurt": (63, 3.5, 4.5, 3.5),
+    "kokosdrink": (45, 0.3, 3.0, 3.0),
+    "kräuterseitlinge": (25, 2.5, 2.0, 0.5),
+    "kurkuma (gemahlen)": (312, 9.7, 67.0, 3.3),
+    "lasagneplatten": (357, 12.0, 71.0, 1.5),
+    "limabohnen": (113, 7.0, 20.0, 0.5),
+    "maisstärke": (381, 0.3, 91.0, 0.1),
+    "mandelmus": (620, 21.0, 20.0, 53.0),
+    "mascarpone": (400, 4.5, 4.0, 40.0),
+    "mayonnaise": (680, 1.5, 3.0, 74.0),
+    "mozzarella": (250, 18.0, 1.0, 17.0),
+    "oats": (372, 13.5, 58.0, 7.0),
+    "orangensaft": (45, 0.7, 9.0, 0.2),
+    "paprikapulver": (282, 14.1, 54.0, 12.9),
+    "pastinake": (75, 1.2, 18.0, 0.3),
+    "pecorino": (387, 28.0, 0.0, 30.0),
+    "peperoni": (40, 1.9, 8.8, 0.4),
+    "pinienkerne": (673, 13.7, 13.1, 68.4),
+    "polenta": (360, 7.0, 78.0, 1.0),
+    "prosciutto": (250, 26.0, 0.0, 16.0),
+    "radicchio": (17, 1.4, 3.0, 0.2),
+    "räucherlachs": (147, 18.0, 0.0, 8.0),
+    "rehkeule": (120, 21.0, 0.0, 4.0),
+    "rote bete (vorgekocht)": (44, 1.7, 10.0, 0.2),
+    "rote zwiebel": (40, 1.1, 9.0, 0.1),
+    "rotkohl": (25, 1.4, 5.0, 0.1),
+    "rosmarin": (131, 3.3, 20.0, 5.9),
+    "sahne": (300, 2.5, 3.5, 30.0),
+    "schalotte": (40, 1.2, 8.0, 0.1),
+    "schokotropfen": (500, 5.0, 60.0, 27.0),
+    "seitan": (120, 21.0, 5.0, 2.0),
+    "selchkarree": (160, 21.0, 0.5, 7.0),
+    "sesamöl": (884, 0.0, 0.0, 100.0),
+    "shiso": (37, 3.9, 6.0, 0.6),
+    "sojamilch": (39, 3.3, 2.8, 1.8),
+    "sonnenblumenkerne": (584, 20.8, 20.0, 51.5),
+    "spargel": (20, 2.2, 2.0, 0.1),
+    "spitzkohl": (25, 1.3, 5.8, 0.1),
+    "süßkartoffel": (86, 1.6, 20.1, 0.1),
+    "tabasco": (12, 1.3, 1.0, 0.1),
+    "thymian": (101, 5.6, 24.0, 1.7),
+    "tomatensaft": (17, 0.8, 3.5, 0.1),
+    "tortellini": (300, 11.0, 45.0, 7.0),
+    "tortellini (frisch)": (300, 11.0, 45.0, 7.0),
+    "wechselnde": (0, 0, 0, 0),
+    "weiße zwiebel": (40, 1.1, 9.0, 0.1),
+    "weißwein (trocken, zum ablöschen)": (83, 0.1, 2.6, 0.0),
+    "wodka": (231, 0.0, 0.0, 0.0),
+    "zanderfilet": (85, 19.0, 0.0, 0.9),
+    "zitronensaft": (25, 0.4, 2.8, 0.1),
 }
 
 

@@ -387,7 +387,10 @@ export default function DashboardPage() {
             id="wochen-naehrwerte"
             className="text-xs font-semibold uppercase tracking-wide text-sprossa-muted"
           >
-            Nährwerte je geplanter Mahlzeit · pro Portion
+            {/* NUT-011: Der Wert ist der Durchschnitt pro Kopf (Kinder
+                anteilig), nicht je Portion — die Rezeptseite nennt 560, hier
+                standen 412 kcal unter der Überschrift „pro Portion". */}
+            Nährwerte je geplanter Mahlzeit · im Schnitt je Person (Kinder anteilig)
           </p>
           <div className="mt-2 flex flex-wrap items-baseline gap-x-6 gap-y-1">
             <span className="font-display text-2xl font-semibold text-sprossa-ink">

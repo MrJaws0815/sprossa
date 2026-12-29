@@ -415,6 +415,100 @@ def _median(werte: list[float]) -> float:
     return s[m] if len(s) % 2 else (s[m - 1] + s[m]) / 2
 
 
+
+def naehrwert_verengung(
+    recipes: list,
+    nutrition_map: dict,
+    prefs: Optional[dict],
+    schwelle: float = 0.8,
+    mindest: int = 16,
+) -> list:
+    """NUT-020: Die Vorliebe verengt die Auswahl, sie sortiert sie nicht nur.
+
+    Reines Sortieren war wirkungslos: Der Generator greift aus dem Tagespool
+    ohnehin das erste passende Gericht, und Kuechen-Rotation, Diaetausgleich
+    und Vielfalt schoben die Reihenfolge danach wieder durcheinander. Gemessen
+    lagen „leicht" und „kraeftig" am Ende 10 kcal auseinander.
+
+    Deshalb echte Grenzen, aber mit weiter Notausfahrt: reisst die Grenze die
+    Auswahl unter `mindest`, wird sie auf das weite Perzentil zurueckgenommen,
+    und wenn auch das nicht reicht, bleibt der Pool unveraendert. Eine
+    Vorliebe darf nie den Plan kosten.
+    """
+    stufen = {
+        feld: str((prefs or {}).get(feld) or "mittel").lower()
+        for feld in ("calorie_level", "protein_level")
+    }
+    if not any(wert in ("wenig", "viel") for wert in stufen.values()):
+        return recipes
+    if not nutrition_map:
+        return recipes
+
+    bewertet = {
+        r.id: nutrition_map[r.id]
+        for r in recipes
+        if r.id in nutrition_map
+        and nutrition_map[r.id].get("coverage") is not None
+        and float(nutrition_map[r.id]["coverage"]) >= schwelle
+    }
+    if len(bewertet) < mindest:
+        return recipes
+
+    def perzentil(feld: str, anteil: float) -> Optional[float]:
+        werte = sorted(
+            float(bewertet[rid][feld])
+            for rid in bewertet
+            if bewertet[rid].get(feld) is not None
+        )
+        if not werte:
+            return None
+        stelle = min(len(werte) - 1, max(0, int(round(anteil * (len(werte) - 1)))))
+        return werte[stelle]
+
+    def verenge(kandidaten: list, feld: str, richtung: str, anteil: float, weit: float) -> list:
+        for grenze_anteil in (anteil, weit):
+            grenze = perzentil(feld, grenze_anteil)
+            if grenze is None:
+                return kandidaten
+            neu = []
+            for r in kandidaten:
+                daten = bewertet.get(r.id)
+                if not daten or daten.get(feld) is None:
+                    continue
+                wert = float(daten[feld])
+                if (wert <= grenze) if richtung == "wenig" else (wert >= grenze):
+                    neu.append(r)
+            if len(neu) >= mindest:
+                return neu
+        return kandidaten
+
+    ergebnis = recipes
+    # Kalorien: „leicht" nimmt die unteren 60 %, „kraeftig" die oberen 60 %.
+    # Die weite Notausfahrt (90 % / 10 %) greift nur, wenn es sonst zu eng wird.
+    if stufen["calorie_level"] == "wenig":
+        ergebnis = verenge(ergebnis, "kcal_per_serving", "wenig", 0.6, 0.9)
+    elif stufen["calorie_level"] == "viel":
+        ergebnis = verenge(ergebnis, "kcal_per_serving", "viel", 0.4, 0.1)
+    # Protein: „viel" die oberen 40 %, „wenig" die unteren 40 %. Der Abstand
+    # zwischen den Perzentilen liegt im Katalog bei ueber 12 g je Portion.
+    if stufen["protein_level"] == "viel":
+        ergebnis = verenge(ergebnis, "protein_per_serving", "viel", 0.6, 0.4)
+    elif stufen["protein_level"] == "wenig":
+        ergebnis = verenge(ergebnis, "protein_per_serving", "wenig", 0.4, 0.75)
+
+    # NUT-006: Die Vorliebe darf das Zeitbudget nicht aushungern. „viel
+    # Protein" und „kraeftig" schneiden bevorzugt aufwendige Gerichte weg —
+    # uebrig blieben so wenige schnelle Rezepte, dass Werktage auf langsame
+    # ausweichen mussten (5-6 Ueberschreitungen je Plan). Deshalb schnelle
+    # Rezepte ausserhalb der Grenze nachholen, bis der Vorrat reicht.
+    schnell = [r for r in recipes if _recipe_minutes(r) <= 30 and r not in ergebnis]
+    if len([r for r in ergebnis if _recipe_minutes(r) <= 30]) < 12:
+        schnell.sort(key=_recipe_minutes)
+        ergebnis = list(ergebnis) + schnell[: 12]
+
+    return ergebnis
+
+
 def vorliebe_rang_map(
     available: list,
     nutrition_map: dict,
@@ -1647,6 +1741,8 @@ def generate_balanced_weekly_slots(
     cook_once_einsaetze: Optional[dict] = None,
     # BUG-4: Rezepte, die das Werktagsbudget einhalten (nur Reihenfolge).
     cook_once_bevorzugt: Optional[set[UUID]] = None,
+    # NUT-006: gilt das Werktagsbudget fuer Kochtage hart?
+    cook_once_streng: bool = True,
     # BUG-4: Kochtag-Rezepte der Vorwoche (nicht zweimal hintereinander).
     cook_once_letzte: Optional[set[UUID]] = None,
     month_used_ids: Optional[set[UUID]] = None,
@@ -1888,11 +1984,16 @@ def generate_balanced_weekly_slots(
             # BUG-4: Ein Kochtag darf ausnahmsweise laenger dauern. Vorher
             # musste das Batch-Gericht das Werktagsbudget einhalten, wodurch
             # der Cook-Once-Vorrat auf zwei Rezepte zusammenschrumpfte.
+            _kochtag_grenze = (
+                weekday_max_minutes
+                if cook_once_streng
+                else weekday_max_minutes + KOCHTAG_PUFFER
+            )
             if (
                 pick is not None
                 and weekday_max_minutes
                 and day <= 5
-                and _recipe_minutes(pick) > weekday_max_minutes + KOCHTAG_PUFFER
+                and _recipe_minutes(pick) > _kochtag_grenze
             ):
                 # S-02: Nur ein anderes, noch unbenutztes Cook-Once-Rezept
                 # einsetzen. Vorher nahm der Ausweich-Kandidat keinerlei
@@ -1903,7 +2004,7 @@ def generate_balanced_weekly_slots(
                     if r.id in cook_once_ids
                     and r.id not in used_ids
                     and r.id not in forced_recipe_ids
-                    and _recipe_minutes(r) <= weekday_max_minutes + KOCHTAG_PUFFER
+                    and _recipe_minutes(r) <= _kochtag_grenze
                     and _recipe_minutes(r) < _recipe_minutes(pick)
                 ]
                 if alternativen:
@@ -2196,6 +2297,41 @@ def generate_balanced_weekly_slots(
             # so nur einen Reste-Tag pro Woche.
             belegt.add(repeat_day)
 
+    # NUT-006: Werktage hart im Zeitbudget halten. Bisher verengte das Budget
+    # nur den Tagespool — wenn dort kein passendes Gericht lag (Vorliebe,
+    # Kuechenrotation, Vielfalt), stand trotzdem ein 45-Minuten-Gericht am
+    # Montag. Hier wird nachgezogen; der Reste-Tag folgt seinem Kochtag.
+    if weekday_max_minutes and recipe_map:
+        belegte = {s["recipe_id"] for s in by_day.values()}
+        for tag, slot in sorted(by_day.items()):
+            if tag > 5 or slot.get("is_repeat"):
+                continue
+            rezept = recipe_map.get(slot["recipe_id"])
+            if rezept is None or _recipe_minutes(rezept) <= weekday_max_minutes:
+                continue
+            ersatz = [
+                x
+                for x in available_recipes
+                if _recipe_minutes(x) <= weekday_max_minutes
+                and x.id not in belegte
+                and not _is_dinner_bread(x)
+            ]
+            if slot.get("cook_once_tag"):
+                ersatz = [x for x in ersatz if x.id in cook_once_ids] or ersatz
+            else:
+                ersatz = [x for x in ersatz if x.id not in cook_once_ids] or ersatz
+            if not ersatz:
+                continue
+            neu = ersatz[0]
+            slot["recipe_id"] = neu.id
+            slot["cook_once_tag"] = bool(
+                slot.get("cook_once_tag") and neu.id in cook_once_ids
+            )
+            belegte.add(neu.id)
+            folgetag = by_day.get(tag + 1)
+            if folgetag is not None and folgetag.get("is_repeat"):
+                folgetag["recipe_id"] = neu.id
+
     # SPR-038: Reste-Tage wurden beim Kochtag bereits in den Vielfalt-Zustand
     # geschrieben (Hauptzutat des Folgetags), siehe oben in der Tagesschleife.
     return [by_day[d] for d in sorted(by_day)]
@@ -2385,6 +2521,11 @@ async def generate_and_persist_monthly_plan(
     if zu_klein and len(ohne_kleine) >= config.meals_per_week * 6:
         filtered = ohne_kleine
 
+    # NUT-020: Energie-/Protein-Vorliebe verengt den Katalog, bevor die
+    # Wochenauswahl beginnt — inklusive Kochtag-Vorrat, damit auch dort nicht
+    # die falsche Haelfte steht.
+    filtered = naehrwert_verengung(filtered, nutrition_map, prefs)
+
     if any(str(prefs.get(f) or "mittel").lower() in ("wenig", "viel")
            for f in ("protein_level", "calorie_level")):
         vorliebe_rang = vorliebe_rang_map(available=filtered, nutrition_map=nutrition_map, prefs=prefs)
@@ -2518,6 +2659,8 @@ async def generate_and_persist_monthly_plan(
     # Rezepte existierten - inzwischen gibt es 15. Der Puffer greift nur noch,
     # wenn das Budget sonst keine Auswahl liesse.
     _limit = _weekday_time_limit(config.dietary_profile)
+    cook_once_streng = True
+    cook_once_streng = True
     if _limit is None:
         cook_once_ids = [r.id for r in filtered if r.cook_once_eat_twice]
         cook_once_bevorzugt: set[UUID] = set()
@@ -2535,6 +2678,11 @@ async def generate_and_persist_monthly_plan(
         # Kochtag darf ausnahmsweise laenger dauern (siehe G3 unten), sonst
         # leert sich der Vorrat wieder.
         cook_once_bevorzugt = {r.id for r in im_budget}
+        # NUT-006: Solange es genug Kochtag-Rezepte im Werktagsbudget gibt,
+        # gilt das Budget hart. Nur wenn der Vorrat sonst auf ein einziges
+        # Gericht schrumpft (Produktivkatalog!), darf ein Kochtag laenger
+        # dauern — sonst stand derselbe Eintopf an jedem Montag (BUG-4).
+        cook_once_streng = len(im_budget) >= 2
         cook_once_ids = [r.id for r in im_budget]
         for r in filtered:
             if r.cook_once_eat_twice and r.id not in cook_once_bevorzugt:
@@ -2712,6 +2860,7 @@ async def generate_and_persist_monthly_plan(
             cook_once_verwendet=_cook_once_verwendet,
             cook_once_einsaetze=_cook_once_einsaetze,
             cook_once_bevorzugt=cook_once_bevorzugt,
+            cook_once_streng=cook_once_streng,
             cook_once_letzte=_cook_once_letzte,
             month_used_ids=_monat_verwendet,
             diet_counter=_diaet_zaehler,

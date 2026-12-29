@@ -52,10 +52,10 @@ def test_frittieroel_wird_nicht_mitgegessen() -> None:
     ]
     ergebnis = rezept_naehrwerte(zutaten, werte, portionen=4)
 
-    # 500 ml × 0,92 = 460 g Öl; davon 12 % = 55,2 g → 497 kcal, plus Reis 875
-    # 460 g Öl × 10 % = 46 g → 414 kcal, plus Reis 875 kcal = 1.289 / 4 = 322.
-    # Ohne die Regel wären es über 1.900.
-    assert ergebnis["kcal_per_serving"] == pytest.approx(322.2, abs=1.5)
+    # NUT-023: 460 g Öl ergeben 80 + 360 × 10 % = 116 g Aufnahme → 1.044 kcal,
+    # plus Reis 875 kcal = 1.919 / 4 = 480. Ohne die Regel wären es über 1.900
+    # je Portion.
+    assert ergebnis["kcal_per_serving"] == pytest.approx(479.8, abs=2.0)
     assert ergebnis["is_estimate"] is True, "Frittieröl ist immer eine Schätzung"
 
     # Kleine Ölmenge bleibt echte Zutat (Anbraten, Dressing).

@@ -1120,6 +1120,14 @@ export default function PlanPage() {
                     <span className="text-xs text-sprossa-muted">
                       {o.minutes > 0 ? `${o.minutes} Minuten` : "Zeit unbekannt"}
                       {o.cook_once ? " · Cook-Once" : ""}
+                      {/* NUT-007: Nährwerte im Tauschdialog — die API liefert
+                          sie längst, angezeigt wurden nur die Minuten. */}
+                      {o.kcal_per_serving != null
+                        ? ` · ca. ${Math.round(Number(o.kcal_per_serving) / 10) * 10} kcal`
+                        : ""}
+                      {o.protein_per_serving != null
+                        ? ` · ${Math.round(Number(o.protein_per_serving))} g Protein`
+                        : ""}
                     </span>
                   </span>
                 </button>
