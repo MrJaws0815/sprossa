@@ -54,65 +54,130 @@ function IconCart({ size = 18 }: { size?: number }) {
   );
 }
 
+function IconBook() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#3A7D44" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4 4.5A2.5 2.5 0 0 1 6.5 2h11v20H6.5a2.5 2.5 0 0 1-2.5-2.5V4.5Z" />
+      <path d="M8 2v20" />
+    </svg>
+  );
+}
+
+function IconSwap() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#3A7D44" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4 8h11l4-4M20 16H9l-4 4" />
+      <path d="M8 3l-4 5h9" />
+    </svg>
+  );
+}
+
+function IconLeaf() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#3A7D44" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M20 4a16 16 0 0 0-10 10V20l3-9" />
+      <path d="M4 20h6" />
+    </svg>
+  );
+}
+
+function IconScale() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#3A7D44" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 4a8 8 0 1 0 0 8M4 20h16" />
+      <path d="M12 12v8" />
+    </svg>
+  );
+}
+
 const WEEK = [
-  ["Mo", "Linsen-Curry mit Kokos", "Cook once"],
-  ["Di", "Curry-Reis-Bowl (Reste von Montag)", "Eat twice"],
-  ["Mi", "Nudelauflauf mit Zucchini", "Schnell"],
-  ["Do", "Lachs-Bowl mit Süßkartoffel", "Cook once"],
-  ["Fr", "Bowl-Reste mit Ei", "Eat twice"],
-  ["Sa", "Pizza-Pfanne, Familien-Favorit", "Genuss"],
-  ["So", "Kürbissuppe mit Brot", "Sonntag"],
+  ["Mo", "Linsen-Curry mit Kokos", "Cook once", "ca. 520 kcal"],
+  ["Di", "Curry-Reis-Bowl (Reste von Montag)", "Eat twice", "ca. 480 kcal"],
+  ["Mi", "Nudelauflauf mit Zucchini", "Schnell", "ca. 610 kcal"],
+  ["Do", "Lachs-Bowl mit Süßkartoffel", "Cook once", "ca. 590 kcal"],
+  ["Fr", "Bowl-Reste mit Ei", "Eat twice", "ca. 460 kcal"],
+  ["Sa", "Pizza-Pfanne, Familien-Favorit", "Genuss", "ca. 700 kcal"],
+  ["So", "Kürbissuppe mit Brot", "Sonntag", "ca. 430 kcal"],
 ] as const;
 
-const NUTZEN = [
+/** Was Sprossa kann — jede Zeile steht für eine Funktion, die live ist. */
+const FEATURES = [
   {
     icon: <IconClock />,
-    title: "Werktags in 30 Minuten",
-    desc: "Ihr sagt uns, wie viel Zeit am Abend bleibt – werktags landen nur Gerichte im Plan, die in euer Budget passen.",
+    title: "Monatsplan statt Wochenpuzzle",
+    desc: "Einmal geplant, stehen 31 Abendessen. Kein Sonntagsrätsel mehr, was die Woche bringt.",
   },
   {
-    icon: <IconRepeat />,
-    title: "Einmal kochen, zweimal essen",
-    desc: "Cook once, eat twice: ein Kochtag, ein Reste-Tag direkt am Folgetag. Das spart Zeit und Geld.",
+    icon: <IconBook />,
+    title: "512 Rezepte, familientauglich",
+    desc: "Von der schnellen Pfanne bis zum Sonntagsbraten – mit Kochschritten, die auch ohne Vorkenntnisse klappen.",
   },
   {
     icon: <IconFamily />,
-    title: "Kinder-Tipps in jedem Rezept",
-    desc: "Jedes Gericht kommt mit einem Hinweis, wie es auch den Kleinen schmeckt – ohne Extra-Gericht.",
+    title: "Portionen für eure Familie",
+    desc: "Kinder zählen anteilig, Erwachsene voll: Die Mengen passen, ohne dass jemand nachrechnen muss.",
   },
   {
     icon: <IconBasket />,
+    title: "Einkaufsliste nach Markt sortiert",
+    desc: "Obst, Kühlregal, Konserven – in der Reihenfolge, in der ihr durch Rewe, Edeka, Aldi oder Lidl lauft.",
+  },
+  {
+    icon: <IconCart />,
+    title: "Cook once, eat twice",
+    desc: "Ein Kochtag, ein Reste-Tag am Folgetag. Doppelt kochen heißt nicht doppelt arbeiten.",
+  },
+  {
+    icon: <IconSwap />,
+    title: "Tauschen ohne Neuanfang",
+    desc: "Ein Gericht passt nicht? Vorschläge erscheinen im selben Zeitbudget, kcal und Protein im Blick. Rückgängig jederzeit.",
+  },
+  {
+    icon: <IconLeaf />,
     title: "Allergien zuverlässig gefiltert",
-    desc: "Alle 14 EU-Allergene sind pro Rezept hinterlegt. Was ihr ausschließt, taucht im Plan nicht auf.",
+    desc: "Alle 14 EU-Hauptallergene je Rezept hinterlegt – was ihr ausschließt, kommt nicht in den Plan.",
+  },
+  {
+    icon: <IconScale />,
+    title: "Nährwerte je Portion",
+    desc: "kcal und Protein pro Portion, aus echten Zutaten gerechnet. Und wenn ihr mögt: lieber etwas leichter oder kräftiger planen.",
   },
 ];
 
 const SCHRITTE = [
   {
     num: "1",
-    title: "Sagt uns, wer mitisst",
-    desc: "Personen, Ess-Typ, Allergien, Küchen-Vorlieben und euer Zeitbudget am Abend. In 3 Minuten erledigt.",
+    title: "Wer isst mit?",
+    desc: "Erwachsene, Kinder, Ess-Typ und Allergien. Sprossa kümmert sich um Kinder-Portionen – ihr müsst nichts umrechnen.",
   },
   {
     num: "2",
-    title: "Sprossa plant euren Monat",
-    desc: "Rezepte für jeden Tag, mit Cook-once-Paaren, Reste-Tagen und passenden Portionen für eure Familie.",
+    title: "Wie viel Zeit bleibt?",
+    desc: "Werktags 30 Minuten, Sonntag mehr? Sagt es einmal, und der Plan hält sich daran.",
   },
   {
     num: "3",
-    title: "Einmal einkaufen, sortiert",
-    desc: "Eine Einkaufsliste nach dem Weg durch euren Supermarkt – Rewe, Edeka, Aldi oder Lidl.",
+    title: "Plan, Liste, fertig",
+    desc: "Der Monat steht, die Einkaufsliste ist sortiert. Tauschen geht immer, ohne dass der Plan zerfällt.",
   },
 ];
 
 const FAQ: [string, string][] = [
   [
+    "Was ist Sprossa genau?",
+    "Sprossa ist ein Familien-Essensplaner: ein Abendessen für jeden Tag des Monats, dazu Rezepte mit Kochschritten und Kinder-Tipps, Portionen passend zur Familie und eine Einkaufsliste, die nach eurem Supermarkt sortiert ist. Kein Kurswissen, keine Ernährungslehre – einfach ein Monat, der schon geplant ist.",
+  ],
+  [
     "Für wen ist Sprossa gedacht?",
-    "Für Familien und Paare, die abends nicht jede Woche neu überlegen wollen, was gekocht wird. Sprossa plant einen ganzen Monat und passt Portionen, Zeitbudget und Vorlieben an.",
+    "Für Familien und Paare, die abends nicht jede Woche neu überlegen wollen, was gekocht wird. Der Plan passt sich an Personenzahl, Zeitbudget, Ess-Typ und Allergien an.",
+  ],
+  [
+    "Wie lange dauert die Einrichtung?",
+    "Fünf kurze Schritte, in Summe etwa drei Minuten: wer mitisst, was gegessen wird, wie viel Zeit bleibt, wo ihr einkauft – danach steht der Plan. Alles Weitere lässt sich später im Profil ändern.",
   ],
   [
     "Was kostet Sprossa?",
-    "In der offenen Beta ist alles kostenlos – einfach ausprobieren. Danach bleibt ein Monatsplan pro Monat dauerhaft frei; mehr Pläne und Extras gibt es in einem optionalen Abo. Nichts wird automatisch kostenpflichtig.",
+    "Sprossa ist aktuell kostenlos nutzbar. Es gibt keine automatische Zahlung und keinen Abo-Zwang: Wer jetzt startet, plant ohne Kosten. Wenn später ein Zusatzangebot kommt, sagen wir es vorher und nichts schaltet sich von selbst ein.",
   ],
   [
     "Welche Supermärkte werden unterstützt?",
@@ -123,12 +188,8 @@ const FAQ: [string, string][] = [
     "Alle 14 EU-Hauptallergene sind pro Rezept hinterlegt, und der Filter greift schon bei der Planung – nicht erst bei der Einkaufsliste. Allergieangaben sind Gesundheitsdaten und werden nur mit ausdrücklicher Einwilligung verarbeitet; ohne Einwilligung bleibt die App sonst voll nutzbar.",
   ],
   [
-    "Können wir Gerichte tauschen?",
-    "Ja. Jedes Gericht lässt sich tauschen – ihr bekommt Vorschläge in derselben Zeitklasse und könnt den Tausch rückgängig machen.",
-  ],
-  [
     "Was passiert mit unseren Daten?",
-    "Sie liegen auf Servern in Deutschland, es gibt kein Tracking durch Werbenetzwerke. Ihr könnt eure Daten exportieren und das Konto jederzeit löschen.",
+    "Sie liegen auf Servern in Deutschland, es gibt kein Tracking durch Werbenetzwerke. Ihr könnt eure Daten exportieren und das Konto jederzeit selbst löschen.",
   ],
 ];
 
@@ -167,7 +228,7 @@ export default function HomePage() {
           <section className="grid grid-cols-1 items-center gap-9 pt-11 pb-16 lg:grid-cols-[1.05fr_.95fr] lg:gap-14">
             <div>
               <span className="mb-5 inline-block rounded-full bg-sprossa-sage px-3 py-1.5 text-xs font-extrabold uppercase tracking-[1.4px] text-sprossa-dark">
-                Offene Beta · kostenlos
+                Monatsplan · Rezepte · Einkaufsliste
               </span>
 
               <h1 className="mb-5 font-display text-[clamp(34px,5.2vw,56px)] font-semibold leading-[1.06] tracking-[-1px] text-balance text-sprossa-ink">
@@ -177,16 +238,17 @@ export default function HomePage() {
               </h1>
 
               <p className="mb-7 max-w-[34em] text-[20px] leading-[1.55] text-sprossa-muted-strong">
-                Sprossa plant euren Familien-Monat: Abendessen für jeden Tag,
-                Rezepte mit Kinder-Tipps und eine sortierte Einkaufsliste.{" "}
+                Sprossa ist euer Familien-Essensplaner: Abendessen für jeden Tag
+                des Monats, Rezepte mit Kinder-Tipps und eine Einkaufsliste, die
+                nach eurem Supermarkt sortiert ist.{" "}
                 <strong className="font-bold text-sprossa-ink">
-                  In 3 Minuten eingerichtet.
+                  In rund 3 Minuten eingerichtet.
                 </strong>
               </p>
 
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
                 <CtaStart position="hero">
-                  Jetzt kostenlos in der Beta starten
+                  Kostenlos starten
                 </CtaStart>
                 <Link
                   href="/login"
@@ -197,7 +259,7 @@ export default function HomePage() {
               </div>
 
               <p className="mt-3 text-[13px] leading-[1.5] text-sprossa-muted-strong">
-                Offene Beta · kostenlos · jederzeit löschbar
+                512 Rezepte · 14 EU-Allergene geprüft · Server in Deutschland
               </p>
             </div>
 
@@ -215,7 +277,7 @@ export default function HomePage() {
                 </div>
               </div>
 
-              {WEEK.map(([tag, dish, chip]) => (
+              {WEEK.map(([tag, dish, chip, kcal]) => (
                 <div
                   key={tag}
                   className="flex flex-wrap items-baseline gap-x-3 gap-y-1.5 border-b border-dashed border-sprossa-ink/12 px-[22px] py-[15px] last:border-b-0"
@@ -229,6 +291,9 @@ export default function HomePage() {
                   <span className="text-[13px] font-extrabold whitespace-nowrap text-sprossa-terracotta-ink">
                     {chip}
                   </span>
+                  <span className="text-[12px] whitespace-nowrap text-sprossa-muted">
+                    {kcal}
+                  </span>
                 </div>
               ))}
 
@@ -239,19 +304,114 @@ export default function HomePage() {
             </div>
           </section>
 
-          {/* ═══ Nutzen ═══ */}
-          <section className="grid grid-cols-1 gap-8 pb-16 sm:grid-cols-2 lg:grid-cols-4">
-            {NUTZEN.map(({ icon, title, desc }) => (
-              <div key={title}>
-                <div className="mb-3.5 grid size-11 place-items-center rounded-xl bg-sprossa-sage">
-                  {icon}
-                </div>
-                <h2 className="mb-1.5 font-display text-lg font-semibold text-sprossa-ink">
-                  {title}
-                </h2>
-                <p className="text-[15px] leading-[1.6] text-sprossa-muted-strong">{desc}</p>
+          {/* ═══ Feature-Grid: was schon drin ist ═══ */}
+          <section className="pt-4 pb-16" aria-labelledby="features-titel">
+            <div className="mb-7 text-center">
+              <div className="text-xs font-extrabold uppercase tracking-[1.4px] text-sprossa-dark">
+                Das steckt drin
               </div>
-            ))}
+              <h2 id="features-titel" className="mx-auto mt-2.5 mb-0 font-display text-[clamp(26px,3.4vw,34px)] font-semibold leading-[1.15] text-balance text-sprossa-ink">
+                Ein Monat, der sich selbst sortiert
+              </h2>
+            </div>
+            <div className="grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-4">
+              {FEATURES.map(({ icon, title, desc }) => (
+                <div key={title}>
+                  <div className="mb-3.5 grid size-11 place-items-center rounded-xl bg-sprossa-sage">
+                    {icon}
+                  </div>
+                  <h3 className="mb-1.5 font-display text-lg font-semibold text-sprossa-ink">
+                    {title}
+                  </h3>
+                  <p className="text-[15px] leading-[1.6] text-sprossa-muted-strong">{desc}</p>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          {/* ═══ Ein Blick hinein: Produkt statt Behauptung ═══ */}
+          <section className="pb-16" aria-labelledby="blick-titel">
+            <div className="mb-7 text-center">
+              <div className="text-xs font-extrabold uppercase tracking-[1.4px] text-sprossa-dark">
+                Ein Blick hinein
+              </div>
+              <h2 id="blick-titel" className="mx-auto mt-2.5 font-display text-[clamp(26px,3.4vw,34px)] font-semibold leading-[1.15] text-balance text-sprossa-ink">
+                So sieht euer Monat dann aus
+              </h2>
+            </div>
+
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+              {/* Monatsplan */}
+              <div className="overflow-hidden rounded-[20px] border border-sprossa-ink/12 bg-white shadow-[0_12px_28px_rgba(38,48,43,.06)]">
+                <div className="border-b border-sprossa-ink/10 px-[18px] py-3.5 text-[13px] font-extrabold uppercase tracking-[.08em] text-sprossa-dark">
+                  Monatsplan
+                </div>
+                <div className="p-[18px]">
+                  <div className="mb-2.5 text-[15px] font-bold text-sprossa-ink">Januar</div>
+                  <div className="grid grid-cols-7 gap-1.5" aria-hidden="true">
+                    {Array.from({ length: 28 }).map((_, i) => (
+                      <div
+                        key={i}
+                        className={
+                          i % 7 === 6
+                            ? "h-[26px] rounded-md bg-sprossa-terracotta/20"
+                            : i % 5 === 2
+                              ? "h-[26px] rounded-md bg-sprossa-sage"
+                              : "h-[26px] rounded-md bg-sprossa-green/15"
+                        }
+                      />
+                    ))}
+                  </div>
+                  <p className="mt-3 text-[13px] leading-[1.5] text-sprossa-muted-strong">
+                    31 Tage belegt · Reste-Tag nach jedem Kochtag
+                  </p>
+                </div>
+              </div>
+
+              {/* Einkaufsliste */}
+              <div className="overflow-hidden rounded-[20px] border border-sprossa-ink/12 bg-white shadow-[0_12px_28px_rgba(38,48,43,.06)]">
+                <div className="border-b border-sprossa-ink/10 px-[18px] py-3.5 text-[13px] font-extrabold uppercase tracking-[.08em] text-sprossa-dark">
+                  Einkaufsliste
+                </div>
+                <div className="p-[18px]">
+                  {[
+                    ["Obst & Gemüse", "12"],
+                    ["Kühlregal", "6"],
+                    ["Konserven & Vorrat", "4"],
+                    ["Gewürze", "3"],
+                  ].map(([gruppe, anzahl]) => (
+                    <div key={gruppe} className="flex items-baseline justify-between gap-3 border-b border-dashed border-sprossa-ink/10 py-2 last:border-b-0">
+                      <span className="text-[14px] font-bold text-sprossa-ink">{gruppe}</span>
+                      <span className="text-[13px] text-sprossa-muted">{anzahl} Artikel</span>
+                    </div>
+                  ))}
+                  <p className="mt-3 text-[13px] leading-[1.5] text-sprossa-muted-strong">
+                    In der Reihenfolge, in der ihr durch den Markt lauft
+                  </p>
+                </div>
+              </div>
+
+              {/* Rezept */}
+              <div className="overflow-hidden rounded-[20px] border border-sprossa-ink/12 bg-white shadow-[0_12px_28px_rgba(38,48,43,.06)]">
+                <div className="border-b border-sprossa-ink/10 px-[18px] py-3.5 text-[13px] font-extrabold uppercase tracking-[.08em] text-sprossa-dark">
+                  Rezept
+                </div>
+                <div className="p-[18px]">
+                  <div className="mb-1.5 text-[15px] font-bold text-sprossa-ink">Ofengemüse mit Feta</div>
+                  <div className="mb-3 flex flex-wrap gap-1.5">
+                    {["35 Min.", "ca. 540 kcal", "24 g Protein"].map((chip) => (
+                      <span key={chip} className="rounded-full bg-sprossa-sage px-2.5 py-0.5 text-[12px] font-bold text-sprossa-dark">
+                        {chip}
+                      </span>
+                    ))}
+                  </div>
+                  <p className="text-[14px] leading-[1.55] text-sprossa-muted-strong">
+                    Kinder-Tipp: Feta erst nach dem Backen drübergeben – dann
+                    bleibt das Gemüse mild.
+                  </p>
+                </div>
+              </div>
+            </div>
           </section>
         </main>
       </div>
@@ -264,7 +424,7 @@ export default function HomePage() {
               So funktioniert&apos;s
             </div>
             <h2 className="mx-auto mt-2.5 mb-7 font-display text-[clamp(26px,3.4vw,34px)] font-semibold leading-[1.15] text-balance text-sprossa-ink">
-              Drei Schritte zu mehr Ruhe in der Küche
+              Drei Fragen, dann steht euer Monat
             </h2>
           </div>
           <div className="grid grid-cols-1 gap-[26px] sm:grid-cols-3 sm:gap-10">
@@ -288,22 +448,26 @@ export default function HomePage() {
       </section>
 
       <div className="mx-auto max-w-[1080px] px-6">
-        {/* ═══ Beta ehrlich erklärt ═══ */}
-        <section className="pt-16" aria-labelledby="beta-titel">
-          <div className="rounded-[22px] border border-sprossa-green/25 bg-sprossa-sage/60 p-6 sm:p-8">
-            <h2 id="beta-titel" className="mb-3 font-display text-[clamp(22px,3vw,28px)] font-semibold text-sprossa-ink">
-              Sprossa ist in der offenen Beta
+        {/* ═══ Abschluss-CTA ═══ */}
+        <section className="py-16 text-center">
+          <div className="rounded-[22px] bg-sprossa-sage px-5 py-11">
+            <h2 className="mx-auto mb-3 max-w-[18em] font-display text-[clamp(26px,3.6vw,36px)] font-semibold leading-[1.15] text-balance text-sprossa-ink">
+              Schluss mit der „Was-kochen-wir“-Frage.
             </h2>
-            <p className="max-w-[46em] text-[16px] leading-[1.65] text-sprossa-muted-strong">
-              In der offenen Beta ist alles kostenlos – ihr könnt sie einfach
-              ausprobieren. Später gibt es eine dauerhaft kostenlose Version und ein
-              optionales Abo; wir sagen euch rechtzeitig Bescheid, nichts wird
-              automatisch kostenpflichtig. Wünsche und Kritik könnt ihr jederzeit auf
-              der{" "}
-              <a href="/feedback" className="font-bold text-sprossa-green underline">
-                Wunschliste
-              </a>{" "}
-              loswerden, euer Konto jederzeit löschen.
+            <p className="mx-auto mb-6 max-w-[36em] text-sprossa-muted-strong">
+              In rund 3 Minuten eingerichtet – danach steht euer Monat.
+            </p>
+            <div className="flex flex-col items-center justify-center gap-3 sm:flex-row">
+              <CtaStart position="ende">Kostenlos starten</CtaStart>
+              <Link
+                href="/login"
+                className="inline-flex items-center justify-center rounded-[14px] border-[1.5px] border-sprossa-green px-[22px] py-[15px] text-base font-extrabold text-sprossa-green no-underline transition hover:bg-white"
+              >
+                Anmelden
+              </Link>
+            </div>
+            <p className="mt-3 text-[13px] text-sprossa-muted-strong">
+              Jederzeit löschbar · Server in Deutschland · kein Werbe-Tracking
             </p>
           </div>
         </section>
@@ -326,22 +490,6 @@ export default function HomePage() {
               <p className="text-[14px] leading-[1.6] text-sprossa-muted-strong">{text}</p>
             </div>
           ))}
-        </section>
-
-        {/* ═══ Abschluss-CTA ═══ */}
-        <section className="py-16 text-center">
-          <div className="rounded-[22px] bg-sprossa-sage px-5 py-11">
-            <h2 className="mx-auto mb-3 max-w-[18em] font-display text-[clamp(26px,3.6vw,36px)] font-semibold leading-[1.15] text-balance text-sprossa-ink">
-              Schluss mit der „Was-kochen-wir“-Frage.
-            </h2>
-            <p className="mx-auto mb-6 max-w-[36em] text-sprossa-muted-strong">
-              In 3 Minuten eingerichtet – danach steht euer Monat.
-            </p>
-            <CtaStart position="ende">Kostenlos in der Beta starten</CtaStart>
-            <p className="mt-3 text-[13px] text-sprossa-muted-strong">
-              Offene Beta · kostenlos · jederzeit löschbar
-            </p>
-          </div>
         </section>
 
         {/* ═══ FAQ ═══ */}

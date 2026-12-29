@@ -60,9 +60,9 @@ export default function SprossaHeader() {
               <SprossMark size={20} />
             </span>
             Sprossa
-            <span className="rounded-full bg-sprossa-sage px-2 py-0.5 text-[11px] font-extrabold uppercase tracking-[.08em] text-sprossa-dark">
-              Beta
-            </span>
+            {/* Kein Beta-Tag mehr: Die Seite soll das Produkt zeigen, nicht
+                den Entwicklungsstand. Wer neu ist, soll sehen, was Sprossa
+                schon kann. */}
             <span className="ml-[6px] hidden text-sm font-normal text-sprossa-muted sm:inline">
               · einmal geplant, ein Monat versorgt
             </span>

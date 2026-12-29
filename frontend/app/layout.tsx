@@ -6,10 +6,11 @@ import ServiceWorker from "./ServiceWorker";
 import EinkaufErinnerung from "./EinkaufErinnerung";
 
 const SITE_URL = "https://sprossa.de";
-// LP-09: Titel und Beschreibung nennen den Nutzen und die Kostenfreiheit
-// ("kostenlos in der Beta") - vorher fehlten beide im Snippet.
+// LP-09: Titel und Beschreibung nennen den Nutzen - vorher fehlten beide im
+// Snippet. Ohne Beta-Hinweis: das Snippet soll das Produkt verkaufen, nicht
+// den Entwicklungsstand erklären.
 const DESCRIPTION =
-  "Familien-Essensplaner für den ganzen Monat: Abendessen für jeden Tag, Rezepte mit Kinder-Tipps und eine sortierte Einkaufsliste. In 3 Minuten eingerichtet – in der offenen Beta kostenlos.";
+  "Familien-Essensplaner für den ganzen Monat: Abendessen für jeden Tag, 512 Rezepte mit Kinder-Tipps, Nährwerte je Portion und eine Einkaufsliste, sortiert nach eurem Supermarkt. In rund 3 Minuten eingerichtet.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
