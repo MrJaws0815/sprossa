@@ -25,7 +25,12 @@ import sqlalchemy as sa
 from app.core.database import async_session_factory
 from app.models.database import Ingredient, Recipe, RecipeIngredient, RecipeNutrition
 
-MIN_KCAL, MAX_KCAL, MIN_PROTEIN = 200.0, 1000.0, 3.0
+from app.services.nutrition import MIN_KCAL_HAUPTGERICHT
+
+# Die Untergrenze ist die des Generators — sonst meldet der Bericht Gerichte
+# als „zu klein", die der Plan bewusst zulaesst (Salat, Ruehrei, Suppe).
+MIN_KCAL = MIN_KCAL_HAUPTGERICHT
+MAX_KCAL, MIN_PROTEIN = 1000.0, 3.0
 SCHWELLE_ABDECKUNG = 0.8
 
 
@@ -47,11 +52,16 @@ async def bericht(streng: bool) -> int:
         ohne_werte = [
             r for r in rows if r[2] is None or float(r[4] or 0) < SCHWELLE_ABDECKUNG
         ]
-        zu_klein = [
-            r for r in haupt
-            if r[2] is not None and float(r[4] or 0) >= SCHWELLE_ABDECKUNG
-            and float(r[2]) < MIN_KCAL
-        ]
+        # Suppen sind ein Abendessen und duerfen leicht sein — fuer sie gilt
+        # eine eigene Untergrenze. Alles andere muss ein Teller sein.
+        from app.services.nutrition import mindest_kcal
+
+        def _zu_klein(r) -> bool:
+            if r[2] is None or float(r[4] or 0) < SCHWELLE_ABDECKUNG:
+                return False
+            return float(r[2]) < mindest_kcal(r[0])
+
+        zu_klein = [r for r in haupt if _zu_klein(r)]
         zu_gross = [
             r for r in haupt
             if r[2] is not None and float(r[4] or 0) >= SCHWELLE_ABDECKUNG

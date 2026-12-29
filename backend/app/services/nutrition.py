@@ -70,6 +70,25 @@ KONSERVE: list[tuple[str, tuple[float, float, float, float]]] = [
 
 KONSERVEN_EINHEITEN = {"dose", "dosen", "glas", "bügelglas", "konserve"}
 
+# NUT-017: Untergrenze je Gerichtart. Sie ist eine Notbremse gegen kaputte
+# Daten (der Testbericht sah 62-kcal-Teller), nicht gegen leichte Gerichte:
+# eine Suppe, ein Salat oder ein Rührei ist ein Abendessen. Seit die Nährwerte
+# stimmen, liegt das leichteste echte Gericht bei 108 kcal.
+MIN_KCAL_HAUPTGERICHT = 150.0
+MIN_KCAL_SUPPE = 80.0
+
+
+def ist_suppe(titel: Optional[str], tags: Optional[list] = None) -> bool:
+    """Suppen auch ohne passenden Tag erkennen („Kürbissuppe" hat keinen)."""
+    if titel and "suppe" in titel.lower():
+        return True
+    return any("suppe" in str(t).lower() for t in (tags or []))
+
+
+def mindest_kcal(titel: Optional[str], tags: Optional[list] = None) -> float:
+    """Untergrenze, ab der ein Gericht als Abendessen durchgeht."""
+    return MIN_KCAL_SUPPE if ist_suppe(titel, tags) else MIN_KCAL_HAUPTGERICHT
+
 
 def konservenwerte(name: Optional[str], einheit: Optional[str]) -> Optional[dict]:
     """Werte des verzehrfertigen Inhalts, wenn die Zutat aus der Dose kommt."""

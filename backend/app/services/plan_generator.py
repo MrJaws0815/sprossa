@@ -33,6 +33,7 @@ from app.models.database import (
 )
 from app.repositories.plan import MonthlyPlanRepository, WeeklyPlanRepository, MealSlotRepository
 from app.repositories.recipe import RecipeRepository
+from app.services.nutrition import mindest_kcal
 
 
 # ─── Allergen-Mapping-Tabelle (Task 17) ────────────────────────────────────
@@ -2305,9 +2306,9 @@ async def generate_and_persist_monthly_plan(
 
     # NUT-017: Ein Hauptgericht mit 62 kcal ist kein Abendessen. Bekannte
     # Werte unter der Untergrenze fliegen raus — aber nur, wenn genug Auswahl
-    # bleibt; ein Plan mit Lücken wäre der schlechtere Tausch. Der Wert ist
-    # eine fachlich zu prüfende Hausnummer (siehe Testbericht NUT-017).
-    HAUPTGERICHT_MIN_KCAL = 250.0
+    # bleibt; ein Plan mit Lücken wäre der schlechtere Tausch.
+    # Suppen sind ein vollwertiges Abendessen (Rückmeldung Sebastian) und
+    # duerfen leicht sein: fuer sie gilt eine eigene, tiefere Untergrenze.
     mit_werten = [
         r
         for r in filtered
@@ -2319,7 +2320,8 @@ async def generate_and_persist_monthly_plan(
     zu_klein = [
         r
         for r in mit_werten
-        if float(nutrition_map[r.id]["kcal_per_serving"] or 0) < HAUPTGERICHT_MIN_KCAL
+        if float(nutrition_map[r.id]["kcal_per_serving"] or 0)
+        < mindest_kcal(getattr(r, "title", None), getattr(r, "tags", None))
     ]
     kleine_ids = {r.id for r in zu_klein}
     ohne_kleine = [r for r in filtered if r.id not in kleine_ids]
