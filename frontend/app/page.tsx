@@ -90,14 +90,18 @@ function IconScale() {
   );
 }
 
+// Beispielwoche aus dem echten Rezeptkatalog (Titel, Minuten, kcal, Protein
+// je Portion stehen so in der Datenbank). Erfundene Gerichte haben hier
+// nichts zu suchen: Wer die Seite liest, will sehen, was Sprossa wirklich
+// kocht.
 const WEEK = [
-  ["Mo", "Linsen-Curry mit Kokos", "Cook once", "ca. 520 kcal"],
-  ["Di", "Curry-Reis-Bowl (Reste von Montag)", "Eat twice", "ca. 480 kcal"],
-  ["Mi", "Nudelauflauf mit Zucchini", "Schnell", "ca. 610 kcal"],
-  ["Do", "Lachs-Bowl mit Süßkartoffel", "Cook once", "ca. 590 kcal"],
-  ["Fr", "Bowl-Reste mit Ei", "Eat twice", "ca. 460 kcal"],
-  ["Sa", "Pizza-Pfanne, Familien-Favorit", "Genuss", "ca. 700 kcal"],
-  ["So", "Kürbissuppe mit Brot", "Sonntag", "ca. 430 kcal"],
+  ["Mo", "Bohnen-Quesadillas mit Paprika und Käse", "Cook once", "30 Min.", "648 kcal"],
+  ["Di", "Quesadillas-Reste mit Salat", "Eat twice", "5 Min.", "410 kcal"],
+  ["Mi", "Chicken Teriyaki mit Reis", "Schnell", "30 Min.", "485 kcal"],
+  ["Do", "Chili sin Carne mit Kidneybohnen und Mais", "Cook once", "30 Min.", "689 kcal"],
+  ["Fr", "Chili-Reste mit Reis", "Eat twice", "5 Min.", "520 kcal"],
+  ["Sa", "Beyond Burger (veggie BBQ)", "Genuss", "25 Min.", "679 kcal"],
+  ["So", "Bami Goreng – Indonesische Bratnudeln", "Sonntag", "25 Min.", "446 kcal"],
 ] as const;
 
 /** Was Sprossa kann — jede Zeile steht für eine Funktion, die live ist. */
@@ -228,10 +232,10 @@ export default function HomePage() {
           <section className="grid grid-cols-1 items-center gap-9 pt-11 pb-16 lg:grid-cols-[1.05fr_.95fr] lg:gap-14">
             <div>
               <span className="mb-5 inline-block rounded-full bg-sprossa-sage px-3 py-1.5 text-xs font-extrabold uppercase tracking-[1.4px] text-sprossa-dark">
-                Monatsplan · Rezepte · Einkaufsliste
+                Familien-Essensplaner
               </span>
 
-              <h1 className="mb-5 font-display text-[clamp(34px,5.2vw,56px)] font-semibold leading-[1.06] tracking-[-1px] text-balance text-sprossa-ink">
+              <h1 className="mb-5 font-display text-[clamp(32px,4.6vw,52px)] font-semibold leading-[1.08] tracking-[-.5px] text-balance text-sprossa-ink">
                 Einmal geplant.
                 <br />
                 <span className="text-sprossa-green">Ein Monat versorgt.</span>
@@ -259,6 +263,9 @@ export default function HomePage() {
               </div>
 
               <p className="mt-3 text-[13px] leading-[1.5] text-sprossa-muted-strong">
+                Kostenlos · kein Zahlungsmittel · Konto in 3 Minuten
+              </p>
+              <p className="mt-1 text-[12px] leading-[1.5] text-sprossa-muted">
                 512 Rezepte · 14 EU-Allergene geprüft · Server in Deutschland
               </p>
             </div>
@@ -277,7 +284,7 @@ export default function HomePage() {
                 </div>
               </div>
 
-              {WEEK.map(([tag, dish, chip, kcal]) => (
+              {WEEK.map(([tag, dish, chip, min, kcal]) => (
                 <div
                   key={tag}
                   className="flex flex-wrap items-baseline gap-x-3 gap-y-1.5 border-b border-dashed border-sprossa-ink/12 px-[22px] py-[15px] last:border-b-0"
@@ -292,7 +299,7 @@ export default function HomePage() {
                     {chip}
                   </span>
                   <span className="text-[12px] whitespace-nowrap text-sprossa-muted">
-                    {kcal}
+                    {min} · {kcal}
                   </span>
                 </div>
               ))}
@@ -347,23 +354,41 @@ export default function HomePage() {
                   Monatsplan
                 </div>
                 <div className="p-[18px]">
-                  <div className="mb-2.5 text-[15px] font-bold text-sprossa-ink">Januar</div>
-                  <div className="grid grid-cols-7 gap-1.5" aria-hidden="true">
-                    {Array.from({ length: 28 }).map((_, i) => (
-                      <div
-                        key={i}
-                        className={
-                          i % 7 === 6
-                            ? "h-[26px] rounded-md bg-sprossa-terracotta/20"
-                            : i % 5 === 2
-                              ? "h-[26px] rounded-md bg-sprossa-sage"
-                              : "h-[26px] rounded-md bg-sprossa-green/15"
-                        }
-                      />
-                    ))}
+                  <div className="mb-2.5 flex items-baseline justify-between gap-3">
+                    <span className="text-[15px] font-bold text-sprossa-ink">Januar</span>
+                    {/* Legende: vorher lag ein 28-Felder-Raster unter der
+                        Zeile "31 Abendessen" – Rezensenten lasen das als
+                        fehlerhaften Kalender. */}
+                    <span className="text-[12px] font-bold text-sprossa-dark">
+                      ● Kochtag &nbsp;• Reste &nbsp;○ Abendessen
+                    </span>
                   </div>
-                  <p className="mt-3 text-[13px] leading-[1.5] text-sprossa-muted-strong">
-                    31 Tage belegt · Reste-Tag nach jedem Kochtag
+                  <div className="grid grid-cols-7 gap-1.5" aria-hidden="true">
+                    {Array.from({ length: 35 }).map((_, i) => {
+                      const tag = i + 1;
+                      const frei = tag > 31;
+                      const kochtag = [1, 4, 8, 11, 15, 18, 22, 25, 29].includes(tag);
+                      const reste = [2, 5, 9, 12, 16, 19, 23, 26, 30].includes(tag);
+                      return (
+                        <div
+                          key={i}
+                          className={
+                            frei
+                              ? "h-[30px] rounded-md border border-dashed border-sprossa-ink/10"
+                              : kochtag
+                                ? "grid h-[30px] place-items-center rounded-md bg-sprossa-green text-[11px] font-bold text-white"
+                                : reste
+                                  ? "grid h-[30px] place-items-center rounded-md bg-sprossa-sage text-[11px] font-bold text-sprossa-dark"
+                                  : "grid h-[30px] place-items-center rounded-md bg-sprossa-green/10 text-[11px] font-bold text-sprossa-muted"
+                          }
+                        >
+                          {frei ? "" : tag}
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <p className="mt-3 text-[14px] leading-[1.5] text-sprossa-muted-strong">
+                    31 Abendessen · 9 Kochtage mit Reste-Tag am Folgetag
                   </p>
                 </div>
               </div>
@@ -374,19 +399,23 @@ export default function HomePage() {
                   Einkaufsliste
                 </div>
                 <div className="p-[18px]">
+                  {/* Echte Posten aus dem Chili-Rezept, nicht erfundene
+                      Zähler: So sieht die Liste nach dem Plan aus. */}
                   {[
-                    ["Obst & Gemüse", "12"],
-                    ["Kühlregal", "6"],
-                    ["Konserven & Vorrat", "4"],
-                    ["Gewürze", "3"],
-                  ].map(([gruppe, anzahl]) => (
-                    <div key={gruppe} className="flex items-baseline justify-between gap-3 border-b border-dashed border-sprossa-ink/10 py-2 last:border-b-0">
-                      <span className="text-[14px] font-bold text-sprossa-ink">{gruppe}</span>
-                      <span className="text-[13px] text-sprossa-muted">{anzahl} Artikel</span>
+                    ["Kidneybohnen (Dose)", "480 g"],
+                    ["Mais (Dose)", "280 g"],
+                    ["Weizentortillas", "8 Stück"],
+                    ["Gouda", "200 g"],
+                    ["Salsa", "1 Becher"],
+                  ].map(([posten, menge]) => (
+                    <div key={posten} className="flex items-baseline justify-between gap-3 border-b border-dashed border-sprossa-ink/10 py-2 last:border-b-0">
+                      <span className="text-[14px] font-bold text-sprossa-ink">{posten}</span>
+                      <span className="text-[13px] text-sprossa-muted">{menge}</span>
                     </div>
                   ))}
-                  <p className="mt-3 text-[13px] leading-[1.5] text-sprossa-muted-strong">
-                    In der Reihenfolge, in der ihr durch den Markt lauft
+                  <p className="mt-3 text-[14px] leading-[1.5] text-sprossa-muted-strong">
+                    In der Reihenfolge, in der ihr durch den Markt lauft –
+                    Obst, Kühlregal, Vorrat.
                   </p>
                 </div>
               </div>
@@ -397,17 +426,19 @@ export default function HomePage() {
                   Rezept
                 </div>
                 <div className="p-[18px]">
-                  <div className="mb-1.5 text-[15px] font-bold text-sprossa-ink">Ofengemüse mit Feta</div>
+                  <div className="mb-1.5 text-[15px] font-bold text-sprossa-ink">
+                    Bohnen-Quesadillas mit Paprika und Käse
+                  </div>
                   <div className="mb-3 flex flex-wrap gap-1.5">
-                    {["35 Min.", "ca. 540 kcal", "24 g Protein"].map((chip) => (
+                    {["30 Min.", "ca. 648 kcal", "27 g Protein"].map((chip) => (
                       <span key={chip} className="rounded-full bg-sprossa-sage px-2.5 py-0.5 text-[12px] font-bold text-sprossa-dark">
                         {chip}
                       </span>
                     ))}
                   </div>
                   <p className="text-[14px] leading-[1.55] text-sprossa-muted-strong">
-                    Kinder-Tipp: Feta erst nach dem Backen drübergeben – dann
-                    bleibt das Gemüse mild.
+                    Kinder-Tipp: Käse auf die Tortillahälften streuen und mit dem
+                    Holzspatel zuklappen – die Pfanne bleibt Sache der Erwachsenen.
                   </p>
                 </div>
               </div>
@@ -467,7 +498,7 @@ export default function HomePage() {
               </Link>
             </div>
             <p className="mt-3 text-[13px] text-sprossa-muted-strong">
-              Jederzeit löschbar · Server in Deutschland · kein Werbe-Tracking
+              Kostenlos · kein Zahlungsmittel · jederzeit löschbar
             </p>
           </div>
         </section>
