@@ -190,6 +190,15 @@ def _monate_durchlaufen(rezepte: list, monate=MONATE) -> list[dict]:
                 cuisine_counter_start=kuechen_zaehler,
                 diet_counter=diaet_zaehler,
                 diversity_state=vielfalt,
+                # Wie der Generator: nur Tage des Zielmonats zaehlen fuer den
+                # Vielfalt-Zustand. Am Monatswechsel wird eine Woche zweimal
+                # erzeugt - der erste Durchlauf darf den Zustand nicht
+                # ueberschreiben (BUG-5: Hackfleisch 29./30.09. + 01.10.).
+                days_in_month={
+                    d
+                    for d in range(1, 8)
+                    if erster <= week_start + timedelta(days=d - 1) <= letzter
+                },
             )
             slots = [s for s in slots if erster <= s["date"] <= letzter]
             alle_slots.extend(slots)

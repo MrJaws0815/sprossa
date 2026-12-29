@@ -79,6 +79,11 @@ DIET_TARGET_WEIGHTS: dict[str, float] = {
 }
 
 
+# BUG-4: Zuschlag fuer Kochtage (Montag/Mittwoch). Ein Eintopf oder Auflauf,
+# der zwei Tage abdeckt, darf laenger dauern als ein Werktagsgericht.
+KOCHTAG_PUFFER = 30
+
+
 def _diet_klasse(recipe) -> str:
     """Ordnet ein Rezept einer Diaetklasse zu (vegan zaehlt als vegetarisch)."""
     tags = set(getattr(recipe, "tags", None) or [])
@@ -1431,6 +1436,8 @@ def _select_cook_once_for_week(
     schon_verwendet: Optional[set[UUID]] = None,
     einsaetze: Optional[dict] = None,
     variant: int = 0,
+    bevorzugt: Optional[set[UUID]] = None,
+    zuletzt: Optional[set[UUID]] = None,
 ) -> list[UUID]:
     """Task 83 / S-02: Wählt N Cook-once-Rezepte deterministisch pro Woche.
 
@@ -1459,11 +1466,29 @@ def _select_cook_once_for_week(
         # eingeplanten. Vorher fiel hier der komplette Pool zurueck, dadurch
         # standen in jeder Woche dieselben zwei Gerichte im Plan (Befund
         # 01.12.2026: Wuerstchen-Eintopf an jedem Mi+Do im Dezember).
+        # Gleichstand nach Wochen-Seed aufloesen, nicht nach UUID: sonst
+        # standen zwei gleich oft genutzte Gerichte Woche fuer Woche in
+        # derselben Reihenfolge (Befund BUG-4).
+        streuung = random.Random(_week_seed(week_number, start_date, variant) + 313)
+        rang = {
+            rid: i for i, rid in enumerate(
+                streuung.sample(cook_once_ids, len(cook_once_ids))
+            )
+        }
         wiederholung = sorted(
             [r for r in cook_once_ids if r in verwendet],
-            key=lambda r: ((einsaetze or {}).get(r, 0), str(r)),
+            key=lambda r: ((einsaetze or {}).get(r, 0), rang[r]),
         )
-        pool = unbenutzt + wiederholung[: max(count - len(unbenutzt), 1)]
+        # BUG-4: nicht auf genau count kuerzen — sonst bleibt nach dem
+        # Vorwochen-Filter nichts uebrig und dasselbe Gericht kam zweimal.
+        pool = unbenutzt + wiederholung
+    # BUG-4: Das Gericht der Vorwoche meiden, solange Alternativen bleiben.
+    # Bei zwei Kandidaten und fuenf Wochen ist eine Wiederholung unvermeidlich
+    # — zwei Wochen hintereinander muss sie aber nicht sein.
+    ohne_letzte = [r for r in pool if r not in (zuletzt or set())]
+    if len(ohne_letzte) >= min(count, len(pool)) and ohne_letzte:
+        pool = ohne_letzte
+
     rng = random.Random(_week_seed(week_number, start_date, variant) + 9173)
     k = min(count, len(pool))
     if einsaetze and len(pool) > k:
@@ -1477,8 +1502,23 @@ def _select_cook_once_for_week(
         # Wochen-Seed ueber den Gleichstand, "am seltensten" bleibt erhalten.
         mischen = random.Random(_week_seed(week_number, start_date, variant) + 4711)
         gemischt = mischen.sample(pool, len(pool))
-        pool = sorted(gemischt, key=lambda r: einsaetze.get(r, 0))
-        pool = pool[: max(k * 2, k)]
+        # BUG-4: Erst die Rezepte im Werktagsbudget, dann die am seltensten
+        # eingeplanten. Ohne diese Stufe dominierte der einzige schnelle
+        # Eintopf jeden Montag, obwohl der Vorrat 30 Gerichte hergibt.
+        bevorzugt = bevorzugt or set()
+        pool = sorted(
+            gemischt,
+            key=lambda r: (r not in bevorzugt, einsaetze.get(r, 0)),
+        )
+        # BUG-4: Reicht die seltenste Stufe fuer die Auswahl, nur aus ihr
+        # ziehen. Sonst wurde zwischen gleich seltenen und haeufigeren
+        # gewuerfelt, und ein Gericht kam zweimal hintereinander.
+        seltenste = einsaetze.get(pool[0], 0)
+        stufe = [r for r in pool if einsaetze.get(r, 0) == seltenste]
+        if len(stufe) >= k:
+            pool = stufe
+        else:
+            pool = pool[: max(k * 2, k)]
     return rng.sample(pool, k)
 
 
@@ -1605,6 +1645,10 @@ def generate_balanced_weekly_slots(
     cuisine_counter_start: Optional[dict[str, int]] = None,
     cook_once_verwendet: Optional[set[UUID]] = None,
     cook_once_einsaetze: Optional[dict] = None,
+    # BUG-4: Rezepte, die das Werktagsbudget einhalten (nur Reihenfolge).
+    cook_once_bevorzugt: Optional[set[UUID]] = None,
+    # BUG-4: Kochtag-Rezepte der Vorwoche (nicht zweimal hintereinander).
+    cook_once_letzte: Optional[set[UUID]] = None,
     month_used_ids: Optional[set[UUID]] = None,
     diet_counter: Optional[dict[str, int]] = None,
     # F3/NUT-005: Rang 0..1 je Rezept (1 = passt am besten zur Vorliebe).
@@ -1714,6 +1758,8 @@ def generate_balanced_weekly_slots(
             schon_verwendet=cook_once_verwendet,
             einsaetze=cook_once_einsaetze,
             variant=variant,
+            bevorzugt=cook_once_bevorzugt,
+            zuletzt=cook_once_letzte,
         )
 
     # Verteilung auf Tage: 1, 3 (Repeat am Folgetag passt in die Woche).
@@ -1839,11 +1885,14 @@ def generate_balanced_weekly_slots(
             # sprengen, solange es budgetkonforme Cook-Once-Alternativen gibt.
             # Vorher prueften die Kochtage gegen die volle Liste, deshalb
             # standen 45-Minuten-Currys an einem Dienstag.
+            # BUG-4: Ein Kochtag darf ausnahmsweise laenger dauern. Vorher
+            # musste das Batch-Gericht das Werktagsbudget einhalten, wodurch
+            # der Cook-Once-Vorrat auf zwei Rezepte zusammenschrumpfte.
             if (
                 pick is not None
                 and weekday_max_minutes
                 and day <= 5
-                and _recipe_minutes(pick) > weekday_max_minutes
+                and _recipe_minutes(pick) > weekday_max_minutes + KOCHTAG_PUFFER
             ):
                 # S-02: Nur ein anderes, noch unbenutztes Cook-Once-Rezept
                 # einsetzen. Vorher nahm der Ausweich-Kandidat keinerlei
@@ -1854,7 +1903,8 @@ def generate_balanced_weekly_slots(
                     if r.id in cook_once_ids
                     and r.id not in used_ids
                     and r.id not in forced_recipe_ids
-                    and _recipe_minutes(r) <= weekday_max_minutes
+                    and _recipe_minutes(r) <= weekday_max_minutes + KOCHTAG_PUFFER
+                    and _recipe_minutes(r) < _recipe_minutes(pick)
                 ]
                 if alternativen:
                     pick = alternativen[0]
@@ -2038,14 +2088,21 @@ def generate_balanced_weekly_slots(
         # (ihr Gericht kommt aus dem Kochtag), der Reste-Tag selbst zaehlt als
         # Folgetag derselben Hauptzutat.
         datum = start_date + timedelta(days=day - 1)
-        if day not in rest_tage:
+        # BUG-5 (29.12.): Tage ausserhalb des Zielmonats werden nach der
+        # Generierung verworfen - sie duerfen den Vielfalt-Zustand trotzdem
+        # nicht schreiben. Am Monatswechsel wird eine Woche zweimal erzeugt;
+        # der erste Durchlauf ueberschrieb den Zustand mit verworfenen
+        # Auswahlen, und im zweiten galt eine Dreier-Kette als sauber
+        # (Befund: Hackfleisch am 29./30.09. und 01.10.).
+        im_monat = days_in_month is None or day in days_in_month
+        if day not in rest_tage and im_monat:
             _record_diversity(pick, datum, vielfalt)
         ist_cook_once = bool(
             cook_once_enabled
             and day in forced_days
             and pick.id in cook_once_ids
         )
-        if ist_cook_once:
+        if ist_cook_once and (days_in_month is None or (day + 1) in days_in_month):
             _record_diversity(
                 pick, datum + timedelta(days=1), vielfalt, family=False
             )
@@ -2463,23 +2520,25 @@ async def generate_and_persist_monthly_plan(
     _limit = _weekday_time_limit(config.dietary_profile)
     if _limit is None:
         cook_once_ids = [r.id for r in filtered if r.cook_once_eat_twice]
+        cook_once_bevorzugt: set[UUID] = set()
     else:
         im_budget = [
             r for r in filtered
             if r.cook_once_eat_twice and _recipe_minutes(r) <= _limit
         ]
-        # S-02: Kochtage liegen auf Werktagen (Mo/Mi). Nur Rezepte in den
-        # Cook-Once-Vorrat, die das Werktags-Zeitbudget einhalten - sonst
-        # ersetzt der Budget-Schutz am Kochtag das ausgewaehlte Rezept durch
-        # irgendein anderes, und die Rotation laeuft ins Leere (Befund: zwei
-        # Gerichte standen je 10x im Monatsplan).
-        if im_budget:
-            cook_once_ids = [r.id for r in im_budget]
-        else:
-            cook_once_ids = [
-                r.id for r in filtered
-                if r.cook_once_eat_twice and _recipe_minutes(r) <= _limit + 15
-            ]
+        # S-02: Kochtage liegen auf Werktagen (Mo/Mi) und sollen das Budget
+        # einhalten. BUG-4 (29.12.): Das Budget war ein HARTES Filter. Im
+        # Produktivkatalog blieben dadurch zwei Cook-Once-Rezepte uebrig, von
+        # denen eines ein Dip ist — also stand derselbe Wuerstchen-Eintopf an
+        # JEDEM Montag des Januars. Jetzt ist es eine Reihenfolge: schnelle
+        # Rezepte zuerst, die uebrigen bleiben als Vorrat erhalten. Ein
+        # Kochtag darf ausnahmsweise laenger dauern (siehe G3 unten), sonst
+        # leert sich der Vorrat wieder.
+        cook_once_bevorzugt = {r.id for r in im_budget}
+        cook_once_ids = [r.id for r in im_budget]
+        for r in filtered:
+            if r.cook_once_eat_twice and r.id not in cook_once_bevorzugt:
+                cook_once_ids.append(r.id)
 
     # S-13: Der Abwechslungs-Filter (letzte 4 Wochen) darf den Kochtag-Vorrat
     # nicht aushungern. Standen im Vormonat schon die meisten Cook-Once-Gerichte
@@ -2605,6 +2664,7 @@ async def generate_and_persist_monthly_plan(
     _diaet_ziele = _diet_targets(config.dietary_profile)
     # S-02b: Cook-Once-Rezepte, die im Monat schon dran waren
     _cook_once_verwendet: set = set()
+    _cook_once_letzte: set = set()
     # S-02c: Wie oft ein Cook-Once-Rezept im Monat als Kochtag diente
     _cook_once_einsaetze: dict = {}
     # S-02: Alle Rezepte, die im laufenden Monatsplan schon vorkamen -
@@ -2651,6 +2711,8 @@ async def generate_and_persist_monthly_plan(
             cuisine_counter_start=_kuechen_zaehler,
             cook_once_verwendet=_cook_once_verwendet,
             cook_once_einsaetze=_cook_once_einsaetze,
+            cook_once_bevorzugt=cook_once_bevorzugt,
+            cook_once_letzte=_cook_once_letzte,
             month_used_ids=_monat_verwendet,
             diet_counter=_diaet_zaehler,
             diet_targets=_diaet_ziele,
@@ -2775,6 +2837,11 @@ async def generate_and_persist_monthly_plan(
 
         if slot_dicts:
             _kuechen_zaehler = slot_dicts[-1].get("cuisine_counter", _kuechen_zaehler)
+            _cook_once_letzte = {
+                _sd["recipe_id"]
+                for _sd in slot_dicts
+                if _sd.get("cook_once_tag")
+            }
             for _sd in slot_dicts:
                 if _sd.get("cook_once_tag") or _sd.get("cook_once_broken"):
                     _cook_once_verwendet.add(_sd["recipe_id"])
