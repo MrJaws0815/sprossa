@@ -16,6 +16,7 @@ export default function CtaStart({
   href = "/register",
   variant = "primary",
   kompakt = false,
+  hell = false,
 }: {
   position: "header" | "hero" | "ende" | "faq";
   children: React.ReactNode;
@@ -23,6 +24,12 @@ export default function CtaStart({
   variant?: "primary" | "ghost";
   /** Kleine Variante fuer den Header (kein Umbruch auf 390 px). */
   kompakt?: boolean;
+  /**
+   * LP-24: Auf dunklem Grund braucht der Hauptbutton eine helle Flaeche.
+   * Sprossa-Amber mit dunkler Schrift erreicht 6,2:1 — weisse Schrift auf
+   * Amber waere nur 2,4:1. Bleibt innerhalb der CI (Amber ist gesetzt).
+   */
+  hell?: boolean;
 }) {
   // LP-22: sichtbarer Fokusring fuer Tastaturnutzer, dazu die physische
   // Rueckmeldung beim Klick (active).
@@ -33,7 +40,9 @@ export default function CtaStart({
     : "px-[22px] py-[15px] text-base";
   const stil =
     variant === "primary"
-      ? `${basis} ${groesse} bg-sprossa-green text-white hover:bg-sprossa-dark`
+      ? hell
+        ? `${basis} ${groesse} bg-sprossa-amber text-[#17402A] hover:bg-[#f0b45c]`
+        : `${basis} ${groesse} bg-sprossa-green text-white hover:bg-sprossa-dark`
       : `${basis} ${groesse} border-[1.5px] border-sprossa-green text-sprossa-green hover:bg-sprossa-sage`;
 
   return (
