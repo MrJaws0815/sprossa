@@ -42,7 +42,8 @@ export function plate(key: string): string {
   const i = Math.max(PLATE_KEYS.indexOf(key), 0);
   sd = 77 + i * 911;
   const zeichnung = (F[key] ?? F[PLATE_KEYS[0]])();
-  return `<svg viewBox="0 0 100 100" aria-hidden="true" focusable="false">${SCHALE}${zeichnung}</svg>`;
+  // width/height 100 %: der Teller folgt dem Container, nicht umgekehrt.
+  return `<svg viewBox="0 0 100 100" width="100%" height="100%" aria-hidden="true" focusable="false">${SCHALE}${zeichnung}</svg>`;
 }
 
 /** Der grosse Topf fuer die Szenen. */

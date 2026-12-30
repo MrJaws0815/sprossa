@@ -148,6 +148,24 @@ export default function OnboardingPage() {
 
   useEffect(() => {
     // Auth-Check erfolgt ueber httpOnly-Cookie – bei 401 wird zum Login weitergeleitet
+
+    // LP-25: Wer auf der Landingpage schon eine Woche zusammengestellt hat,
+    // findet seine drei Angaben hier vor - einmal lesen, dann verwerfen.
+    try {
+      const roh = sessionStorage.getItem("sprossa_try");
+      if (!roh) return;
+      const { kids, diet, zeit } = JSON.parse(roh) as { kids?: number; diet?: string; zeit?: number };
+      const kinder = Math.max(0, Math.min(3, Number(kids ?? 0)));
+      setMembers(
+        Array.from({ length: 2 + kinder }, (_, i) => ({ name: "", age: i < 2 ? 35 : 8 })),
+      );
+      if (diet === "veg") setDietTypes(["vegetarisch"]);
+      else if (diet === "flex") setDietTypes(["fisch", "vegetarisch"]);
+      setTimeBudget(zeit === 20 ? "15_30" : "30_45");
+      sessionStorage.removeItem("sprossa_try");
+    } catch {
+      /* ohne Storage bleibt es bei den Vorbelegungen */
+    }
   }, []);
 
   // ─── Helpers ────────────────────────────────────────────────────────────
