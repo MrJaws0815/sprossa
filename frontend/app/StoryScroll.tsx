@@ -66,7 +66,7 @@ export default function StoryScroll() {
   const liste = szene === 0 ? "translate-y-[24%] opacity-0" : "";
 
   return (
-    <section id="story" className="bg-[#E4EFDF]" aria-label="So funktioniert Sprossa">
+    <section id="story" className="bg-sprossa-sage" aria-label="So funktioniert Sprossa">
       <div className="mx-auto grid max-w-[1240px] gap-8 px-6 lg:grid-cols-[1.1fr_.9fr] lg:gap-16">
         {/* Bild */}
         <div className="relative self-start lg:sticky lg:top-[72px]" aria-hidden="true">

@@ -177,4 +177,20 @@ body {
   color: #26302B;
   background: #FAF6EF;
   scroll-behavior: smooth;
+  /* Klebender Header (LP-25): Sprungmarken landen nicht unter der Kopfzeile. */
+  scroll-padding-top: 88px;
+  overflow-x: clip;
+}
+
+/* Bewegung ist Beiwerk, nie Voraussetzung (LP-25). */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+  html {
+    scroll-behavior: auto;
+  }
 }

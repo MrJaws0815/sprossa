@@ -198,7 +198,7 @@ export default function HomePage() {
 
       <main id="main">
         {/* ═══ EINSTIEG ═══ */}
-        <section className="relative overflow-hidden bg-[#17402A] text-white" aria-label="Einstieg">
+        <section className="relative overflow-hidden bg-sprossa-dark text-white" aria-label="Einstieg">
           <div className="relative mx-auto grid max-w-[1240px] items-center gap-10 px-6 py-14 lg:min-h-[min(680px,calc(100vh-72px))] lg:grid-cols-[minmax(0,.95fr)_minmax(0,1.05fr)] lg:py-16">
             <div className="relative z-10 max-w-[560px]">
               <h1 className="font-display text-[clamp(36px,5vw,60px)] font-semibold leading-[1.04] tracking-[-.5px]">
@@ -206,7 +206,7 @@ export default function HomePage() {
                 <br />
                 Ein Monat versorgt.
               </h1>
-              <p className="mt-6 max-w-[31em] text-[19px] leading-[1.6] text-[#dcebdc]">
+              <p className="mt-6 max-w-[31em] text-[19px] leading-[1.6] text-sprossa-sage">
                 Sprossa plant eurer Familie 31 Abendessen und schreibt die
                 Einkaufsliste in der Reihenfolge, in der ihr durch euren
                 Supermarkt lauft.
@@ -219,7 +219,7 @@ export default function HomePage() {
                   Erst ausprobieren
                 </a>
               </div>
-              <p className="mt-5 text-[15px] text-[#e6f2e4]">
+              <p className="mt-5 text-[15px] text-sprossa-sage">
                 Kostenlos, ohne Zahlungsmittel. In rund 3 Minuten eingerichtet.
               </p>
             </div>
@@ -246,7 +246,7 @@ export default function HomePage() {
               ))}
               <div className="flex flex-col items-center justify-center gap-1 rounded-[16px] border border-white/15 px-3 py-4">
                 <span className="font-display text-[26px] font-semibold leading-none text-white">31</span>
-                <span className="text-[13px] font-bold text-[#dcebdc]">Abendessen</span>
+                <span className="text-[13px] font-bold text-sprossa-sage">Abendessen</span>
               </div>
             </div>
           </div>
@@ -286,7 +286,7 @@ export default function HomePage() {
               {kalender.zellen.map(({ tag, plate: gericht, reste }) => (
                 <div
                   key={tag}
-                  className={`relative rounded-[10px] p-1.5 ${reste ? "bg-[#E4EFDF]" : "bg-white"}`}
+                  className={`relative rounded-[10px] p-1.5 ${reste ? "bg-sprossa-sage" : "bg-white"}`}
                 >
                   <b className="relative z-10 text-[13px] font-extrabold leading-none text-sprossa-ink">{tag}</b>
                   <span className="mx-auto mt-1 block w-[84%]">
@@ -299,13 +299,13 @@ export default function HomePage() {
         </section>
 
         {/* ═══ ALLERGIEN UND DATEN ═══ */}
-        <section className="bg-[#17402A] py-16 text-white" aria-labelledby="care-titel">
+        <section className="bg-sprossa-dark py-16 text-white" aria-labelledby="care-titel">
           <div className="mx-auto grid max-w-[1240px] gap-10 px-6 lg:grid-cols-2 lg:gap-16">
             <div>
               <h2 id="care-titel" className="font-display text-[clamp(26px,3.2vw,40px)] font-semibold leading-[1.12]">
                 Was ihr nicht vertragt, kommt nicht in den Plan
               </h2>
-              <p className="mt-5 max-w-[52ch] text-[17px] leading-[1.65] text-[#d5e6d6]">
+              <p className="mt-5 max-w-[52ch] text-[17px] leading-[1.65] text-sprossa-sage">
                 Alle 14 EU-Hauptallergene sind je Rezept hinterlegt und werden
                 schon beim Planen ausgeschlossen. Prüft beim Einkauf trotzdem
                 die Packung.
@@ -327,7 +327,7 @@ export default function HomePage() {
               ].map(([titel, text]) => (
                 <div key={titel}>
                   <dt className="text-[19px] font-extrabold">{titel}</dt>
-                  <dd className="mt-1 max-w-[56ch] text-[16px] leading-[1.6] text-[#d5e6d6]">{text}</dd>
+                  <dd className="mt-1 max-w-[56ch] text-[16px] leading-[1.6] text-sprossa-sage">{text}</dd>
                 </div>
               ))}
             </dl>
@@ -360,7 +360,7 @@ export default function HomePage() {
                 <Link
                   key={href}
                   href={href}
-                  className="block border-b border-sprossa-ink/12 py-4 text-[17px] font-extrabold leading-[1.35] text-sprossa-ink no-underline hover:text-[#2C6535] hover:underline"
+                  className="block border-b border-sprossa-ink/12 py-4 text-[17px] font-extrabold leading-[1.35] text-sprossa-ink no-underline hover:text-sprossa-green hover:underline"
                 >
                   {titel}
                 </Link>
@@ -370,18 +370,18 @@ export default function HomePage() {
         </section>
 
         {/* ═══ ABSCHLUSS ═══ */}
-        <section className="relative overflow-hidden bg-[#2C6535] py-16 text-white">
+        <section className="relative overflow-hidden bg-sprossa-green py-16 text-white">
           <div className="mx-auto grid max-w-[1240px] items-center gap-8 px-6 lg:grid-cols-[1.15fr_.85fr]">
             <div>
               <h2 className="max-w-[13em] font-display text-[clamp(28px,3.6vw,44px)] font-semibold leading-[1.12]">
                 Heute Abend wisst ihr, was es den ganzen Monat gibt
               </h2>
               <div className="mt-7">
-                <CtaStart position="ende" hell>
+                <CtaStart position="ende" creme>
                   Monat kostenlos planen
                 </CtaStart>
               </div>
-              <p className="mt-4 text-[15px] text-[#e2f0e0]">
+              <p className="mt-4 text-[15px] text-white">
                 Kostenlos, ohne Zahlungsmittel, jederzeit löschbar.
               </p>
             </div>

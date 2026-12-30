@@ -17,6 +17,7 @@ export default function CtaStart({
   variant = "primary",
   kompakt = false,
   hell = false,
+  creme = false,
 }: {
   position: "header" | "hero" | "ende" | "faq";
   children: React.ReactNode;
@@ -30,6 +31,8 @@ export default function CtaStart({
    * Amber waere nur 2,4:1. Bleibt innerhalb der CI (Amber ist gesetzt).
    */
   hell?: boolean;
+  /** Auf Gruen (Abschluss) hebt sich Amber zu wenig ab - dort Creme. */
+  creme?: boolean;
 }) {
   // LP-22: sichtbarer Fokusring fuer Tastaturnutzer, dazu die physische
   // Rueckmeldung beim Klick (active).
@@ -41,8 +44,10 @@ export default function CtaStart({
   const stil =
     variant === "primary"
       ? hell
-        ? `${basis} ${groesse} bg-sprossa-amber text-[#17402A] hover:bg-[#f0b45c]`
-        : `${basis} ${groesse} bg-sprossa-green text-white hover:bg-sprossa-dark`
+        ? `${basis} ${groesse} bg-sprossa-amber text-sprossa-ink hover:brightness-105`
+        : creme
+          ? `${basis} ${groesse} bg-sprossa-cream text-sprossa-dark hover:bg-white`
+          : `${basis} ${groesse} bg-sprossa-green text-white hover:bg-sprossa-dark`
       : `${basis} ${groesse} border-[1.5px] border-sprossa-green text-sprossa-green hover:bg-sprossa-sage`;
 
   return (

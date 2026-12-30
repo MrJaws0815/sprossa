@@ -10,11 +10,6 @@ const config: Config = {
       colors: {
         "sprossa-green": "#3A7D44",
         "sprossa-dark": "#2C5F34",
-        // LP-24: Tiefgruen fuer Hero und Vertrauensbereich, helles Minz fuer
-        // die Geschichtenflaeche, dunkleres Blattgruen fuer Abschluss/Text.
-        "sprossa-deep": "#17402A",
-        "sprossa-leaf-d": "#2C6535",
-        "sprossa-mint": "#E4EFDF",
         "sprossa-sage": "#EDF3E8",
         "sprossa-cream": "#FAF6EF",
         "sprossa-terracotta": "#D96B4A",

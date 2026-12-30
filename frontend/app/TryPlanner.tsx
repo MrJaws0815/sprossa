@@ -97,7 +97,7 @@ export default function TryPlanner() {
   ) => (
     <fieldset className="min-w-0">
       <legend className="mb-2 text-[15px] font-extrabold text-sprossa-ink">{label}</legend>
-      <div className="inline-flex rounded-[14px] bg-[#E4EFDF] p-1">
+      <div className="inline-flex rounded-[14px] bg-sprossa-sage p-1">
         {werte.map(([key, { wert, text }]) => (
           <button
             key={key}
@@ -157,7 +157,7 @@ export default function TryPlanner() {
             <li
               key={`${w.plate}-${i}`}
               className={`relative flex flex-col gap-2 rounded-[18px] px-3 py-3.5 lg:min-h-[210px] ${
-                w.art === "left" ? "bg-[#E4EFDF]" : "bg-white"
+                w.art === "left" ? "bg-sprossa-sage" : "bg-white"
               }`}
             >
               <span className="text-[15px] font-extrabold text-sprossa-dark">{TAGE[i]}</span>
