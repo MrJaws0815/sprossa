@@ -26,7 +26,7 @@ type PublicRoute = {
 
 /** Alle indexierbaren Seiten (alles, was robots.txt nicht aussperrt). */
 const PUBLIC_ROUTES: PublicRoute[] = [
-  { path: "/", changeFrequency: "weekly", priority: 1.0, lastModified: "2026-11-03" },
+  { path: "/", changeFrequency: "weekly", priority: 1.0, lastModified: "2026-12-29" },
   { path: "/features", changeFrequency: "monthly", priority: 0.6 },
   { path: "/feedback", changeFrequency: "weekly", priority: 0.5 },
   { path: "/neuigkeiten", changeFrequency: "weekly", priority: 0.4 },

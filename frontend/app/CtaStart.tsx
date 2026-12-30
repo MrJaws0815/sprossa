@@ -24,8 +24,10 @@ export default function CtaStart({
   /** Kleine Variante fuer den Header (kein Umbruch auf 390 px). */
   kompakt?: boolean;
 }) {
+  // LP-22: sichtbarer Fokusring fuer Tastaturnutzer, dazu die physische
+  // Rueckmeldung beim Klick (active).
   const basis =
-    "inline-flex items-center justify-center rounded-[14px] font-extrabold no-underline transition active:translate-y-px";
+    "inline-flex items-center justify-center rounded-[14px] font-extrabold no-underline transition outline-none focus-visible:ring-2 focus-visible:ring-sprossa-green/60 focus-visible:ring-offset-2 active:translate-y-px";
   const groesse = kompakt
     ? "px-4 py-2 text-sm"
     : "px-[22px] py-[15px] text-base";

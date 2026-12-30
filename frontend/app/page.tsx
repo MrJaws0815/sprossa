@@ -197,16 +197,73 @@ const FAQ: [string, string][] = [
   ],
 ];
 
-/** LP-06: FAQPage-Schema für Suchmaschinen. */
-function faqSchema() {
+/**
+ * LP-22: Strukturierte Daten in einem @graph.
+ *
+ * Vorher stand hier nur das FAQPage. Damit Suchmaschinen Marke, Website und
+ * die Anwendung selbst zuordnen können, kommen Organization, WebSite und
+ * SoftwareApplication dazu — alle Angaben sind belegbar (keine erfundenen
+ * Bewertungen, kein Preis außer 0).
+ */
+const SITE = "https://sprossa.de";
+
+function strukturDaten() {
+  const organisation = {
+    "@type": "Organization",
+    "@id": `${SITE}/#organisation`,
+    name: "Sprossa",
+    url: SITE,
+    logo: {
+      "@type": "ImageObject",
+      url: `${SITE}/icon-512.png`,
+      width: 512,
+      height: 512,
+    },
+    slogan: "Einmal geplant. Ein Monat versorgt.",
+    email: "hallo@sprossa.de",
+  };
+
   return {
     "@context": "https://schema.org",
-    "@type": "FAQPage",
-    mainEntity: FAQ.map(([frage, antwort]) => ({
-      "@type": "Question",
-      name: frage,
-      acceptedAnswer: { "@type": "Answer", text: antwort },
-    })),
+    "@graph": [
+      organisation,
+      {
+        "@type": "WebSite",
+        "@id": `${SITE}/#website`,
+        url: SITE,
+        name: "Sprossa",
+        inLanguage: "de-DE",
+        publisher: { "@id": `${SITE}/#organisation` },
+      },
+      {
+        "@type": "SoftwareApplication",
+        "@id": `${SITE}/#app`,
+        name: "Sprossa",
+        applicationCategory: "LifestyleApplication",
+        applicationSubCategory: "Essensplaner",
+        operatingSystem: "Web",
+        url: SITE,
+        inLanguage: "de-DE",
+        description:
+          "Familien-Essensplaner für den ganzen Monat: Abendessen für jeden Tag, Rezepte mit Kinder-Tipps, Nährwerte je Portion und eine Einkaufsliste, sortiert nach dem eigenen Supermarkt.",
+        offers: {
+          "@type": "Offer",
+          price: "0",
+          priceCurrency: "EUR",
+        },
+        featureList: FEATURES.map((f) => f.title),
+        publisher: { "@id": `${SITE}/#organisation` },
+      },
+      {
+        "@type": "FAQPage",
+        "@id": `${SITE}/#faq`,
+        mainEntity: FAQ.map(([frage, antwort]) => ({
+          "@type": "Question",
+          name: frage,
+          acceptedAnswer: { "@type": "Answer", text: antwort },
+        })),
+      },
+    ],
   };
 }
 
@@ -223,7 +280,7 @@ export default function HomePage() {
       <script
         type="application/ld+json"
         // Statisches Schema aus eigenen Texten – kein Nutzer-Input.
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema()) }}
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(strukturDaten()) }}
       />
 
       <div className="mx-auto max-w-[1080px] px-6">
@@ -320,6 +377,11 @@ export default function HomePage() {
               <h2 id="features-titel" className="mx-auto mt-2.5 mb-0 font-display text-[clamp(26px,3.4vw,34px)] font-semibold leading-[1.15] text-balance text-sprossa-ink">
                 Ein Monat, der sich selbst sortiert
               </h2>
+              <p className="mt-3 text-[14px] text-sprossa-muted-strong">
+                <Link href="/features" className="font-bold text-sprossa-green underline">
+                  Alle Funktionen im Detail
+                </Link>
+              </p>
             </div>
             <div className="grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-4">
               {FEATURES.map(({ icon, title, desc }) => (
@@ -347,9 +409,12 @@ export default function HomePage() {
               </h2>
             </div>
 
-            <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+            {/* Zwei Zeilen statt drei gleicher Karten: Der Monatsplan ist die
+                Hauptaussage und bekommt die breite Spalte, die Liste ergaenzt
+                sie, das Rezept steht als breite Zeile darunter. */}
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
               {/* Monatsplan */}
-              <div className="overflow-hidden rounded-[20px] border border-sprossa-ink/12 bg-white shadow-[0_12px_28px_rgba(38,48,43,.06)]">
+              <div className="overflow-hidden rounded-[20px] border border-sprossa-ink/12 bg-white shadow-[0_18px_36px_-18px_rgba(38,48,43,.18)] transition-transform duration-300 ease-out hover:-translate-y-0.5 lg:col-span-7">
                 <div className="border-b border-sprossa-ink/10 px-[18px] py-3.5 text-[13px] font-extrabold uppercase tracking-[.08em] text-sprossa-dark">
                   Monatsplan
                 </div>
@@ -394,7 +459,7 @@ export default function HomePage() {
               </div>
 
               {/* Einkaufsliste */}
-              <div className="overflow-hidden rounded-[20px] border border-sprossa-ink/12 bg-white shadow-[0_12px_28px_rgba(38,48,43,.06)]">
+              <div className="overflow-hidden rounded-[20px] border border-sprossa-ink/12 bg-white shadow-[0_18px_36px_-18px_rgba(38,48,43,.18)] transition-transform duration-300 ease-out hover:-translate-y-0.5 lg:col-span-5">
                 <div className="border-b border-sprossa-ink/10 px-[18px] py-3.5 text-[13px] font-extrabold uppercase tracking-[.08em] text-sprossa-dark">
                   Einkaufsliste
                 </div>
@@ -421,24 +486,29 @@ export default function HomePage() {
               </div>
 
               {/* Rezept */}
-              <div className="overflow-hidden rounded-[20px] border border-sprossa-ink/12 bg-white shadow-[0_12px_28px_rgba(38,48,43,.06)]">
+              <div className="overflow-hidden rounded-[20px] border border-sprossa-ink/12 bg-white shadow-[0_18px_36px_-18px_rgba(38,48,43,.18)] transition-transform duration-300 ease-out hover:-translate-y-0.5 lg:col-span-12">
                 <div className="border-b border-sprossa-ink/10 px-[18px] py-3.5 text-[13px] font-extrabold uppercase tracking-[.08em] text-sprossa-dark">
                   Rezept
                 </div>
-                <div className="p-[18px]">
-                  <div className="mb-1.5 text-[15px] font-bold text-sprossa-ink">
-                    Bohnen-Quesadillas mit Paprika und Käse
+                <div className="grid grid-cols-1 gap-4 p-[18px] lg:grid-cols-[1.3fr_.7fr] lg:items-start lg:gap-8">
+                  <div>
+                    <div className="mb-1.5 text-[17px] font-bold leading-snug text-sprossa-ink">
+                      Bohnen-Quesadillas mit Paprika und Käse
+                    </div>
+                    <div className="mt-1 flex flex-wrap gap-1.5">
+                      {["30 Min.", "ca. 648 kcal", "27 g Protein"].map((chip) => (
+                        <span key={chip} className="rounded-full bg-sprossa-sage px-2.5 py-0.5 text-[12px] font-bold text-sprossa-dark">
+                          {chip}
+                        </span>
+                      ))}
+                    </div>
                   </div>
-                  <div className="mb-3 flex flex-wrap gap-1.5">
-                    {["30 Min.", "ca. 648 kcal", "27 g Protein"].map((chip) => (
-                      <span key={chip} className="rounded-full bg-sprossa-sage px-2.5 py-0.5 text-[12px] font-bold text-sprossa-dark">
-                        {chip}
-                      </span>
-                    ))}
-                  </div>
-                  <p className="text-[14px] leading-[1.55] text-sprossa-muted-strong">
-                    Kinder-Tipp: Käse auf die Tortillahälften streuen und mit dem
-                    Holzspatel zuklappen – die Pfanne bleibt Sache der Erwachsenen.
+                  <p className="border-l-2 border-sprossa-green/25 pl-4 text-[14px] leading-[1.55] text-sprossa-muted-strong">
+                    <span className="mb-1 block text-[11px] font-extrabold uppercase tracking-[.08em] text-sprossa-green">
+                      Kinder-Tipp
+                    </span>
+                    Käse auf die Tortillahälften streuen und mit dem Holzspatel
+                    zuklappen – die Pfanne bleibt Sache der Erwachsenen.
                   </p>
                 </div>
               </div>
@@ -504,8 +574,11 @@ export default function HomePage() {
         </section>
 
         {/* ═══ Vertrauen ═══ */}
+        {/* Kein Kartenkasten um die Vertrauenspunkte: vier Spalten trennen
+            sich über eine Haarlinie, das wirkt ruhiger als fünf Boxen
+            untereinander. */}
         <section
-          className="mt-10 grid gap-4 rounded-[22px] border border-sprossa-ink/12 bg-white p-6 sm:grid-cols-2 lg:grid-cols-4"
+          className="mt-12 grid gap-x-8 gap-y-6 border-t border-sprossa-ink/12 pb-2 pt-7 sm:grid-cols-2 lg:grid-cols-4"
           aria-label="Warum ihr Sprossa vertrauen könnt"
         >
           {[
@@ -515,12 +588,49 @@ export default function HomePage() {
             ["Export und Löschung jederzeit", "Eigene Daten herunterladen, Konto im Profil löschen – ohne Rückfrage per E-Mail."],
           ].map(([titel, text]) => (
             <div key={titel}>
-              <p className="mb-1 text-[13px] font-extrabold uppercase tracking-wide text-sprossa-green">
+              <p className="mb-1.5 text-[11px] font-extrabold uppercase tracking-[.12em] text-sprossa-green">
                 {titel}
               </p>
               <p className="text-[14px] leading-[1.6] text-sprossa-muted-strong">{text}</p>
             </div>
           ))}
+        </section>
+
+        {/* ═══ Ratgeber: interne Verlinkung (SEO) ═══ */}
+        <section className="pb-4" aria-labelledby="ratgeber-titel">
+          <div className="flex flex-col gap-2 pb-6 sm:flex-row sm:items-baseline sm:justify-between">
+            <h2 id="ratgeber-titel" className="font-display text-[22px] font-semibold text-sprossa-ink">
+              Weiterlesen: Familienküche ohne Wochenstress
+            </h2>
+            <Link href="/ratgeber" className="text-[13px] font-bold text-sprossa-green underline">
+              Alle Beiträge im Ratgeber
+            </Link>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {[
+              {
+                href: "/ratgeber/essensplan-familie",
+                titel: "Essensplan für die Familie: einmal planen, den Monat entspannen",
+                text: "Warum die wöchentliche Planungsrunde Zeit und Geld kostet und wie ein Monatsplan im Alltag aussieht.",
+              },
+              {
+                href: "/ratgeber/essensplaner-vergleich",
+                titel: "Essensplaner im Vergleich: die 7 Prüfkriterien",
+                text: "Woran man einen guten Familien-Essensplaner erkennt – von Portionen über Allergene bis zum Export.",
+              },
+            ].map(({ href, titel, text }) => (
+              <Link
+                key={href}
+                href={href}
+                className="group rounded-xl border border-sprossa-ink/12 bg-white p-5 no-underline transition-colors hover:border-sprossa-green/40"
+              >
+                <span className="mb-1.5 block font-display text-[17px] font-semibold leading-snug text-sprossa-ink">
+                  {titel}
+                </span>
+                <span className="block text-[14px] leading-[1.6] text-sprossa-muted-strong">{text}</span>
+              </Link>
+            ))}
+          </div>
         </section>
 
         {/* ═══ FAQ ═══ */}
