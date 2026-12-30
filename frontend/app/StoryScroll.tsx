@@ -3,23 +3,18 @@
 import { useEffect, useRef, useState } from "react";
 import { pot, plate } from "./plates";
 
-/** Teller als inline-SVG (kein Netzwerk, kein Layout-Sprung). */
-function Teller({ gericht, size }: { gericht: string; size: number }) {
-  return (
-    <div
-      style={{ width: size, height: size }}
-      dangerouslySetInnerHTML={{ __html: plate(gericht) }}
-    />
-  );
-}
-
 /**
- * Geschichte in drei Szenen (LP-24).
+ * Geschichte in drei Szenen (LP-25).
  *
- * Links steht ein festes Bild (Topf, zwei Teller, Einkaufsliste), rechts
- * laufen drei Abschnitte durch. Der aktive Abschnitt steuert per
- * IntersectionObserver, was das Bild zeigt — ohne Scroll-Listener, damit
- * nichts bei jedem Pixel neu rechnet.
+ * Links steht ein festes Bild, rechts laufen drei Abschnitte durch. Der
+ * aktive Abschnitt steuert per IntersectionObserver, was das Bild zeigt:
+ *
+ *   Szene 1  Topf, Teller Donnerstag, Schild Donnerstag
+ *   Szene 2  Topf kleiner, Teller Freitag kommt dazu, beide Schilder
+ *   Szene 3  Topf weg, Teller klein unter der Einkaufsliste
+ *
+ * Die Einkaufsliste gehört NUR in Szene 3 - in Szene 2 verdeckte sie den
+ * Reste-Trick, die eigentliche Aussage (Review Runde 2).
  */
 
 const SZENEN = [
@@ -40,8 +35,15 @@ const SZENEN = [
   },
 ];
 
+const LISTE: [string, [string, string][]][] = [
+  ["Obst und Gemüse", [["Paprika", "3 Stück"]]],
+  ["Brot", [["Weizentortillas", "8 Stück"]]],
+  ["Kühlregal", [["Gouda", "200 g"]]],
+  ["Konserven", [["Kidneybohnen", "480 g"], ["Mais", "280 g"], ["Salsa", "1 Becher"]]],
+];
+
 export default function StoryScroll() {
-  const [szene, setSzene] = useState(0);
+  const [szene, setSzene] = useState(1);
   const artikel = useRef<(HTMLElement | null)[]>([]);
 
   useEffect(() => {
@@ -50,7 +52,7 @@ export default function StoryScroll() {
         for (const e of eintraege) {
           if (e.isIntersecting) {
             const i = Number((e.target as HTMLElement).dataset.i ?? "1");
-            setSzene(i - 1);
+            setSzene(i);
           }
         }
       },
@@ -60,63 +62,69 @@ export default function StoryScroll() {
     return () => beobachter.disconnect();
   }, []);
 
-  const topf = szene === 2 ? "scale-[.5] -translate-y-[30%] opacity-0" : szene === 1 ? "scale-[.86]" : "";
-  const teller = szene === 2 ? "translate-y-[34%] scale-[.55]" : "";
-  const zweiter = szene === 0 ? "translate-x-[-104%] scale-[.9] opacity-0" : teller;
-  const liste = szene === 0 ? "translate-y-[24%] opacity-0" : "";
+  // Szene 3: Topf weg, Teller klein und tiefer (unter der Liste).
+  const topf =
+    szene === 3 ? "scale-[.5] -translate-y-[30%] opacity-0" : szene === 2 ? "scale-[.86]" : "";
+  const teller = szene === 3 ? "translate-y-[34%] scale-[.55]" : "";
+  const zweiter = szene < 2 ? "translate-x-[-104%] scale-[.9] opacity-0" : teller;
+  const liste = szene < 3 ? "translate-y-[24%] opacity-0" : "";
+  const schilder = szene < 3 ? "" : "opacity-0";
 
   return (
     <section id="story" className="bg-sprossa-sage" aria-label="So funktioniert Sprossa">
-      <div className="mx-auto grid max-w-[1240px] gap-8 px-6 lg:grid-cols-[1.1fr_.9fr] lg:gap-16">
-        {/* Bild */}
-        <div className="relative self-start lg:sticky lg:top-[72px]" aria-hidden="true">
+      <div className="mx-auto grid max-w-[1240px] gap-8 px-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,.9fr)] lg:gap-16">
+        {/* Bild – auf grossen Bildschirmen klebt es in der Fensterhöhe,
+            mobil oben unter der Kopfzeile (sonst scrollt es weg, bevor die
+            Szenen wechseln). */}
+        <div
+          className="relative z-10 self-start lg:sticky lg:top-[72px] lg:grid lg:h-[min(78vh,720px)] lg:place-items-center"
+          aria-hidden="true"
+        >
           <div className="relative mx-auto aspect-square w-[min(100%,560px)]">
+            {/* Topf oben, zwei Teller unten - als Raster statt frei schwebend,
+                damit sich Teller und Schilder nie überlagern. */}
             <div
-              className={`absolute left-[17%] top-[2%] w-[66%] transition-transform duration-700 ${topf}`}
+              className={`absolute inset-x-0 top-0 grid h-[58%] place-items-center transition-transform duration-700 ${topf}`}
               dangerouslySetInnerHTML={{ __html: pot() }}
             />
-            <div className={`absolute left-[2%] top-1/2 w-[46%] transition-transform duration-700 ${teller}`}>
-              <Teller gericht="chili" size={220} />
+            <div className="absolute inset-x-0 bottom-0 grid grid-cols-2 items-center gap-2">
+              <div className={`relative aspect-square w-full transition-transform duration-700 ${teller}`}>
+                <span
+                  className="mx-auto block aspect-square w-[min(100%,190px)]"
+                  dangerouslySetInnerHTML={{ __html: plate("chili") }}
+                />
+                <b
+                  className={`absolute bottom-[-6%] left-1/2 -translate-x-1/2 rounded-full bg-white px-3.5 py-1 text-[15px] font-extrabold text-sprossa-ink shadow-[0_4px_0_rgba(15,48,32,.3)] transition-opacity duration-500 ${schilder}`}
+                >
+                  Donnerstag
+                </b>
+              </div>
+              <div className={`relative aspect-square w-full transition-transform duration-700 ${zweiter}`}>
+                <span
+                  className="mx-auto block aspect-square w-[min(100%,190px)]"
+                  dangerouslySetInnerHTML={{ __html: plate("chilirice") }}
+                />
+                <b
+                  className={`absolute bottom-[-6%] left-1/2 -translate-x-1/2 rounded-full bg-white px-3.5 py-1 text-[15px] font-extrabold text-sprossa-ink shadow-[0_4px_0_rgba(15,48,32,.3)] transition-opacity duration-500 ${schilder}`}
+                >
+                  Freitag
+                </b>
+              </div>
             </div>
-            <div className={`absolute right-[2%] top-1/2 w-[46%] transition-transform duration-700 ${zweiter}`}>
-              <Teller gericht="chilirice" size={220} />
-            </div>
-            <span
-              className={`absolute left-[10%] top-[96%] rounded-full bg-white px-3.5 py-1 text-[15px] font-extrabold text-sprossa-ink transition-opacity ${
-                szene === 2 ? "opacity-0" : ""
-              }`}
-            >
-              Donnerstag
-            </span>
-            <span
-              className={`absolute right-[10%] top-[96%] rounded-full bg-white px-3.5 py-1 text-[15px] font-extrabold text-sprossa-ink transition-opacity ${
-                szene === 0 || szene === 2 ? "opacity-0" : ""
-              }`}
-            >
-              Freitag
-            </span>
             <div
-              className={`absolute inset-x-[12%] top-[8%] rounded-[18px] bg-white p-5 shadow-[0_14px_0_rgba(44,101,53,.14)] transition-transform duration-500 ${liste}`}
+              className={`absolute inset-x-[8%] top-[4%] rounded-[18px] bg-white p-5 shadow-[0_14px_0_rgba(44,101,53,.14)] transition-transform duration-500 ${liste}`}
             >
-              {[
-                ["Obst und Gemüse", ["Paprika", "3 Stück"]],
-                ["Brot", ["Weizentortillas", "8 Stück"]],
-                ["Kühlregal", ["Gouda", "200 g"]],
-                ["Konserven", ["Kidneybohnen", "480 g"], ["Mais", "280 g"], ["Salsa", "1 Becher"]],
-              ].map((zeile) => {
-                const [kopf, ...posten] = zeile as [string, ...[string, string][]];
-                return (
-                  <div key={kopf}>
-                    <h4 className="mt-2.5 mb-0.5 text-[14px] font-extrabold text-sprossa-dark">{kopf}</h4>
-                    {posten.map(([name, menge]) => (
-                      <div key={name} className="flex justify-between gap-3 py-0.5 text-[15px] text-sprossa-ink">
-                        <span>{name}</span>
-                        <span className="text-sprossa-muted">{menge}</span>
-                      </div>
-                    ))}
-                  </div>
-                );
-              })}
+              {LISTE.map(([kopf, posten]) => (
+                <div key={kopf}>
+                  <p className="mt-2 mb-0.5 text-[14px] font-extrabold text-sprossa-green">{kopf}</p>
+                  {posten.map(([name, menge]) => (
+                    <div key={name} className="flex justify-between gap-3 py-0.5 text-[15px] text-sprossa-ink">
+                      <span>{name}</span>
+                      <span className="text-sprossa-muted-strong">{menge}</span>
+                    </div>
+                  ))}
+                </div>
+              ))}
             </div>
           </div>
         </div>
@@ -130,7 +138,7 @@ export default function StoryScroll() {
               ref={(el) => {
                 artikel.current[i] = el;
               }}
-              className="flex min-h-[46vh] flex-col justify-center py-6 lg:min-h-[78vh]"
+              className="flex min-h-[46vh] flex-col justify-center py-6 lg:min-h-[min(78vh,720px)]"
             >
               <h2 className="font-display text-[clamp(28px,3.4vw,44px)] font-semibold leading-[1.12] text-balance text-sprossa-ink">
                 {titel}
