@@ -30,15 +30,15 @@ grep -q 'Sprossa-Landingpage-Build:' /tmp/landing_live.html && echo "  ✓ Build
 grep -q 'viewBox="0 0 100 130"' /tmp/landing_live.html && echo "  ✓ Spross-SVG live" || { echo "  ✗ Spross-SVG fehlt live" >&2; exit 1; }
 CSS="$(grep -o '/_next/static/css/[^"?]*' /tmp/landing_live.html | head -1)"
 curl -s -m 20 "https://sprossa.de$CSS" | grep -q Fraunces && echo "  ✓ Fraunces im Live-CSS" || { echo "  ✗ Fraunces fehlt im Live-CSS" >&2; exit 1; }
-# LP-01: Das Wartelisten-Formular ist weg - geprueft wird jetzt der
-# Primaer-CTA, der in die App fuehrt (und der Beta-Hinweis im Hero).
-grep -qi 'in der Beta starten' /tmp/landing_live.html && echo "  ✓ Primaer-CTA live" || { echo "  ✗ Primaer-CTA fehlt live" >&2; exit 1; }
+# LP-25: Die Landingpage nennt keinen Beta-Stand mehr. Geprueft werden der
+# Primaer-CTA, der Einstiegstext, der Planer und die Wunschliste.
+grep -q 'Monat kostenlos planen' /tmp/landing_live.html && echo "  ✓ Primaer-CTA live" || { echo "  ✗ Primaer-CTA fehlt live" >&2; exit 1; }
+grep -q 'Was kochen' /tmp/landing_live.html && echo "  ✓ Einstiegstext live" || { echo "  ✗ Einstiegstext fehlt live" >&2; exit 1; }
+grep -q 'Stellt euch eine Woche zusammen' /tmp/landing_live.html && echo "  ✓ Probier-Planer live" || { echo "  ✗ Probier-Planer fehlt live" >&2; exit 1; }
+grep -q 'teller-platz' /tmp/landing_live.html && echo "  ✓ Teller im Einstieg live" || { echo "  ✗ Teller fehlen live" >&2; exit 1; }
 grep -qi 'kreditkarte' /tmp/landing_live.html && { echo "  ✗ Kreditkarten-Verweis noch live" >&2; exit 1; } || echo "  ✓ Kein Kreditkarten-Verweis"
-# Feedback-Board muss von der Landingpage erreichbar sein (Header + Footer)
-grep -q 'href="/feedback"' /tmp/landing_live.html && echo "  ✓ Link zum Feedback-Board live" || { echo "  ✗ Link zum Feedback-Board fehlt live" >&2; exit 1; }
-# Kein Feedback-Formular-Trigger mehr auf der Landing (der Button oeffnete ein
-# Popup statt zum Board zu fuehren).
-! grep -q '>Feedback<' /tmp/landing_live.html && echo "  ✓ Kein Feedback-Popup-Button mehr" || { echo "  ✗ Feedback-Popup-Button noch live" >&2; exit 1; }
-grep -q 'Offene Beta' /tmp/landing_live.html && echo "  ✓ Beta-Hinweis live" || echo "  ! Beta-Hinweis nicht gefunden"
-grep -q '#early-email' /tmp/landing_live.html && { echo "  ✗ Altes Wartelisten-Formular noch live" >&2; exit 1; } || echo "  ✓ Kein Wartelisten-Formular mehr"
+# Wunschliste muss von der Landingpage erreichbar sein.
+grep -q 'href="/feedback/board"' /tmp/landing_live.html && echo "  ✓ Link zur Wunschliste live" || { echo "  ✗ Link zur Wunschliste fehlt live" >&2; exit 1; }
+grep -q '>Feedback<' /tmp/landing_live.html && { echo "  ✗ Feedback-Popup-Button noch live" >&2; exit 1; } || echo "  ✓ Kein Feedback-Popup"
+grep -q '#early-email' /tmp/landing_live.html && { echo "  ✗ Altes Wartelisten-Formular noch live" >&2; exit 1; } || echo "  ✓ Kein Wartelisten-Formular"
 echo "[landing-deploy] OK – Backup: /root/landing_backup_${TS}.tgz"
