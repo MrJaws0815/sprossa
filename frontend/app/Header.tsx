@@ -48,36 +48,41 @@ export default function SprossaHeader() {
   }, [pathname]);
 
   return (
-    <header className="border-b border-sprossa-ink/10 bg-sprossa-cream">
-      <div className="mx-auto max-w-[1080px] px-4 sm:px-6">
-        <nav className="flex items-center justify-between py-[18px]">
+    <header className="sticky top-0 z-30 border-b border-sprossa-ink/10 bg-sprossa-cream">
+      {/* Gleiche Breite wie der Inhalt (1240 px): Logo, Ueberschriften und
+          Fuss stehen auf einer Linie (Review Runde 2). */}
+      <div className="mx-auto flex h-[72px] max-w-[1240px] items-center gap-6 px-6">
           {/* Marke → zurück zur Startseite */}
           <Link
             href="/"
-            className="flex items-center gap-[10px] font-bold text-xl tracking-tight text-sprossa-ink no-underline"
+            className="flex items-center gap-[10px] font-bold text-[22px] tracking-tight text-sprossa-ink no-underline"
           >
             <span className="grid size-[34px] place-items-center rounded-[10px] bg-sprossa-green">
               <SprossMark size={20} />
             </span>
             Sprossa
-            {/* Kein Beta-Tag mehr: Die Seite soll das Produkt zeigen, nicht
-                den Entwicklungsstand. Wer neu ist, soll sehen, was Sprossa
-                schon kann. */}
-            <span className="ml-[6px] hidden text-sm font-normal text-sprossa-muted sm:inline">
-              · einmal geplant, ein Monat versorgt
-            </span>
           </Link>
 
-          <div className="flex items-center gap-3">
-            {/* LP-02: Auf 390 px bleibt nur Logo + Primaer-Button - sonst
-                laeuft der Header 2 px ueber und die Seite scrollt waagerecht.
-                Der Weg fuer Rueckmeldungen ist ueberall die Wunschliste -
-                das fruehere Feedback-Formular gibt es nicht mehr. */}
+          {/* LP-25: Die Kopfzeile zeigt den Weg durch die Seite, nicht das
+              Kleingedruckte. Wunschliste steht im Fuss. */}
+          <nav className="ml-auto flex items-center gap-6" aria-label="Hauptmenü">
             <Link
-              href="/feedback"
-              className="hidden font-bold text-sm text-sprossa-ink no-underline hover:text-sprossa-green sm:inline"
+              href="/#probieren"
+              className="hidden text-[16px] font-bold text-sprossa-ink no-underline hover:underline sm:inline"
             >
-              Wunschliste
+              Ausprobieren
+            </Link>
+            <Link
+              href="/#story"
+              className="hidden text-[16px] font-bold text-sprossa-ink no-underline hover:underline sm:inline"
+            >
+              So funktioniert’s
+            </Link>
+            <Link
+              href="/#fragen"
+              className="hidden text-[16px] font-bold text-sprossa-ink no-underline hover:underline sm:inline"
+            >
+              Fragen
             </Link>
             {eingeloggt === null ? (
               // Sitzung wird geprüft – nichts anzeigen statt "Anmelden" blitzen zu lassen.
@@ -85,7 +90,7 @@ export default function SprossaHeader() {
             ) : inApp || eingeloggt ? (
               <Link
                 href="/dashboard"
-                className="inline-flex min-h-11 items-center font-bold text-sm text-sprossa-green no-underline"
+                className="inline-flex min-h-11 items-center font-bold text-[16px] text-sprossa-green no-underline"
               >
                 Zum Dashboard
               </Link>
@@ -93,7 +98,7 @@ export default function SprossaHeader() {
               <>
                 <Link
                   href="/login"
-                  className="hidden font-bold text-sm text-sprossa-ink no-underline hover:text-sprossa-green sm:inline"
+                  className="hidden text-[16px] font-bold text-sprossa-ink no-underline hover:text-sprossa-green sm:inline"
                 >
                   Anmelden
                 </Link>
@@ -102,8 +107,7 @@ export default function SprossaHeader() {
                 </CtaStart>
               </>
             )}
-          </div>
-        </nav>
+          </nav>
       </div>
     </header>
   );

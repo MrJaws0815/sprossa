@@ -182,6 +182,74 @@ body {
   overflow-x: clip;
 }
 
+/* Einstieg (LP-25): Teller setzen sich beim Laden an ihren Platz, gestaffelt
+   über --t. Rein CSS – ohne Animation laesst die Seite trotzdem alles stehen. */
+@keyframes teller-set {
+  from {
+    transform: translateY(-50px) rotate(-12deg) scale(1.12);
+    opacity: 0;
+  }
+}
+
+.teller-platz {
+  position: absolute;
+  animation: teller-set 0.9s cubic-bezier(0.2, 0.9, 0.3, 1.1) backwards;
+  animation-delay: var(--t, 0s);
+}
+
+.teller-platz svg {
+  width: 100%;
+  height: auto;
+  transform: rotate(var(--r, 0deg));
+}
+
+.teller-platz b {
+  position: absolute;
+  left: 50%;
+  bottom: -6%;
+  transform: translateX(-50%);
+  background: #fff;
+  color: #26302B;
+  border-radius: 99px;
+  padding: 3px 13px;
+  font-size: 15px;
+  font-weight: 800;
+  white-space: nowrap;
+  box-shadow: 0 4px 0 rgba(15, 48, 32, 0.4);
+}
+
+svg {
+  display: block;
+  overflow: visible;
+}
+
+/* FAQ (LP-25): ohne Pfeil war nicht erkennbar, dass sich die Zeilen
+   aufklappen lassen. Gleiche Form wie im Entwurf. */
+summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+summary::after {
+  content: "";
+  flex: none;
+  width: 11px;
+  height: 11px;
+  margin: 5px 6px 0 0;
+  border: solid #3A7D44;
+  border-width: 0 3px 3px 0;
+  transform: rotate(45deg);
+  transition: transform 0.2s;
+}
+details[open] summary::after {
+  transform: rotate(225deg) translate(-4px, -4px);
+}
+
 /* Bewegung ist Beiwerk, nie Voraussetzung (LP-25). */
 @media (prefers-reduced-motion: reduce) {
   *,
