@@ -182,6 +182,35 @@ body {
   overflow-x: clip;
 }
 
+/* Einstieg (LP-25): Positionen als Klassen, weil die Produktions-CSP
+   style-Attribute blockt (style-src 'self' ohne 'unsafe-inline').
+   Werte aus dem Entwurf, bezogen auf den 1700-px-Rahmen. */
+.hero-verlauf {
+  background:
+    linear-gradient(90deg, transparent 49.8%, rgba(38, 48, 43, 0.2) 50%, transparent 50.4%)
+      0 0 / 190px 100%,
+    linear-gradient(100deg, #2C5F34 45%, #3A7D44);
+}
+
+.hero-licht {
+  background: radial-gradient(circle at 78% 42%, rgba(58, 125, 68, 0.53), transparent 42%);
+}
+
+.hero-pl-1 { left: 47%; top: -9%; width: clamp(180px, 18vw, 270px); --r: -10deg; --t: 0.25s; }
+.hero-pl-2 { left: 69%; top: -14%; width: clamp(170px, 16vw, 240px); --r: 8deg; --t: 0.32s; }
+.hero-pl-3 { left: 87%; top: 7%; width: clamp(190px, 19vw, 290px); --r: 8deg; --t: 0.4s; }
+.hero-pl-4 { left: 88%; top: 53%; width: clamp(180px, 17vw, 260px); --r: 0deg; --t: 0.48s; }
+.hero-pl-5 { left: 75%; top: 78%; width: clamp(180px, 18vw, 270px); --r: 12deg; --t: 0.56s; }
+.hero-pl-6 { left: 47%; top: 79%; width: clamp(180px, 17vw, 250px); --r: 0deg; --t: 0.64s; }
+.hero-pl-7 { left: 57%; top: 22%; width: clamp(330px, 33vw, 500px); --r: 0deg; --t: 0.1s; }
+
+/* Mobil: ein grosser Teller, vier angeschnittene. */
+.hero-pl-m-gross { left: calc(50% - 130px); top: 30px; width: 260px; --t: 0.1s; }
+.hero-pl-m-1 { left: -34px; top: 10px; width: 150px; --r: -10deg; --t: 0.25s; }
+.hero-pl-m-2 { left: calc(100% - 118px); top: 0; width: 150px; --r: 8deg; --t: 0.32s; }
+.hero-pl-m-3 { left: calc(100% - 112px); top: 230px; width: 160px; --r: 8deg; --t: 0.4s; }
+.hero-pl-m-4 { left: -46px; top: 226px; width: 160px; --r: 0deg; --t: 0.48s; }
+
 /* Einstieg (LP-25): Teller setzen sich beim Laden an ihren Platz, gestaffelt
    über --t. Rein CSS – ohne Animation laesst die Seite trotzdem alles stehen. */
 @keyframes teller-set {

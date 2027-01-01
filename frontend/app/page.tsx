@@ -209,24 +209,11 @@ export default function HomePage() {
           <HeroBewegung />
 
           {/* Tiefenebenen: Farbverlauf, Licht, Teller. Bewegen sich beim
-              Scrollen leicht gegenläufig (HeroBewegung, 0–1000 px). */}
-          <div
-            className="tiefe pointer-events-none absolute inset-0"
-            data-k="0.05"
-            style={{
-              background:
-                "linear-gradient(90deg,transparent 49.8%,rgba(38,48,43,.2) 50%,transparent 50.4%) 0 0/190px 100%,linear-gradient(100deg,#2C5F34 45%,#3A7D44)",
-            }}
-            aria-hidden="true"
-          />
-          <div
-            className="tiefe pointer-events-none absolute inset-0"
-            data-k="0.1"
-            style={{
-              background: "radial-gradient(circle at 78% 42%, rgba(58,125,68,.53), transparent 42%)",
-            }}
-            aria-hidden="true"
-          />
+              Scrollen leicht gegenläufig (HeroBewegung, 0–1000 px).
+              Positionen stehen als Klassen in globals.css – die
+              Produktions-CSP erlaubt keine style-Attribute. */}
+          <div className="tiefe hero-verlauf pointer-events-none absolute inset-0" data-k="0.05" aria-hidden="true" />
+          <div className="tiefe hero-licht pointer-events-none absolute inset-0" data-k="0.1" aria-hidden="true" />
 
           <div className="relative z-10 mx-auto flex max-w-[1240px] items-center px-6 py-14 lg:min-h-[min(760px,calc(100vh-72px))] lg:py-16">
             <div className="w-full max-w-[560px]">
@@ -266,30 +253,18 @@ export default function HomePage() {
             aria-hidden="true"
           >
             {([
-              ["47%", "-9%", "clamp(180px,18vw,270px)", "quesadilla", "Montag", -10, 0.25],
-              ["69%", "-14%", "clamp(170px,16vw,240px)", "salad", "Dienstag", 8, 0.32],
-              ["87%", "7%", "clamp(190px,19vw,290px)", "teriyaki", "Mittwoch", 8, 0.4],
-              ["88%", "53%", "clamp(180px,17vw,260px)", "chilirice", "Freitag", 0, 0.48],
-              ["75%", "78%", "clamp(180px,18vw,270px)", "burger", "Samstag", 12, 0.56],
-              ["47%", "79%", "clamp(180px,17vw,250px)", "flamm", "Sonntag", 0, 0.64],
-            ] as [string, string, string, string, string, number, number][]).map(
-              ([links, oben, breite, gericht, tag, drehung, verzoegerung]) => (
-                <div
-                  key={tag}
-                  className="teller-platz"
-                  style={{
-                    left: links,
-                    top: oben,
-                    width: breite,
-                    "--r": `${drehung}deg`,
-                    "--t": `${verzoegerung}s`,
-                  } as React.CSSProperties}
-                >
-                  <Teller gericht={gericht} />
-                  <b>{tag}</b>
-                </div>
-              ),
-            )}
+              ["hero-pl-1", "quesadilla", "Montag"],
+              ["hero-pl-2", "salad", "Dienstag"],
+              ["hero-pl-3", "teriyaki", "Mittwoch"],
+              ["hero-pl-4", "chilirice", "Freitag"],
+              ["hero-pl-5", "burger", "Samstag"],
+              ["hero-pl-6", "flamm", "Sonntag"],
+            ] as [string, string, string][]).map(([klasse, gericht, tag]) => (
+              <div key={tag} className={`teller-platz ${klasse}`}>
+                <Teller gericht={gericht} />
+                <b>{tag}</b>
+              </div>
+            ))}
           </div>
 
           <div
@@ -297,10 +272,7 @@ export default function HomePage() {
             data-k="0.08"
             aria-hidden="true"
           >
-            <div
-              className="teller-platz"
-              style={{ left: "57%", top: "22%", width: "clamp(330px,33vw,500px)", "--t": "0.1s" } as React.CSSProperties}
-            >
+            <div className="teller-platz hero-pl-7">
               <Teller gericht="chili" />
               <b>Donnerstag</b>
             </div>
@@ -309,38 +281,23 @@ export default function HomePage() {
           {/* Mobil: grosser Teller, vier angeschnittene am Rand. */}
           <div className="pointer-events-none relative h-[380px] md:hidden" aria-hidden="true">
             <div className="tiefe absolute inset-0" data-k="0.08">
-              <div
-                className="teller-platz"
-                style={{ left: "calc(50% - 130px)", top: "30px", width: "260px", "--t": "0.1s" } as React.CSSProperties}
-              >
+              <div className="teller-platz hero-pl-m-gross">
                 <Teller gericht="chili" />
                 <b>Donnerstag</b>
               </div>
             </div>
             <div className="tiefe absolute inset-0" data-k="0.2">
               {([
-                ["-34px", "10px", 150, "quesadilla", "Mo", -10, 0.25],
-                ["calc(100% - 118px)", "0px", 150, "salad", "Mi", 8, 0.32],
-                ["calc(100% - 112px)", "230px", 160, "burger", "Sa", 8, 0.4],
-                ["-46px", "226px", 160, "flamm", "So", 0, 0.48],
-              ] as [string, string, number, string, string, number, number][]).map(
-                ([links, oben, breite, gericht, tag, drehung, verzoegerung]) => (
-                  <div
-                    key={tag}
-                    className="teller-platz"
-                    style={{
-                      left: links,
-                      top: oben,
-                      width: breite,
-                      "--r": `${drehung}deg`,
-                      "--t": `${verzoegerung}s`,
-                    } as React.CSSProperties}
-                  >
-                    <Teller gericht={gericht} />
-                    <b>{tag}</b>
-                  </div>
-                ),
-              )}
+                ["hero-pl-m-1", "quesadilla", "Mo"],
+                ["hero-pl-m-2", "salad", "Mi"],
+                ["hero-pl-m-3", "burger", "Sa"],
+                ["hero-pl-m-4", "flamm", "So"],
+              ] as [string, string, string][]).map(([klasse, gericht, tag]) => (
+                <div key={tag} className={`teller-platz ${klasse}`}>
+                  <Teller gericht={gericht} />
+                  <b>{tag}</b>
+                </div>
+              ))}
             </div>
           </div>
         </section>
@@ -376,13 +333,12 @@ export default function HomePage() {
               {Array.from({ length: kalender.start }).map((_, i) => (
                 <div key={`leer-${i}`} aria-hidden="true" />
               ))}
-              {kalender.zellen.map(({ tag, plate: gericht, reste }, i) => (
+              {kalender.zellen.map(({ tag, plate: gericht, reste }) => (
                 <div
                   key={tag}
                   className={`relative aspect-[1.18] overflow-hidden rounded-[clamp(9px,1.2vw,18px)] p-[clamp(4px,.8vw,12px)] ${
                     reste ? "bg-sprossa-sage" : "bg-white"
                   }`}
-                  style={{ "--n": i } as React.CSSProperties}
                 >
                   <b className="relative z-10 text-[clamp(13px,1.2vw,17px)] leading-none text-sprossa-ink">{tag}</b>
                   {/* Teller fuellen 72 % des Feldes, unten rechts. */}
