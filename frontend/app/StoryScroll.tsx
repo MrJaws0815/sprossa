@@ -21,7 +21,7 @@ const SZENEN = [
   {
     titel: "Donnerstag kocht ihr einen großen Topf",
     text:
-      "30 Minuten Chili sin Carne, gleich für zwei Abende. Kinderportionen sind schon eingerechnet, und das Rezept sagt, wobei die Kleinen helfen können.",
+      "30 Minuten Chili sin Carne, gleich für zwei Abende. Alle Portionen sind schon eingerechnet, und das Rezept sagt, wobei kleinere Hände helfen können.",
   },
   {
     titel: "Freitag ist das Essen in 5 Minuten fertig",

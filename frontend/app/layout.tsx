@@ -10,12 +10,12 @@ const SITE_URL = "https://sprossa.de";
 // Snippet. Ohne Beta-Hinweis: das Snippet soll das Produkt verkaufen, nicht
 // den Entwicklungsstand erklären.
 const DESCRIPTION =
-  "Familien-Essensplaner für den ganzen Monat: Abendessen für jeden Tag, 512 Rezepte mit Kinder-Tipps, Nährwerte je Portion und eine Einkaufsliste, sortiert nach eurem Supermarkt. In rund 3 Minuten eingerichtet.";
+  "Essensplaner für den ganzen Monat: Abendessen für jeden Tag, 512 Rezepte mit Kochschritten, Nährwerte je Portion und eine Einkaufsliste, sortiert nach eurem Supermarkt. In rund 3 Minuten eingerichtet.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: "Sprossa – Familien-Essensplaner: Monatsplan & Einkaufsliste",
+    default: "Sprossa – Essensplaner: Monatsplan & Einkaufsliste",
     template: "%s · Sprossa",
   },
   description: DESCRIPTION,
@@ -42,7 +42,7 @@ export const metadata: Metadata = {
         url: "/og-image.png",
         width: 1200,
         height: 630,
-        alt: "Sprossa – Monatsplan für Familien mit Rezepten und Einkaufsliste",
+        alt: "Sprossa – Monatsplan mit Rezepten und Einkaufsliste",
       },
     ],
   },

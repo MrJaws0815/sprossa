@@ -5,12 +5,12 @@ export default function FeaturesPage() {
     <section className="py-12">
       <h1 className="mb-6 text-3xl font-bold">🌱 Sprossa – Funktionen</h1>
       <p className="mb-6 text-gray-600 text-lg">
-        Dein Familien-Ernährungsplan. Einen Monat voraus.
+        Dein Monatsplan. Einen Monat voraus.
       </p>
       <ul className="space-y-4 text-lg">
         <li>
           <strong>Monatsplan-Generator</strong> – Automatische Erstellung
-          von Ernährungsplänen für 4–5 Wochen, abgestimmt auf deine Familie.
+          von Ernährungsplänen für 4–5 Wochen, abgestimmt auf deinen Haushalt.
         </li>
         <li>
           <strong>Cook Once, Eat Twice</strong> – Kluge Doppel-Koch-Strategie:
@@ -21,7 +21,7 @@ export default function FeaturesPage() {
           automatisch summiert, nach Supermarkt-Gängen gruppiert.
         </li>
         <li>
-          <strong>Familien-Profile</strong> – Erwachsene und
+          <strong>Haushalts-Profile</strong> – Erwachsene und
           Kinder mit Allergien, Vorlieben und Ernährungszielen.
         </li>
         <li>

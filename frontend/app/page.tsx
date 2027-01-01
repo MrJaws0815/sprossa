@@ -36,8 +36,8 @@ function Teller({ gericht }: { gericht: string }) {
 /* ─── Echter Katalog, keine erfundenen Gerichte ────────────────────────── */
 const FUNKTIONEN = [
   ["Monatsplan statt Wochenpuzzle", "Einmal geplant, stehen 31 Abendessen. Kein Sonntagsrätsel mehr."],
-  ["512 Rezepte, familientauglich", "Von der schnellen Pfanne bis zum Sonntagsbraten, mit Kochschritten für Einsteiger."],
-  ["Portionen für eure Familie", "Kinder zählen anteilig, Erwachsene voll – ohne Nachrechnen."],
+  ["512 Rezepte, alltagstauglich", "Von der schnellen Pfanne bis zum Sonntagsbraten, mit Kochschritten für Einsteiger."],
+  ["Portionen für euren Haushalt", "Wer mitisst, zählt mit: Kinder anteilig, Erwachsene voll – ohne Nachrechnen."],
   ["Einkaufsliste nach Markt sortiert", "Obst, Brot, Kühlregal, Konserven: in der Reihenfolge eures Supermarkts."],
   ["Kochtag und Reste-Tag", "Ein Kochtag, ein Reste-Tag am Folgetag. Doppelt kochen heißt nicht doppelt arbeiten."],
   ["Tauschen ohne Neuanfang", "Vorschläge im selben Zeitbudget, Tausch jederzeit rückgängig zu machen."],
@@ -122,7 +122,7 @@ function strukturDaten() {
         url: SITE,
         inLanguage: "de-DE",
         description:
-          "Familien-Essensplaner für den ganzen Monat: Abendessen für jeden Tag, Rezepte mit Kinder-Tipps und eine Einkaufsliste, sortiert nach dem eigenen Supermarkt.",
+          "Essensplaner für den ganzen Monat: Abendessen für jeden Tag, Rezepte mit Kochschritten und eine Einkaufsliste, sortiert nach dem eigenen Supermarkt.",
         offers: { "@type": "Offer", price: "0", priceCurrency: "EUR" },
         featureList: FUNKTIONEN.map(([titel]) => titel),
         publisher: { "@id": `${SITE}/#organisation` },
@@ -236,7 +236,7 @@ export default function HomePage() {
                 Ein Monat versorgt.
               </h1>
               <p className="mt-6 max-w-[31em] text-[clamp(18px,2vw,20px)] leading-[1.6] text-sprossa-sage">
-                Sprossa plant eurer Familie 31 Abendessen und schreibt die
+                Sprossa plant 31 Abendessen vor und schreibt die
                 Einkaufsliste in der Reihenfolge, in der ihr durch euren
                 Supermarkt lauft.
               </p>
@@ -504,7 +504,7 @@ export default function HomePage() {
               Alle Funktionen
             </h2>
             <p className="max-w-[62ch] text-[15px] leading-[1.6] text-sprossa-muted-strong">
-              Monatsplan, Portionen für die Familie, Einkaufsliste nach Markt,
+              Monatsplan, Portionen für euren Haushalt, Einkaufsliste nach Markt,
               Kochtag und Reste-Tag, Tausch, Allergien, Nährwerte – die
               ausführliche Liste steht auf der Funktionsseite.
             </p>
