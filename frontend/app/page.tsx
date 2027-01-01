@@ -236,9 +236,9 @@ export default function HomePage() {
                 Ein Monat versorgt.
               </h1>
               <p className="mt-6 max-w-[31em] text-[clamp(18px,2vw,20px)] leading-[1.6] text-sprossa-sage">
-                Sprossa plant 31 Abendessen vor und schreibt die
-                Einkaufsliste in der Reihenfolge, in der ihr durch euren
-                Supermarkt lauft.
+                Einmal planen, dann fragt abends keiner mehr „Was kochen
+                wir?“ – 31 Abende stehen, die Einkaufsliste läuft in
+                Markt-Reihenfolge mit.
               </p>
               <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3">
                 <CtaStart position="hero" hell>
