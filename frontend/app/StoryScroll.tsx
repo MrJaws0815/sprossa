@@ -76,11 +76,13 @@ export default function StoryScroll() {
         {/* Bild – auf grossen Bildschirmen klebt es in der Fensterhöhe,
             mobil oben unter der Kopfzeile (sonst scrollt es weg, bevor die
             Szenen wechseln). */}
+        {/* Auf schmalen Bildschirmen klebt das Bild oben (sonst scrollt es
+            weg, bevor die Szenen wechseln), der Text laeuft darunter durch. */}
         <div
-          className="relative z-10 self-start lg:sticky lg:top-[72px] lg:grid lg:h-[min(78vh,720px)] lg:place-items-center"
+          className="relative z-10 self-start sticky top-[72px] h-[46vh] -mx-6 bg-sprossa-sage lg:sticky lg:-mx-0 lg:grid lg:h-[min(78vh,720px)] lg:place-items-center"
           aria-hidden="true"
         >
-          <div className="relative mx-auto aspect-square w-[min(100%,560px)]">
+          <div className="relative mx-auto aspect-square w-[min(100%,560px)] max-lg:w-[min(80vw,39vh)]">
             {/* Topf oben, zwei Teller unten - als Raster statt frei schwebend,
                 damit sich Teller und Schilder nie überlagern. */}
             <div
@@ -138,7 +140,7 @@ export default function StoryScroll() {
               ref={(el) => {
                 artikel.current[i] = el;
               }}
-              className="flex min-h-[46vh] flex-col justify-center py-6 lg:min-h-[min(78vh,720px)]"
+              className="flex min-h-[46vh] flex-col justify-center py-8 lg:min-h-[min(78vh,720px)]"
             >
               <h2 className="font-display text-[clamp(28px,3.4vw,44px)] font-semibold leading-[1.12] text-balance text-sprossa-ink">
                 {titel}
