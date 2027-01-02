@@ -406,6 +406,7 @@ export default function HomePage() {
             <div>
               <h2 className="font-display text-[26px] font-semibold text-sprossa-ink">Aus dem Ratgeber</h2>
               {[
+                ["/ratgeber/essensplan-januar", "Essensplan Januar: 31 Abende planen statt jeden Tag neu entscheiden"],
                 ["/ratgeber/essensplan-familie", "Essensplan für die Familie: einmal planen, den Monat entspannen"],
                 ["/ratgeber/essensplaner-vergleich", "Essensplaner im Vergleich: die 7 Prüfkriterien"],
                 ["/ratgeber", "Alle Beiträge im Ratgeber"],

@@ -38,6 +38,12 @@ const PUBLIC_ROUTES: PublicRoute[] = [
     lastModified: "2026-12-20",
   },
   {
+    // LP-25: Januar-Artikel, passt zur Saison (Vorsätze, Budget nach den Feiertagen).
+    path: "/ratgeber/essensplan-januar",
+    changeFrequency: "monthly",
+    priority: 0.6,
+  },
+  {
     path: "/ratgeber/essensplaner-vergleich",
     changeFrequency: "monthly",
     priority: 0.7,
